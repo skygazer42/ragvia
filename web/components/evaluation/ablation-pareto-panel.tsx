@@ -77,7 +77,7 @@ export function AblationParetoPanel({
           <p className="mt-1 text-xs leading-5 text-muted-foreground">本页已加载的有效完成运行</p>
         </div>
         <div className="rounded-xl border border-info/30 bg-info/10 px-3 py-2 text-right">
-          <div className="text-[10px] uppercase tracking-[0.16em] text-info">Frontier</div>
+          <div className="text-xs uppercase text-info">Frontier</div>
           <div className="text-sm font-semibold text-info">{paretoPoints.length}</div>
         </div>
       </div>
@@ -86,10 +86,10 @@ export function AblationParetoPanel({
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="rounded-2xl border border-border bg-[radial-gradient(circle_at_18%_20%,hsl(var(--info)/0.10),transparent_28%),linear-gradient(180deg,hsl(var(--card))_0%,hsl(var(--background))_100%)] p-3">
             <div className="relative h-64 overflow-hidden rounded-xl border border-border bg-background/75">
-              <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2 py-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+              <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2 py-1 text-xs font-medium text-muted-foreground shadow-sm">
                 低运行总耗时
               </div>
-              <div className="absolute bottom-3 right-3 rounded-full bg-background/90 px-2 py-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+              <div className="absolute bottom-3 right-3 rounded-full bg-background/90 px-2 py-1 text-xs font-medium text-muted-foreground shadow-sm">
                 高 {metricKey}
               </div>
               <div className="absolute inset-x-8 top-1/2 h-px bg-border/70" />
@@ -127,7 +127,7 @@ export function AblationParetoPanel({
                 />
               ))}
             </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 {metricKey}: {formatMetric(bounds.minMetric)}
               </span>
@@ -147,11 +147,11 @@ export function AblationParetoPanel({
                   className="rounded-xl border border-border bg-background px-3 py-2 text-xs shadow-sm"
                 >
                   <div className="[overflow-wrap:anywhere] font-mono font-semibold text-foreground">{point.id}</div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{metricKey}</span>
                     <span className="font-mono text-foreground">{formatMetric(point.metric)}</span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>运行总耗时</span>
                     <span className="font-mono text-foreground">{formatRunDuration(point.elapsedMs)}</span>
                   </div>

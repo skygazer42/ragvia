@@ -275,7 +275,7 @@ td.documentNameCol {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-family: var(--font-mono), monospace;
   font-weight: 600;
   line-height: 20px;
@@ -381,7 +381,6 @@ td.documentNameCol {
   font-size: 20px;
   line-height: 28px;
   font-weight: 500;
-  letter-spacing: -0.01em;
   color: hsl(var(--foreground));
 }
 .emptyIntakeStage p {
@@ -404,7 +403,7 @@ td.documentNameCol {
   background: hsl(var(--card));
   box-shadow: var(--shadow-subtle);
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-family: var(--font-mono), monospace;
   line-height: 18px;
 }
@@ -755,7 +754,7 @@ td.documentNameCol {
   padding: 2px 5px;
   background: hsl(var(--surface-2));
   color: hsl(var(--muted-foreground));
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 18px;
 }
 .addFiles {
@@ -831,7 +830,7 @@ td.documentNameCol {
 .fileTable .fileState {
   gap: 3px;
   padding-inline: 4px;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .stagedSizeCol {
   width: 18%;
@@ -1304,7 +1303,7 @@ td.documentNameCol {
     height: 44px;
   }
   .documentCount {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .filters {
     display: grid;
@@ -1350,7 +1349,7 @@ td.documentNameCol {
   .documentAction {
     height: 44px;
     padding-inline: 8px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .documentTable .fileName {
     gap: 6px;

@@ -3,9 +3,10 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { IndexAuditResponse } from '@/types/observability'
 
 const hookState = vi.hoisted(() => ({
-  indexAudit: null as any,
+  indexAudit: null as IndexAuditResponse | null,
   indexAuditError: null as string | null,
   indexAuditHasDocumentScope: false,
   indexAuditLoading: false,
@@ -36,28 +37,6 @@ vi.mock('@/hooks/use-index-audit', async (importOriginal) => {
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
 }))
-vi.mock('framer-motion', async () => {
-  const React = await import('react')
-  return {
-    useReducedMotion: () => false,
-    motion: new Proxy(
-      {},
-      {
-        get:
-          (_target, tag: string) =>
-          ({
-            children,
-            ...props
-          }: React.HTMLAttributes<HTMLElement> & {
-            whileHover?: unknown
-          }) => {
-            delete props.whileHover
-            return React.createElement(tag, props, children)
-          },
-      },
-    ),
-  }
-})
 
 import { buildIndexAuditReconcilePayload, pollIndexAuditReconcileStatus } from '@/hooks/use-index-audit'
 
@@ -108,9 +87,11 @@ describe('KnowledgeRetrievalPanel', () => {
         status_counts_by_channel: {
           vector: { ready: 2 },
           bm25: { error: 1 },
-          sparse: { disabled: 1 },
+          kg: { disabled: 1 },
+          event_vector: { skipped: 1 },
+          entity_vector: {},
         },
-        legacy_by_channel: { sparse: 1 },
+        legacy_by_channel: { kg: 1 },
       },
     }
     hookState.indexAuditHasDocumentScope = true
@@ -131,25 +112,29 @@ describe('KnowledgeRetrievalPanel', () => {
         React.createElement(KnowledgeRetrievalPanel, {
           selectedDatasetId: 'dataset-1',
           selectedDocumentIds: ['doc-1'],
-          compact: true,
+          scopeLabel: '产品资料',
         }),
       )
     })
 
-    expect(container.textContent).toContain('vector')
-    expect(container.textContent).toContain('Ready')
-    expect(container.textContent).toContain('bm25')
-    expect(container.textContent).toContain('Error')
-    expect(container.textContent).toContain('兼容 / disabled 1 · legacy 1')
-    expect(container.textContent).toContain('compat 1')
-    expect(container.textContent).toContain('unknown 0')
+    expect(container.textContent).toContain('产品资料')
+    expect(container.textContent).not.toContain('dataset-1')
+    expect(container.textContent).toContain('已检查向量')
+    expect(container.textContent).not.toContain('索引大小')
+    expect(container.textContent).toContain('已就绪 2')
+    expect(container.textContent).toContain('BM25')
+    expect(container.textContent).toContain('异常 1')
+    expect(container.textContent).toContain('已停用 1')
+    expect(container.textContent).toContain('兼容记录 1')
+    expect(container.textContent).toContain('已跳过 1')
+    expect(container.textContent).toContain('未知')
     expect(container.textContent).toContain('发现索引错误')
-    expect(container.textContent).toContain('Reconcile')
+    expect(container.textContent).toContain('修复索引')
     expect(container.textContent).toContain('已提交索引修复任务')
-    expect(container.textContent).toContain('[ready]')
+    expect(container.textContent).toContain('已就绪')
 
     const reconcileButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('Reconcile'),
+      button.textContent?.includes('修复索引'),
     )
     expect(reconcileButton).not.toBeUndefined()
 
@@ -214,15 +199,42 @@ describe('KnowledgeRetrievalPanel', () => {
         React.createElement(KnowledgeRetrievalPanel, {
           aggregateDocuments: 2,
           aggregateChunks: 8,
-          compact: true,
         }),
       )
     })
 
     expect(container.textContent).toContain('聚合数据（未审计）')
     expect(container.textContent).not.toContain('正常运行')
-    expect(container.textContent).toContain('未知')
+    expect(container.textContent).not.toContain('索引大小')
+    expect(container.textContent).not.toContain('修复索引')
+    expect(container.textContent).toContain('文档总数')
+    expect(container.textContent).toContain('分片总数')
 
+    act(() => root.unmount())
+  })
+
+  it('shows missing vectors even when the channel summary reports no failed documents', () => {
+    hookState.indexAudit = {
+      tenant_id: 'tenant-1',
+      dataset_id: 'dataset-1',
+      vector_backend: 'milvus',
+      active_documents: 2,
+      active_chunks: 12,
+      vector_id_missing: 0,
+      vector_ids_checked: 8,
+      vector_ids_missing_in_backend: 1,
+      vector_ids_missing_in_backend_sample: ['missing-42'],
+      milvus_ids_sampled: 5,
+      milvus_orphan_ids_sample: [],
+      index_channels: { required_error_documents: 0, status_counts_by_channel: { vector: { ready: 2 } } },
+    }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    act(() => root.render(<KnowledgeRetrievalPanel selectedDatasetId="dataset-1" />))
+    expect(container.textContent).toContain('发现索引错误')
+    expect(container.textContent).not.toContain('正常运行')
+    expect(container.textContent).not.toContain('修复索引')
+    expect(container.textContent).toContain('missing-42')
     act(() => root.unmount())
   })
 

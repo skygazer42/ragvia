@@ -1,15 +1,15 @@
 # olmOCR（外部 OCR 服务）解析器集成
 
-Ragvia 支持将 **olmOCR** 作为可选 PDF OCR 解析后端，通过 **独立服务** 输出 Markdown。这种方式避免把 `vllm/torch` 等重依赖塞进 Ragvia 主后端镜像。
+Ragvia 支持将 **olmOCR** 作为可选 PDF OCR 解析后端，通过 **独立服务** 输出 Markdown。这种方式避免将 `vllm/torch` 等重依赖引入 Ragvia 主后端镜像。
 
 > olmOCR 通常需要 NVIDIA GPU；模型体积较大，首次启动会有明显下载/预热时间。
 
 显存说明（当前仓库实测）：
 
-- 当前验证流在 RTX A6000 上观测到 **约 43.7 GiB** 本地 GPU 峰值
+- 当前验证流程在 RTX A6000 上观测到 **约 43.7 GiB** 本地 GPU 峰值
 - 实际部署建议至少预留 **44 GiB** 可用显存
 - 基本可以视为 **48G 级单卡独占** 场景，不建议与其它重 parser 混跑
-- 当前 rebuilt runtime 验证里，单次 preview 级请求耗时约 **151 秒**
+- 当前 rebuilt runtime 验证中，单次 preview 级请求耗时约 **151 秒**
 
 ## 启用方式
 

@@ -304,7 +304,7 @@ export function ChunkAutoTuneDialog() {
         type="button"
         size="sm"
         variant="outline"
-        className="h-6 border-border/50 bg-background/75 px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-muted/45 hover:text-muted-foreground"
+        className="h-6 border-border/50 bg-background/75 px-2 text-xs font-medium text-muted-foreground shadow-none hover:bg-muted/45 hover:text-muted-foreground"
         onClick={() => setOpen(true)}
         disabled={!isAutoTuneAvailable || isLoading}
         title={isAutoTuneAvailable ? t('autoTune.trigger.readyTitle') : unavailableReason}
@@ -329,7 +329,7 @@ export function ChunkAutoTuneDialog() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-7 px-2 text-xs"
                     onClick={() => abortRef.current?.abort()}
                   >
                     <X className="w-3.5 h-3.5 mr-1" />
@@ -485,7 +485,7 @@ export function ChunkAutoTuneDialog() {
                             <Button
                               type="button"
                               size="sm"
-                              className="h-7 px-2 text-[11px]"
+                              className="h-7 px-2 text-xs"
                               onClick={() => detachPromise(applyCandidate(r))}
                             >
                               {t('autoTune.actions.applyAndPreview')}

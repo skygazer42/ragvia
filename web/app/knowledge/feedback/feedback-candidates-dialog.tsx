@@ -28,9 +28,9 @@ export function FeedbackCandidatesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={styles.candidateDialog}>
         <DialogHeader className={styles.candidateHeader}>
-          <DialogTitle>反哺候选</DialogTitle>
+          <DialogTitle>样本与规则</DialogTitle>
           <DialogDescription>
-            不高于 {CANDIDATE_QUERY.max_rating} 分，最多 {CANDIDATE_QUERY.limit} 条反馈。
+            来自评分不高于 {CANDIDATE_QUERY.max_rating} 分的反馈，最多读取 {CANDIDATE_QUERY.limit} 条。
           </DialogDescription>
           <small className="block text-xs text-muted-foreground">
             规则集标识：<code>{CANDIDATE_QUERY.ruleset}</code>

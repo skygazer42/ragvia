@@ -25,8 +25,6 @@
   align-items: center;
   justify-content: center;
   padding: clamp(28px, 4vw, 44px) clamp(20px, 3.5vw, 44px);
-  background-image: radial-gradient(hsl(var(--foreground) / 0.065) 1px, transparent 1px);
-  background-size: 20px 20px;
 }
 
 .primaryInner {
@@ -45,19 +43,13 @@
   width: 48px;
   height: 48px;
   flex: none;
-  margin-bottom: 20px;
-  border: 1px solid hsl(var(--icon-knowledge) / 0.14);
-  border-radius: 14px;
-  background: hsl(var(--icon-knowledge) / 0.08);
+  margin-bottom: 16px;
   color: hsl(var(--icon-knowledge));
-  box-shadow:
-    0 2px 6px hsl(var(--foreground) / 0.06),
-    0 0 0 4px hsl(var(--icon-knowledge) / 0.045);
 }
 
 .illustration > svg {
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 48px;
 }
 
 .title {
@@ -66,7 +58,6 @@
   font-size: 20px;
   font-weight: 500;
   line-height: 30px;
-  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
@@ -94,7 +85,7 @@
 .actions a {
   height: 36px;
   gap: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding-inline: 16px;
   font-size: 13px;
   font-weight: 500;
@@ -171,7 +162,7 @@
   height: 22px;
   color: hsl(var(--icon-knowledge));
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
@@ -212,7 +203,7 @@
   align-items: center;
   gap: 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding: 10px 8px;
   background: transparent;
   color: hsl(var(--foreground));
@@ -249,6 +240,12 @@
   flex: 1;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.shortcutRow:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .shortcutTitle {
@@ -290,7 +287,7 @@
 
 .footerNoteLabel {
   color: hsl(var(--muted-foreground));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 18px;
 }
@@ -313,13 +310,13 @@
   }
 
   .guidePane {
-    padding: 20px 24px 40px;
-    background: transparent;
+    padding: 24px 20px max(32px, env(safe-area-inset-bottom));
+    border-top: 1px solid hsl(var(--border) / 0.65);
   }
 
   .guideInner {
-    max-width: none;
-    gap: 28px;
+    max-width: 520px;
+    gap: 24px;
   }
 
   .actions button,

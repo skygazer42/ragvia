@@ -5,13 +5,13 @@ sidebar_position: 2
 
 # 从 `.env` 到首次登录
 
-这页是新用户的配置入口。先生成 `.env`，确认模型服务和首个管理员方案，再选择 Docker 一键启动或主机源码启动。完整变量定义以仓库根目录的 [`.env.example`](https://github.com/skygazer42/ragvia/blob/main/.env.example) 为准。
+首次部署时，先生成 `.env` 并配置模型服务，再选择用 Docker 或从源码启动。需要指定管理员账号时，在启动前填好登录信息。配置项见仓库根目录的 [`.env.example`](https://github.com/skygazer42/ragvia/blob/main/.env.example)。
 
 ## 1. 生成本地配置
 
 ```bash
 git clone --depth 1 --single-branch https://github.com/skygazer42/ragvia.git
-cd MimirQ
+cd ragvia
 make init
 ```
 
@@ -30,11 +30,15 @@ LLM_API_KEY=<your-siliconflow-api-key>
 | LLM | `Qwen/Qwen3-32B` | 换供应商时填写 `LLM_API_BASE` / `LLM_MODEL` |
 | Embedding | `BAAI/bge-m3`，复用 LLM 的 Key/Base URL | 独立服务时填写 `EMBEDDING_API_KEY` / `EMBEDDING_API_BASE` / `EMBEDDING_MODEL` |
 | Reranker | 默认关闭 | 设置 `ENABLE_RERANKER=true`；独立服务还要填写完整端点、Key 和模型 |
-| 首个管理员 | 在 Web 页面手工注册 | 无人值守部署时配置 `INITIAL_ADMIN_*` |
+| 首个管理员 | 首次启动时自动创建 | 要指定登录信息时配置 `INITIAL_ADMIN_*` |
 
-`LLM_API_KEY` 是真实知识库闭环的最低要求，不是 API 进程存活的必要条件。未配置时健康探针仍可能通过，但聊天、向量化或入库会失败。默认 Reranker 地址已经是完整请求端点，Key 可复用 `LLM_API_KEY`。
+`LLM_API_KEY` 是跑通知识库流程的最低要求，不是 API 进程存活的必要条件。未配置时健康探针仍可能通过，但聊天、向量化或入库会失败。默认 Reranker 地址已经是完整请求端点，Key 可复用 `LLM_API_KEY`。
 
-## 3. 可选：自动创建首个 owner
+## 3. 首次登录与管理员账号
+
+默认租户还没有成员时，API 会创建首个管理员。未指定登录信息时，用户名为 `admin`，密码随机生成。初始凭据默认保存在本机的 `./data/initial-admin.json` 或 API 容器的 `/data/admin/initial-admin.json`。
+
+要指定账号和密码，请在首次启动前填写以下配置。
 
 ```dotenv
 INITIAL_ADMIN_EMAIL=owner@example.com

@@ -112,7 +112,7 @@ export function GraphLinkDetailPanel({
               let edgeMeta: React.ReactNode = null
               if (createdAt || episodes || fact) {
                 edgeMeta = (
-                  <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {createdAt ? (
                       <div className="truncate" title={createdAt}>
                         <span className="opacity-70">Created</span>: {createdAt}
@@ -142,10 +142,10 @@ export function GraphLinkDetailPanel({
                       <div className="text-xs font-medium text-foreground truncate">
                         {edgePredicate || edgeKind || 'self-loop'}
                       </div>
-                      {secondary ? <div className="text-[11px] text-muted-foreground truncate">{secondary}</div> : null}
+                      {secondary ? <div className="text-xs text-muted-foreground truncate">{secondary}</div> : null}
                     </div>
                     {edgeId ? (
-                      <div className="text-[11px] font-mono text-muted-foreground">{edgeId.slice(0, 8)}</div>
+                      <div className="text-xs font-mono text-muted-foreground">{edgeId.slice(0, 8)}</div>
                     ) : null}
                   </div>
                   {edgeMeta}
@@ -154,7 +154,7 @@ export function GraphLinkDetailPanel({
             })}
 
             {selfLoopLinks.length > 12 ? (
-              <div className="text-[11px] text-muted-foreground">仅显示前 12 条（共 {selfLoopLinks.length} 条）</div>
+              <div className="text-xs text-muted-foreground">仅显示前 12 条（共 {selfLoopLinks.length} 条）</div>
             ) : null}
           </div>
         )
@@ -169,11 +169,11 @@ export function GraphLinkDetailPanel({
             aria-expanded={selfLoopGroupExpanded}
           >
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-muted-foreground mb-1">Self-loop Group</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">Self-loop Group</div>
               <div className="text-sm font-medium text-foreground truncate">{srcLabel || srcId}</div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <span className="text-[11px] font-mono text-muted-foreground">{selfLoopLinks.length}</span>
+              <span className="text-xs font-mono text-muted-foreground">{selfLoopLinks.length}</span>
               {selfLoopGroupExpanded ? (
                 <ChevronUp className="w-4 h-4 text-muted-foreground" />
               ) : (
@@ -197,25 +197,25 @@ export function GraphLinkDetailPanel({
           <div className="space-y-3">
             {docId ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Document</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Document</span>
                 <span className="block text-xs font-mono text-foreground [overflow-wrap:anywhere]">{docId}</span>
               </div>
             ) : null}
             {eventId ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Event</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Event</span>
                 <span className="block text-xs font-mono text-foreground [overflow-wrap:anywhere]">{eventId}</span>
               </div>
             ) : null}
             {chunkId ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Chunk</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Chunk</span>
                 <span className="block text-xs font-mono text-foreground [overflow-wrap:anywhere]">{chunkId}</span>
               </div>
             ) : null}
             {page ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Page</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Page</span>
                 <span className="block text-sm text-foreground">{page}</span>
               </div>
             ) : null}
@@ -268,20 +268,20 @@ export function GraphLinkDetailPanel({
             {selfLoopGroupSection}
 
             <div className={styles.propertyCard}>
-              <span className="block text-[11px] font-medium text-muted-foreground mb-1">Type</span>
+              <span className="block text-xs font-medium text-muted-foreground mb-1">Type</span>
               <span className={styles.typeBadge}>{kindLabel}</span>
             </div>
 
             {predicate ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Predicate</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Predicate</span>
                 <span className="block text-sm text-foreground">{predicate}</span>
               </div>
             ) : null}
 
             {confidence !== null ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Confidence</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Confidence</span>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-1.5 bg-border rounded-full overflow-hidden" aria-hidden="true">
                     <div
@@ -296,7 +296,7 @@ export function GraphLinkDetailPanel({
 
             {sharedEvents !== '' ? (
               <div className={styles.propertyCard}>
-                <span className="block text-[11px] font-medium text-muted-foreground mb-1">Shared Events</span>
+                <span className="block text-xs font-medium text-muted-foreground mb-1">Shared Events</span>
                 <span className="block text-sm text-foreground">{sharedEvents}</span>
               </div>
             ) : null}

@@ -5,7 +5,7 @@ sidebar_position: 10
 
 # 文档处理流水线
 
-文档从上传到可检索，经过四个核心阶段：**解析** → **分块** → **向量化** → **索引写入**。每个阶段可配置、可覆盖。
+文档从上传到可检索，经过四个核心阶段：**解析** → **分块** → **向量化** → **索引写入**。每个阶段都可单独配置，也可覆盖已有配置。
 
 ## 四阶段概览
 
@@ -62,7 +62,7 @@ flowchart LR
 | `chunk_size` | chunk 目标大小（token 数） |
 | `chunk_overlap` | chunk 间重叠 token 数 |
 
-分块通过 `chunker_factory()` 创建，默认使用 `SeparatorChunker`。
+分块器通过 `chunker_factory()` 创建，默认使用 `SeparatorChunker`。
 
 ## 阶段 3：向量化（Embedding）
 

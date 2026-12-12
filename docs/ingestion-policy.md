@@ -7,8 +7,8 @@
 - HTML 页面包含大量 script/style/comment 噪声，影响 HTML→MD
 - 行尾空格/CRLF 导致 diff 抖动、分段异常
 
-因此新增：**数据集级 Ingestion Policy（入库策略）**  
-支持按文件类型（扩展名/文件名规则）配置：
+在数据集的**入库策略（Ingestion Policy）**中，可以按扩展名或文件名规则设置以下选项。
+
 1) 解析前预处理（file preprocess）
 2) 解析后端（parser backend）/ chunk 策略（可选覆盖）
 3) 治理预设（Governance Profile）：注入 pipeline_patch + regex_rules
@@ -123,7 +123,7 @@
 
 ## 4.1 内置治理预设（Governance Profiles）
 
-治理预设用于"解析后 Markdown 清洗"，会注入 `pipeline_patch + regex_rules`。当前内置 26 个（`app/services/pipelines/profiles.py`），按场景分组：
+治理预设用于“解析后 Markdown 清洗”，会注入 `pipeline_patch + regex_rules`。当前内置 26 个（`app/services/pipelines/profiles.py`），按场景分组：
 
 **通用 / 网页**
 - `builtin:kb_default`：通用保守清洗（去噪/去目录/断行修复/去重页眉页脚）

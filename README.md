@@ -5,7 +5,7 @@
   <img src="./web/public/brand/ragvia/logo.svg" alt="Ragvia" width="248"/>
 </picture>
 
-<p><strong>可观察、可替换、可回归的企业级 RAG 与语义知识基础设施</strong><br/><sub>中文优先 · 从文档解析、清洗治理、企业本体到混合检索与回归门禁，每一步都可检查输入、输出与版本</sub></p>
+<p><strong>面向中文文档的企业知识库与本体管理平台</strong><br/><sub>从解析、清洗到检索和问答，逐步检查处理结果，追溯答案出处，用固定题集比较版本差异。</sub></p>
 
 <p>
   <a href="#为什么做-ragvia">项目定位</a> ·
@@ -31,23 +31,25 @@
 
 ---
 
-> **v2.0.0 正式发布（主分支 `main`）**：Ragvia 品牌与暖纸感企业工作台、企业本体（建模 / 固定版本运行 / 问数与生成 Skill 包）、知识库 ↔ 本体双向绑定闭环已全部合入 `main`。详见 [v2.0.0 发布说明](./docs/releases/v2.0.0.md) 与 [发布索引](./docs/releases/README.md)。
+> **v2.0.0 已发布**。主分支 `main` 已更新 Ragvia 品牌和工作台，支持创建本体、按固定版本运行、下载问数与本体生成 Skill 包。知识库可以绑定已有本体，也可以从知识库生成本体。详见 [v2.0.0 发布说明](./docs/releases/v2.0.0.md) 与 [发布索引](./docs/releases/README.md)。
 
 ## 为什么做 Ragvia
 
-**企业知识库真正难的，不是把文档向量化，而是让错误可定位、策略可替换、质量可回归。**
+**一条回答出错时，怎么查出问题在哪一步？**
 
 | 可检查 | 可替换 | 可回归 |
 |:---|:---|:---|
 | 查看解析、治理、切块、召回、重排与逐句引用证据 | 按文档与业务场景切换解析器、切块策略、索引、本体与模型 | 用 Golden 评测集、消融对比、Trace 与质量门禁守住版本质量 |
 
-Ragvia 起源于真实的政务与工业知识库交付。回答出错时，团队必须能迅速定位问题究竟出在解析丢表、治理漏规则、切块断语义、召回漏证据、重排错序，还是生成偏离原文。把整条链路藏在一个“上传并开始问答”的按钮后面，原型很快，长期交付却难以估算、验收和治理。
+在政务和工业知识库里，回答漏掉一项规定时，往往很难直接找到原因。解析时有没有漏掉表格？清洗时有没有删掉关键内容？切块时有没有把适用条件和结论分开？即使原文完整，也要看检索有没有找到它、重排把它放在了哪里，以及模型是否按原文回答。
 
-> **一条可控的企业知识流水线**
+只看最终答案，很难决定该改哪一步。Ragvia 保留各阶段的输入、输出和版本，方便团队定位问题、替换处理策略，再用同一批问题验证改动效果。
+
+> **从文档到答案**
 >
-> `预检摸底` → `场景化解析` → `清洗治理` → `业务切块` → `向量 / 全文 / 图谱与本体索引`<br/>→ `多通道混合召回` → `重排与逐句引用` → `反馈反哺与 Golden 回归`
+> `预检` → `解析` → `清洗` → `切块` → `向量 / 全文 / 图谱与本体索引`<br/>→ `混合检索` → `重排与逐句引用` → `根据反馈补充评测题，做回归测试`
 
-真实项目应先抽样评估数据，再按材料选择解析器：复杂版式或扫描件可比较 [MinerU](https://opendatalab.github.io/MinerU/) / [DeepDoc](https://github.com/infiniflow/ragflow/tree/main/deepdoc)，公式、表格与版面结构密集的资料可评估 [Docling](https://docling-project.github.io/docling/)，数字原生 Office 或纯文本可从 [MarkItDown](https://github.com/microsoft/markitdown) 等轻量路径开始。高风险资料仍需人工校验。
+批量导入前，先抽几份有代表性的文件试解析。扫描件或版式复杂的文档，可以对比 [MinerU](https://opendatalab.github.io/MinerU/) 和 [DeepDoc](https://github.com/infiniflow/ragflow/tree/main/deepdoc) 的结果。公式、表格较多时，可试用 [Docling](https://docling-project.github.io/docling/)。原生 Office 文档或纯文本可以先用 [MarkItDown](https://github.com/microsoft/markitdown) 等轻量解析器。高风险资料仍需人工核对。
 
 | 你的目标 | 更合适的选择 |
 |:---|:---|
@@ -55,11 +57,11 @@ Ragvia 起源于真实的政务与工业知识库交付。回答出错时，团�
 | 一体化使用 DeepDoc 与 GraphRAG | RAGFlow 是成熟选择 |
 | 知识链路需要可替换、可审计、语义本体治理与回归验收 | 使用 Ragvia，或将其作为 Dify 的外部可治理知识层 |
 
-当前仓库覆盖 **30 个解析后端、86 种切块策略、13 类重排器、11 类企业本体资产**，并保留固定 800 题的公开复测证据。完整方法见 [企业知识流水线设计准则](./docs/guides/rag_platform_design_principles.md)。
+项目提供 **30 个解析后端、86 种切块策略、13 类重排器、11 类企业本体资产**。仓库也公开了固定 800 题的复测结果。设计方法见 [企业知识流水线设计准则](./docs/guides/rag_platform_design_principles.md)。
 
 ## 产品界面
 
-以下截图全部采集自 **Ragvia v2.0.0** 真实界面（使用公开工业运维与合规演示样例，不含生产数据）。
+以下截图来自 **Ragvia v2.0.0**，使用公开的工业运维和合规样例，不含生产数据。
 
 <table>
   <tr>
@@ -111,11 +113,11 @@ Ragvia 起源于真实的政务与工业知识库交付。回答出错时，团�
 
 ## 核心能力
 
-- **全链路可观测文档入库**：入库前预检扫描、30 种解析后端按需切换、文档级治理清洗与规则包、86 种切块策略可视化预览对比、隔离队列与死信重试。
-- **多通道混合检索与引用溯源**：Milvus 向量 + 原生 BM25 / 稀疏召回 / ColBERT / RRF 融合与 13 类重排器，提供检索 Trace、逐句原文定位与 Evidence Capsule 契约。
-- **企业本体与知识库双向闭环**：11 类本体资产建模，支持 Table Store / MySQL / EDO 主数据绑定与不可变运行版本；知识库可直接绑定已有本体（后续增量文档自动沿用本体抽取），或基于知识库资产一键生成新本体并回绑；每个运行版本自带标准 **问数 Skill 包** 与平台内置 **生成本体 Skill 包**（支持抽屉预览与 ZIP 下载）。
-- **知识图谱与评测反哺闭环**：实体/事件/关系抽取、跨版本图谱快照对比；问答反馈质检 → 反哺候选审核 → 沉淀 Golden 回归评测集与消融实验对比。
-- **企业安全与权限治理**：文档级 ACL + Security Trimming、RBAC、成员组、SCIM / OIDC / SAML SSO、Input/Output Guard、PII 脱敏、审计日志与访问复核。
+- **文档入库**。先预检文件，再从 30 种解析后端中选择合适的工具。可按文档应用清洗规则包，预览并比较 86 种切块策略。异常文档可在隔离队列中复核，死信任务可重试。
+- **检索与引用**。Milvus 提供向量检索和原生 BM25 全文检索。多路结果可用 RRF 融合，支持 13 类重排器。通过检索 Trace 查看候选片段的排序，沿逐句引用回到原文，或按 Evidence Capsule 契约读取证据。
+- **企业本体**。支持 11 类本体资产，可绑定 Table Store、MySQL 或 EDO 主数据。知识库绑定本体后，新文档会沿用其抽取规则。也可以从知识库生成本体并绑定回来。运行版本发布后固定不变，**问数 Skill 包**和平台内置的**生成本体 Skill 包**均可预览并下载为 ZIP。
+- **知识图谱与评测**。从文档中提取实体、事件和关系，比较不同版本的图谱快照。审核问答反馈后，可把确认的问题加入 Golden 评测集，复测修复效果，或用消融实验比较不同配置。
+- **权限与安全**。通过 RBAC、成员组、文档级 ACL 和 Security Trimming 控制访问。支持 SCIM、OIDC、SAML SSO、输入输出检查、PII 脱敏、审计日志和访问复核。
 
 ## 快速开始
 
@@ -140,7 +142,7 @@ make init
 - 自定义 LLM：`LLM_API_BASE`、`LLM_MODEL`
 - 独立 Embedding：`EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL`
 - 启用 Reranker：`ENABLE_RERANKER`、`RERANKER_API_BASE`、`RERANKER_API_KEY`、`RERANKER_MODEL`
-- 自动创建首个管理员：`INITIAL_ADMIN_EMAIL`、`INITIAL_ADMIN_USERNAME`、`INITIAL_ADMIN_PASSWORD`
+- 如需指定管理员账号，请填写 `INITIAL_ADMIN_EMAIL`、`INITIAL_ADMIN_USERNAME`，并用 `INITIAL_ADMIN_PASSWORD` 或 `INITIAL_ADMIN_PASSWORD_FILE` 设置密码。
 
 字段取值、独立模型服务和管理员初始化规则见 [模型服务与首次管理员配置](./docs/guides/model_services.md)；启动后的建库、入库、检索、本体与运维全流程见 [完整操作指南](./docs/user_guide.md)。
 
@@ -156,9 +158,9 @@ make up-web
 make api-ping
 ```
 
-启动后访问 [http://localhost:3000](http://localhost:3000)；未预置管理员时，在页面注册首个账户。首次构建、代理、生产凭据和网络配置见 [Docker Compose 部署指南](./docs/deployment/docker_compose.md)。
+启动后访问 [http://localhost:3000](http://localhost:3000)。如果预设了管理员，用该账号登录。全新部署未预设账号时，API 会自动创建管理员，初始凭据保存在 API 容器的 `/data/admin/initial-admin.json`。首次构建、代理、生产凭据和网络配置见 [Docker Compose 部署指南](./docs/deployment/docker_compose.md)。
 
-停止使用 `make down`；清空持久化数据使用 `make docker-reset`；连同本项目服务镜像删除使用 `make docker-purge`。Ragvia 固定使用独立的 `mimirq` Compose 项目名，不会把同机 Dify 当成本项目；后两项不可恢复。详见 [Docker Compose 部署指南](./docs/deployment/docker_compose.md#4-数据卷与清理)。
+只需停止服务时，运行 `make down`。**以下两项不可恢复**：`make docker-reset` 会清空持久化数据，`make docker-purge` 还会删除项目的服务镜像。Ragvia 使用独立的 Compose 项目名 `mimirq`，清理范围不含同机的 Dify 项目。详见 [Docker Compose 部署指南](./docs/deployment/docker_compose.md#4-数据卷与清理)。
 
 #### 按文档类型启用可选解析器
 
@@ -217,7 +219,7 @@ make api-ping
 
 ## Dify 接入
 
-Ragvia 可作为 Dify 的可治理 RAG 层接入现有应用，不重复实现通用画布：
+已有 Dify 应用可以继续用原来的工作流画布，把知识检索交给 Ragvia。接入方式有两种：
 
 - **External Knowledge API**：Dify 负责编排与生成，Ragvia 负责文档治理、检索、重排、权限过滤和证据返回。
 - **Workflow HTTP 节点**：Dify 负责自定义路由与参数，Ragvia 按指定知识范围返回证据与 Trace。
@@ -246,14 +248,14 @@ Dify 标准外部知识库端点为 `POST /api/v1/integrations/dify/retrieval`�
 |:---|:---|:---|:---|:---|:---|:---|
 | **文档解析** | **30 种解析后端**：PDF、OCR、版式、表格、公式、VLM | Knowledge Pipeline；常见办公格式 | **DeepDoc**；复杂版式、MinerU / Docling | PDF、扫描件、表格转 Markdown | PDF、TXT、DOCX 等文档管道 | Document Loaders 与第三方集成 |
 | **切块与治理** | 86 种切块策略 + 治理清洗工作台 + 可视化预览 | 通用、父子、Q&A 与可编排处理 | 模板化切块 + 可视化干预 | 自动、手工、Q&A 处理 | 自动分块 | Text Splitters；代码组合 |
-| **检索 / 重排** | Milvus + 原生 BM25 / 稀疏 / ColBERT / RRF + 13 类重排 | 语义、全文、混合检索 + Rerank | 多路召回 + 融合重排 | 混合检索 + RRF + Rerank | 多种向量库检索 + 引用 | Retriever / Reranker 组件 |
+| **检索 / 重排** | Milvus 向量检索、原生 BM25、RRF 融合与 13 类重排 | 语义、全文、混合检索 + Rerank | 多路召回 + 融合重排 | 混合检索 + RRF + Rerank | 多种向量库检索 + 引用 | Retriever / Reranker 组件 |
 | **企业本体与知识图谱** | **11 类企业本体建模/运行/Skill 包 + 知识库双向绑定** + KG 快照 | 通过工作流或外部服务接入 | 内建 GraphRAG | 通过工作流接入 | 通过 Agent / Tool 外接 | 自行组装图谱与语义层 |
 | **评测 / 反馈闭环** | RAGAS、Golden 回归门禁、消融对比、反馈反哺、证据审计 | 运行日志与人工标注 | 检索测试与引用追溯 | 运行详情与检索调试 | 来源引用 | 需另接 LangSmith 或自建 |
 | **安全与企业合规** | 文档 ACL + Security Trimming、RBAC、SCIM / SSO / SAML、PII 脱敏、审计 | Workspace 权限；企业版 SSO | 账号与 API 鉴权 | ABAC + RBAC；团队权限 | Docker 版多用户权限 | 由应用中间件实现 |
 | **可视化工作流** | **无通用节点画布**；专注 RAG 治理、本体与调试工作台 | **核心能力**：Agent 节点编排 | Agent 与入库编排 | **核心能力**：Flow 节点编排 | No-code Agent Builder | 无内建产品 UI |
 | **Dify 外部知识库** | **原生兼容 Dify External Knowledge API** | 原生消费 | 需 API 适配 | 需 API 适配 | 需 API 适配 | 自行实现适配器 |
 
-> 对比描述的是各项目公开仓库与文档直接提供的能力表面，不是统一 benchmark；插件、商业版与后续版本可能变化。
+> 表中只列出各项目公开仓库和文档所述的功能。各项目未在同一条件下做性能测试，插件、商业版和后续版本的功能可能不同。
 
 ## 真实场景验证
 
@@ -306,7 +308,7 @@ make core-e2e
 ## 路线图
 
 - [x] Ragvia 暖纸企业工作台与 88 枚统一矢量图标体系
-- [x] 企业本体建模、固定版本运行、问数/生成 Skill 包与知识库双向绑定闭环
+- [x] 企业本体建模、固定版本运行、问数与生成 Skill 包，以及知识库与本体的双向绑定
 - [ ] 同知识库多份增量 Excel/CSV 表格自动汇聚至统一对象主表
 - [ ] 更多数据源连接器（Confluence / S3 / Notion）
 - [ ] 跨语言检索与统一 LLM-as-Judge（G-Eval + Self-Consistency）

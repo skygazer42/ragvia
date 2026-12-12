@@ -129,9 +129,9 @@ function GraphContextMenuSurface({
     menuContent = (
       <div>
         <div className="border-b border-border/60 bg-muted/30 px-3 py-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Node</div>
+          <div className="text-xs font-medium uppercase text-muted-foreground">Node</div>
           <div className="truncate text-sm font-semibold text-foreground">{nodeLabel === '' ? nodeId : nodeLabel}</div>
-          <div className="truncate font-mono text-[11px] text-muted-foreground">{nodeId}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{nodeId}</div>
         </div>
         <div className="p-1">
           {onExpandNode && (
@@ -241,9 +241,9 @@ function GraphContextMenuSurface({
     menuContent = (
       <div>
         <div className="border-b border-border/60 bg-muted/30 px-3 py-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Link</div>
+          <div className="text-xs font-medium uppercase text-muted-foreground">Link</div>
           <div className="truncate text-sm font-semibold text-foreground">{predicate || 'Relationship'}</div>
-          <div className="truncate font-mono text-[11px] text-muted-foreground">{getGraphContextLinkId(link)}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{getGraphContextLinkId(link)}</div>
         </div>
         <div className="p-1">
           <Button
@@ -279,7 +279,7 @@ function GraphContextMenuSurface({
     menuContent = (
       <div>
         <div className="border-b border-border/60 bg-muted/30 px-3 py-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Graph</div>
+          <div className="text-xs font-medium uppercase text-muted-foreground">Graph</div>
           <div className="truncate text-sm font-semibold text-foreground">
             {viewMode === '3d' ? '3D View' : '2D View'}
           </div>

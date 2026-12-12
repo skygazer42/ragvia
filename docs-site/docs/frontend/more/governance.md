@@ -50,7 +50,7 @@ graph TD
 `GovernanceProfilesPage` 管理治理画像模板：
 - 创建/编辑画像，定义清洗规则集合
 - 预览清洗效果与规则命中统计
-- 应用画像到数据集
+- 将画像应用到数据集
 
 :::info
 治理功能需后端 `governance.enabled` 配置为 true。PII 脱敏和密钥脱除由 `SafetyConfig` 控制。

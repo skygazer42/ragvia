@@ -667,7 +667,7 @@
 }
 .metricDescription {
   margin: 5px 0 0;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 18px;
   color: hsl(var(--muted-foreground));
 }
@@ -677,7 +677,6 @@
   font-weight: 600;
   margin: 6px 0 0;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.5px;
 }
 .reading {
   font-variant-numeric: tabular-nums;
@@ -868,7 +867,7 @@
   background: hsl(var(--tone) / 0.08);
   color: hsl(var(--tone));
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 17px;
 }
 .connector {

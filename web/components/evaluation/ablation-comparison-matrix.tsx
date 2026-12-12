@@ -46,7 +46,7 @@ export function AblationComparisonMatrix({
           ) : null}
         </div>
         <div className="rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-right">
-          <div className="text-[10px] uppercase tracking-[0.16em] text-accent">Pareto</div>
+          <div className="text-xs uppercase text-accent">Pareto</div>
           <div className="text-sm font-semibold text-accent">{paretoRunIds.size}</div>
         </div>
       </div>
@@ -55,7 +55,7 @@ export function AblationComparisonMatrix({
         <WorkspaceTableScroll label="已加载运行指标对比">
           <table className="w-full min-w-[720px] text-xs">
             <caption className="sr-only">已加载完成运行的指标、相对所选基准的差值和运行总耗时</caption>
-            <thead className="bg-muted/50 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">
                   运行
@@ -86,7 +86,7 @@ export function AblationComparisonMatrix({
                         <span className="block max-w-[140px] truncate" title={entry.run.id}>
                           {entry.run.id}
                         </span>
-                        {pareto ? <span className="text-[10px]">Pareto 候选</span> : null}
+                        {pareto ? <span className="text-xs">Pareto 候选</span> : null}
                       </th>
                       {metricKeys.map((metric) => {
                         const value = entry.metrics[metric]
@@ -104,7 +104,7 @@ export function AblationComparisonMatrix({
                             {delta !== null ? (
                               <span
                                 className={cn(
-                                  'ml-1 text-[10px] text-muted-foreground',
+                                  'ml-1 text-xs text-muted-foreground',
                                   delta > 0 && 'text-success',
                                   delta < 0 && 'text-destructive',
                                 )}

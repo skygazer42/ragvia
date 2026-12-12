@@ -181,7 +181,7 @@ export function CommandShortcut({ className, ...props }: React.HTMLAttributes<HT
   return (
     <span
       className={cn(
-        'ml-auto inline-flex min-h-5 items-center rounded-[5px] border border-border/85 bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]',
+        'ml-auto inline-flex min-h-5 items-center rounded-[5px] border border-border/85 bg-card px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]',
         className,
       )}
       {...props}

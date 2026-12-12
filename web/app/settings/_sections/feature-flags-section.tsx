@@ -155,7 +155,7 @@ function SwitchTile({
       {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium leading-[18px] text-foreground">{name}</span>
-        <span className="mt-0.5 block truncate text-[11.5px] leading-4 text-muted-foreground">{description}</span>
+        <span className="mt-0.5 block truncate text-xs leading-4 text-muted-foreground">{description}</span>
       </span>
       <SettingsSwitchIndicator checked={enabled} />
     </button>

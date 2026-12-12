@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 export const pageStatusActionClass = 'h-11 gap-2 rounded-md px-4 text-[13px] sm:h-9'
-export const pageStatusStandaloneActionClass = 'h-10 gap-2 rounded-lg px-5 text-sm font-semibold'
+export const pageStatusStandaloneActionClass = 'h-11 gap-2 px-5 text-sm font-medium sm:h-10'
 
 type PageStatusProps = Readonly<{
   title: string
@@ -42,14 +42,14 @@ export function PageStatus({
         {standalone ? (
           <div
             aria-hidden="true"
-            className={cn('mx-auto mb-4 [&>svg]:size-7', tone === 'error' ? 'text-destructive' : 'text-accent')}
+            className={cn('mx-auto my-4 grid size-8 place-items-center [&>svg]:size-7', tone === 'error' ? 'text-destructive' : 'text-accent')}
           >
             {icon}
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="mb-5 inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-accent shadow-[0_2px_6px_hsl(var(--foreground)/0.06),0_0_0_4px_hsl(var(--accent)/0.05)] [&>svg]:size-6"
+            className={cn('mb-4 inline-flex items-center [&>svg]:size-7', tone === 'error' ? 'text-destructive' : 'text-accent')}
           >
             {icon}
           </div>
@@ -57,7 +57,7 @@ export function PageStatus({
         <h1
           className={cn(
             standalone ? 'text-center text-[22px] leading-8' : 'text-[24px] leading-[34px]',
-            'm-0 font-semibold',
+            'm-0 font-semibold text-balance [overflow-wrap:anywhere]',
           )}
         >
           {title}
@@ -66,7 +66,7 @@ export function PageStatus({
           <div
             className={cn(
               standalone ? 'mt-1.5 text-center text-[14px] leading-6' : 'mt-3 text-[14px] leading-[26px]',
-              'text-muted-foreground',
+              'text-muted-foreground [overflow-wrap:anywhere]',
             )}
           >
             {description}

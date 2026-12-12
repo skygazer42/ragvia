@@ -159,7 +159,7 @@ export function AblationCaseDrilldown({
               <caption className="sr-only">
                 本次运行对比已返回的配对样本、两侧均分、服务端差值和结论；展开样本查看完整回答。
               </caption>
-              <thead className="bg-muted/50 text-[11px] text-muted-foreground">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left">
                     样本与问题
@@ -195,13 +195,13 @@ export function AblationCaseDrilldown({
                             onClick={() => setExpandedCaseId(expanded ? undefined : row.case_id)}
                           >
                             <span
-                              className="block max-w-[360px] truncate font-mono text-[11px] text-muted-foreground"
+                              className="block max-w-[360px] truncate font-mono text-xs text-muted-foreground"
                               title={row.case_id}
                             >
                               {row.case_id}
                             </span>
                             <span className="max-w-[360px] break-words text-foreground">{row.question}</span>
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-xs text-muted-foreground">
                               {expanded ? '收起详情' : '展开详情'}
                             </span>
                           </Button>

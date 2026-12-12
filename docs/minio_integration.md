@@ -2,7 +2,7 @@
 
 ## 概述
 
-Ragvia 支持将文档解析过程中提取的图片存储到 MinIO 对象存储中，以实现：
+Ragvia 支持将文档解析过程中提取的图片存入 MinIO，实现：
 
 - 图片与文本块的关联管理（通过 `img_id`）
 - 节省内存（图片上传后删除内存中的 base64 数据）
@@ -62,7 +62,7 @@ docker run -d \
   ragvia-minio:RELEASE.2023-03-20T20-16-18Z minio server /data --console-address ":9001"
 ```
 
-上游已停止分发公开镜像和二进制；Compose 从固定的官方源码提交构建原有版本，首次构建需要下载 Go 依赖。本次保持存储版本与卷挂载路径，现有数据卷不需要迁移。
+上游已停止分发公开镜像和二进制；Compose 从固定的官方源码提交构建原有版本，首次构建需要下载 Go 依赖。存储版本与卷挂载路径保持不变，现有数据卷不需要迁移。
 
 ### 3. 安装依赖
 
@@ -76,7 +76,7 @@ pip install minio==7.2.20
 
 ### 1. 文档解析
 
-当文档被上传和解析时：
+上传并解析文档时：
 
 1. 解析器（DeepDoc/MinerU/MarkItDown）提取文本和图片
 2. 图片以 base64 格式存储在 chunk metadata 中（字段：`image_base64`、`image`、`img_base64` 等）

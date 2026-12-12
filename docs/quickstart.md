@@ -5,7 +5,7 @@
 ### 1. 克隆项目
 ```bash
 git clone --depth 1 --single-branch --branch feat/ragvia-ui https://github.com/skygazer42/ragvia.git
-cd MimirQ
+cd ragvia
 ```
 
 ### 2. 启动完整 Web 栈
@@ -15,7 +15,7 @@ cd MimirQ
 make init
 ```
 
-`.env` 是高级配置参考，不需要逐项填写。默认使用硅基流动 `Qwen/Qwen3-32B` 和 `BAAI/bge-m3`；完成真实知识库闭环时，最少先确认这几项：
+默认使用硅基流动的 `Qwen/Qwen3-32B` 和 `BAAI/bge-m3`。第一次导入文档并提问，先核对下表中的 `.env` 配置，其余选项可保留默认值。
 
 | 变量 | 必填 | 说明 |
 |:---|:---|:---|
@@ -23,9 +23,9 @@ make init
 | `LLM_API_BASE` / `LLM_MODEL` | 否 | 默认值已可用于硅基流动 |
 | `EMBEDDING_API_KEY` / `EMBEDDING_API_BASE` | 否 | 为空时复用 `LLM_*` |
 | `ENABLE_RERANKER=true` | 否 | 默认关闭，避免额外时延 |
-| `INITIAL_ADMIN_*` | 否 | 可选但推荐，首次启动自动创建第一个 `owner` |
+| `INITIAL_ADMIN_*` | 否 | 指定首个 `owner` 的登录信息。留空时系统自动生成账号和密码 |
 
-如果你希望首次进入系统时就自动拥有第一个本地管理员，可以额外配置：
+要指定首个管理员的邮箱、用户名和密码，请在首次启动前填写：
 
 ```env
 INITIAL_ADMIN_EMAIL=owner@example.com
@@ -40,7 +40,9 @@ make up-web
 make api-ping
 ```
 
-打开 [http://localhost:3000](http://localhost:3000)。若未配置 `INITIAL_ADMIN_*`，先在页面中创建第一个本地账户。不要在人工注册前使用 `CORE_E2E_BOOTSTRAP_REGISTER=1`，否则 smoke 测试会先创建一个随机 owner 并关闭首次设置。
+打开 [http://localhost:3000](http://localhost:3000)，用预设的管理员账号登录。全新部署未配置 `INITIAL_ADMIN_*` 时，API 会自动创建首个管理员。默认凭据文件在 API 容器的 `/data/admin/initial-admin.json`，本地源码运行时在 `./data/initial-admin.json`。
+
+仅在用完即销毁的测试环境中使用 `CORE_E2E_BOOTSTRAP_REGISTER=1`。它会尝试注册随机账号，已有管理员时无法再通过首次注册创建 owner。
 
 首次构建会下载并校验固定版本的解析模型。代理仅监听 Linux 宿主机回环地址时，先在本机 Docker 配置代理，再运行 `DOCKER_BUILD_NETWORK=host make up-web`；不要把个人代理地址提交到配置模板。
 
@@ -73,15 +75,15 @@ docker compose --project-name mimirq --env-file .env -f docker/docker-compose.ym
 # cd web; pnpm install; pnpm dev
 ```
 
-> 本地源码运行后端需要 Python 3.11+（项目包含 `match/case` 等语法与依赖约束）。如果你只想快速跑起来，优先使用 Docker。
+> 从源码启动后端需要 Python 3.11+，项目用到了 `match/case` 等语法，部分依赖也有版本要求。只想试用时，建议用 Docker。
 >
-> 如果你要本地源码调试完整 Web 栈，请先启动依赖服务，再启动 API 和前端，不要手写全局 `uvicorn` / `arq` 命令：
+> 本地调试时，先启动依赖服务，再启动 API 和前端。请使用项目命令，避免调用全局安装的 `uvicorn` 或 `arq`。
 >
 > ```bash
 > make setup-host
 > ```
 >
-> 默认 `TASK_QUEUE_ENABLED=false`，后台文档任务由 API 进程内有界处理；分别打开两个终端运行：
+> 默认 `TASK_QUEUE_ENABLED=false`，API 进程会限制后台文档任务的并发数。分别打开两个终端运行：
 >
 > ```bash
 > # 终端 1：FastAPI（热更新）
@@ -99,13 +101,13 @@ docker compose --project-name mimirq --env-file .env -f docker/docker-compose.ym
 > make backend-no-reload
 > ```
 
-主机源码启动后，执行一条最小闭环验收：
+从源码启动后，先检查前端能否连接到 API：
 
 ```bash
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 make web-api-ping
 ```
 
-在页面完成首次设置后，将同一账号配置为 `MIMIRQ_SMOKE_IDENTIFIER` 与 `MIMIRQ_SMOKE_PASSWORD`，再运行 `make core-e2e`。
+确认能登录后，将该账号的标识和密码分别填入 `MIMIRQ_SMOKE_IDENTIFIER` 与 `MIMIRQ_SMOKE_PASSWORD`，再运行 `make core-e2e` 验证入库和检索。
 
 #### retrieval-dev 资源与时延预期（经验值）
 

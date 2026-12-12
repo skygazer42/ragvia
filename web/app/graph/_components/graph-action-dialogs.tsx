@@ -172,7 +172,7 @@ export function GraphActionDialogs({
       mergePreviewDetails = <div className="text-xs text-muted-foreground">Loading preview…</div>
     } else if (mergePreview) {
       mergePreviewDetails = (
-        <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
           <div>source edges: {toTrimmedPrimitiveString(mergePreview.stats?.source_event_entity_edges, '—')}</div>
           <div>overlap: {toTrimmedPrimitiveString(mergePreview.stats?.overlap_events, '—')}</div>
           <div>relations: {toTrimmedPrimitiveString(mergePreview.stats?.source_relations, '—')}</div>
@@ -183,7 +183,7 @@ export function GraphActionDialogs({
 
     mergePreviewContent = (
       <div className="rounded-xl border border-border bg-muted p-3 space-y-2">
-        <div className="text-[11px] font-medium text-muted-foreground">Preview</div>
+        <div className="text-xs font-medium text-muted-foreground">Preview</div>
         <div className="text-xs text-foreground truncate" title={mergeTarget.label}>
           Target: {mergeTarget.label === '' ? mergeTarget.id : mergeTarget.label}
         </div>
@@ -352,7 +352,7 @@ export function GraphActionDialogs({
                   <div className="text-xs text-muted-foreground p-2">No events available</div>
                 )}
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 已选择 {splitSelectedEventIds.size} 个事件（最多显示 30 条）
               </div>
             </div>

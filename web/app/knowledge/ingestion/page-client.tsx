@@ -452,12 +452,11 @@ export default function KnowledgeIngestionPageClient() {
     }))
   }, [docsPerMinute, summary.bucket_minutes, throughputRows])
 
-  const predictionOption = useMemo<EChartsOption>(() => {
+  const predictionOption = useMemo<EChartsOption | null>(() => {
+    if (throughputRows.length === 0) return null
     const actualSeries = throughputRows.map((row) => [row.ts, row.total])
-    const hasActualSeries = actualSeries.length > 0
-    const lastActualPoint = actualSeries.at(-1)
-    const forecastSeries = lastActualPoint
-      ? [[lastActualPoint[0], lastActualPoint[1]], ...forecastPoints.map((row) => [row.ts, row.total])]
+    const forecastSeries = forecastPoints.length
+      ? [actualSeries[actualSeries.length - 1], ...forecastPoints.map((row) => [row.ts, row.total])]
       : []
 
     return {
@@ -470,36 +469,23 @@ export default function KnowledgeIngestionPageClient() {
         top: 24,
         bottom: 28,
       },
-      xAxis: hasActualSeries
-        ? {
-            type: 'time',
-            axisLabel: {
-              color: '#64748b',
-              formatter: (value: number) =>
-                throughputRowsSource === 'documents' ? formatMonthDayLabel(value) : formatClockLabel(value),
-            },
-            axisLine: {
-              lineStyle: { color: 'rgba(100,116,139,0.35)' },
-            },
-          }
-        : {
-            type: 'category',
-            boundaryGap: false,
-            data: ['-60m', '-45m', '-30m', '-15m', '现在'],
-            axisLabel: { color: '#64748b', fontSize: 9 },
-            axisLine: {
-              lineStyle: { color: 'rgba(100,116,139,0.35)' },
-            },
-            axisTick: { show: false },
-          },
+      xAxis: {
+        type: 'time',
+        axisLabel: {
+          color: 'hsl(var(--muted-foreground))',
+          hideOverlap: true,
+          formatter: (value: number) =>
+            throughputRowsSource === 'documents' ? formatMonthDayLabel(value) : formatClockLabel(value),
+        },
+        axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
+      },
       yAxis: {
         type: 'value',
         min: 0,
-        max: hasActualSeries ? undefined : 4,
-        interval: hasActualSeries ? undefined : 1,
-        axisLabel: { color: '#64748b' },
+        minInterval: 1,
+        axisLabel: { color: 'hsl(var(--muted-foreground))' },
         splitLine: {
-          lineStyle: { color: 'rgba(148,163,184,0.18)' },
+          lineStyle: { color: 'hsl(var(--border) / 0.65)' },
         },
       },
       series: [
@@ -507,27 +493,20 @@ export default function KnowledgeIngestionPageClient() {
           name: throughputRowsSource === 'documents' ? '文档完成数' : '处理文件数',
           type: 'line',
           smooth: true,
-          showSymbol: !hasActualSeries,
-          symbolSize: hasActualSeries ? 0 : 4,
-          lineStyle: {
-            color: '#0284c7',
-            opacity: hasActualSeries ? 1 : 0.42,
-            width: hasActualSeries ? 2.5 : 1.5,
-          },
-          areaStyle: {
-            color: hasActualSeries ? 'rgba(2,132,199,0.14)' : 'rgba(2,132,199,0.035)',
-          },
-          data: hasActualSeries ? actualSeries : [0, 0, 0, 0, 0],
+          showSymbol: actualSeries.length === 1,
+          symbolSize: 6,
+          itemStyle: { color: 'hsl(var(--chart-1))' },
+          lineStyle: { color: 'hsl(var(--chart-1))', width: 2 },
+          areaStyle: { color: 'hsl(var(--chart-1) / 0.12)' },
+          data: actualSeries,
         },
         {
           name: '预测',
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { color: '#b45309', width: 2, type: 'dashed' },
-          areaStyle: {
-            color: 'rgba(180,83,9,0.08)',
-          },
+          itemStyle: { color: 'hsl(var(--chart-4))' },
+          lineStyle: { color: 'hsl(var(--chart-4))', width: 2, type: 'dashed' },
           data: forecastSeries,
         },
       ],
@@ -582,11 +561,12 @@ export default function KnowledgeIngestionPageClient() {
         radius: '56%',
         center: ['50%', '54%'],
         splitNumber: 4,
-        axisName: { color: '#475569', fontSize: 9 },
-        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.22)' } },
+        axisName: { color: 'hsl(var(--muted-foreground))', fontSize: 12 },
+        axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
+        splitLine: { lineStyle: { color: 'hsl(var(--border))' } },
         splitArea: {
           areaStyle: {
-            color: ['rgba(148,163,184,0.08)', 'rgba(148,163,184,0.025)'],
+            color: ['hsl(var(--muted) / 0.5)', 'transparent'],
           },
         },
         indicator: [
@@ -688,21 +668,21 @@ export default function KnowledgeIngestionPageClient() {
       pricingMode: salesAuditProfile?.pricingMode ?? (fallbackComplexity === '高' ? 'POC优先' : '阶梯报价'),
       distributionBars: [
         {
-          color: '#2563eb',
+          color: 'hsl(var(--primary))',
           detail: totalFiles ? `${pdfTotal.toLocaleString()} / ${totalFiles.toLocaleString()} 个` : '等待文件进入监控',
           label: 'PDF 占比',
           score: clampScore(pdfRatio * 100),
           value: totalFiles ? `${Math.round(pdfRatio * 100)}%` : '待统计',
         },
         {
-          color: '#0f766e',
-          detail: '按 PDF 样本 text_characters 均值',
+          color: 'hsl(var(--primary))',
+          detail: '按 PDF 样本的字数计算',
           label: 'PDF 平均字数',
           score: clampScore((avgPdfChars / 50_000) * 100),
-          value: avgPdfChars ? `${Math.round(avgPdfChars).toLocaleString()} chars` : '待统计',
+          value: avgPdfChars ? `${Math.round(avgPdfChars).toLocaleString()} 字` : '待统计',
         },
         {
-          color: '#f97316',
+          color: 'hsl(var(--primary))',
           detail: '部分页数为估算值',
           label: 'PDF 平均页数',
           score: clampScore((avgPdfPages / 80) * 100),
@@ -716,27 +696,27 @@ export default function KnowledgeIngestionPageClient() {
           ? []
           : [
               {
-                color: '#64748b',
+                color: 'hsl(var(--primary))',
                 label: 'PDF 平均图片数',
                 score: clampScore((avgPdfImages / 120) * 100),
                 value: hasPdfProfiles ? `${Math.round(avgPdfImages)} 个` : '无 PDF',
               },
               {
-                color: '#7c3aed',
+                color: 'hsl(var(--primary))',
                 label: '表格/结构块',
                 score: clampScore(Math.max(avgPdfTables * 10, avgPdfBlocks / 8)),
                 value: formatStructureAverageLabel({ avgPdfBlocks, avgPdfTables, hasPdfProfiles }),
               },
             ]),
         {
-          color: '#0891b2',
+          color: 'hsl(var(--primary))',
           detail: '按当前批次文件均值',
           label: '平均体积',
           score: clampScore((avgSizeMb / 20) * 100),
           value: avgSizeMb ? `${avgSizeMb.toFixed(1)} MB` : '待统计',
         },
         {
-          color: '#dc2626',
+          color: 'hsl(var(--destructive))',
           detail: `失败或隔离 ${failedDocumentCount} 个`,
           label: '失败或隔离占比',
           score: clampScore(executionFailureRate),
@@ -765,7 +745,7 @@ export default function KnowledgeIngestionPageClient() {
 
   const batchProfileBarOption = useMemo<EChartsOption>(
     () => ({
-      grid: { bottom: 8, left: 86, right: 74, top: 8 },
+      grid: { bottom: 8, left: 8, right: 88, top: 8, containLabel: true },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -773,11 +753,12 @@ export default function KnowledgeIngestionPageClient() {
       xAxis: {
         max: 100,
         min: 0,
-        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.14)' } },
+        splitLine: { lineStyle: { color: 'hsl(var(--border) / 0.65)' } },
+        axisLabel: { color: 'hsl(var(--muted-foreground))', hideOverlap: true },
         type: 'value',
       },
       yAxis: {
-        axisLabel: { color: '#475569', fontSize: 10 },
+        axisLabel: { color: 'hsl(var(--muted-foreground))', fontSize: 12 },
         axisLine: { show: false },
         axisTick: { show: false },
         data: executionBatchAnalysis.distributionBars.map((item) => item.label),
@@ -792,8 +773,8 @@ export default function KnowledgeIngestionPageClient() {
             value: item.score,
           })),
           label: {
-            color: '#64748b',
-            fontSize: 10,
+            color: 'hsl(var(--foreground))',
+            fontSize: 12,
             formatter: (params: { dataIndex: number }) =>
               executionBatchAnalysis.distributionBars[params.dataIndex]?.value ?? '',
             position: 'right',

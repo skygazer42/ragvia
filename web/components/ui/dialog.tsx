@@ -18,16 +18,19 @@ const DialogPortal = DialogPrimitive.Portal
 
 const DialogClose = DialogPrimitive.Close
 
+export const dialogOverlayClassName =
+  'fixed inset-0 z-50 bg-[var(--dialog-scrim)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=closed]:duration-100 data-[state=open]:ease-[var(--ease-out-expo)] data-[state=closed]:ease-[var(--ease-exit)] data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none'
+
+export const dialogSurfaceClassName =
+  'fixed left-1/2 top-1/2 z-50 grid min-w-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-[var(--radius)] border border-foreground/15 bg-popover px-5 py-5 text-popover-foreground shadow-strong sm:px-6 data-[state=open]:animate-popover-in data-[state=closed]:animate-popover-out data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none'
+
 const DialogOverlay = React.forwardRef<
   RadixRef<typeof DialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn(
-      'fixed inset-0 z-50 bg-black/45 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=closed]:duration-100 data-[state=open]:ease-[var(--ease-out-expo)] data-[state=closed]:ease-[var(--ease-exit)] data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none',
-      className,
-    )}
+    className={cn(dialogOverlayClassName, className)}
     {...props}
   />
 ))
@@ -50,10 +53,7 @@ const DialogContent = React.forwardRef<
         <DialogOverlay className={overlayClassName} />
         <DialogPrimitive.Content
           ref={ref}
-          className={cn(
-            'fixed left-[50%] top-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-[var(--radius)] border border-foreground/15 bg-popover text-popover-foreground px-6 py-5 shadow-strong data-[state=open]:animate-popover-in data-[state=closed]:animate-popover-out data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none',
-            className,
-          )}
+          className={cn(dialogSurfaceClassName, 'max-w-lg', className)}
           onOpenAutoFocus={(event) => {
             openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
             onOpenAutoFocus?.(event)
@@ -98,7 +98,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-base font-semibold leading-6 tracking-[-0.01em] text-balance', className)}
+    className={cn('min-w-0 text-base font-semibold leading-6 text-balance [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ))

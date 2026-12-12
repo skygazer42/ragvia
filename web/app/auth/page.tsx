@@ -22,7 +22,7 @@ import styles from './auth.module.css'
 
 type Mode = 'login' | 'register'
 
-const DEFAULT_ADMIN_CONTACT_URL = 'https://github.com/skygazer42/MimirQ/issues'
+const DEFAULT_ADMIN_CONTACT_URL = 'https://github.com/skygazer42/ragvia/issues'
 const SAFE_ADMIN_CONTACT_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 function getAdminContactHref(): string {

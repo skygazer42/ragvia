@@ -42,7 +42,7 @@ graph TD
 
 ## 运行对比
 
-入库对比功能允许选择两次 Run 进行差异分析：
+入库对比功能支持选择两次 Run，分析差异：
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,7 @@ flowchart LR
 ```
 
 :::info
-入库 Run 列表按创建时间倒序展示。定时运行由后端 scheduler 控制，前端仅展示与手动触发。
+入库 Run 列表按创建时间倒序展示。定时运行由后端 scheduler 控制，前端仅展示运行记录并提供手动触发入口。
 :::
 
 :::tip

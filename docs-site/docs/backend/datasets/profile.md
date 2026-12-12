@@ -65,7 +65,7 @@ flowchart LR
 
 ### 解析来源统计
 
-`DatasetProfileParsingProvenanceStats` 提供解析路由透明度：
+`DatasetProfileParsingProvenanceStats` 用于查看解析路由情况：
 
 | 字段 | 说明 |
 |------|------|

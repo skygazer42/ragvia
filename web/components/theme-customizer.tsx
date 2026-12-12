@@ -207,7 +207,7 @@ export function ThemeAppearancePanel({ onBack }: Readonly<{ onBack?: () => void 
                   <Check className="size-4 rounded-full bg-foreground p-0.5 text-background stroke-[2.5]" />
                 )}
               </span>
-              <span className="text-[11px] text-muted-foreground">{t('themeCustomizer.autoColor')}</span>
+              <span className="text-xs text-muted-foreground">{t('themeCustomizer.autoColor')}</span>
             </label>
             {THEME_ACCENT_COLORS.map((preset) => (
               <label
@@ -238,7 +238,7 @@ export function ThemeAppearancePanel({ onBack }: Readonly<{ onBack?: () => void 
                     <Check className="size-4 rounded-full bg-foreground p-0.5 text-background stroke-[2.5]" />
                   )}
                 </span>
-                <span className="text-[11px] text-muted-foreground">{t(`themeCustomizer.colors.${preset.name}`)}</span>
+                <span className="text-xs text-muted-foreground">{t(`themeCustomizer.colors.${preset.name}`)}</span>
               </label>
             ))}
           </div>

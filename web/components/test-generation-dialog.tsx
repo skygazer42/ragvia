@@ -807,7 +807,7 @@ function SourcePicker({
               />
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="block break-words text-sm">{choice.label}</span>
-                <span className="block [overflow-wrap:anywhere] font-mono text-[11px] text-muted-foreground">
+                <span className="block [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
                   {choice.id}
                 </span>
               </span>
@@ -848,7 +848,7 @@ function SourcePicker({
               <li key={id} className="flex items-start justify-between gap-2 rounded-md bg-muted/40 px-2 py-1">
                 <span className="min-w-0 break-words text-xs">
                   {label}
-                  <span className="block [overflow-wrap:anywhere] font-mono text-[10px] text-muted-foreground">
+                  <span className="block [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
                     {id}
                   </span>
                 </span>

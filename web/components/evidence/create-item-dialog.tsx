@@ -114,7 +114,7 @@ function CitationOption({
               {citation.page_number == null ? null : ` · P.${citation.page_number}`}
               {citation.chunk_index == null ? null : ` · #${citation.chunk_index}`}
             </span>
-            <Badge variant={selectable ? 'outline' : 'destructive'} className="font-mono text-[11px]">
+            <Badge variant={selectable ? 'outline' : 'destructive'} className="font-mono text-xs">
               {selectable ? chunkId.slice(0, 8) : '缺少文档或切片标识'}
             </Badge>
           </div>
@@ -122,7 +122,7 @@ function CitationOption({
           {hits.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1">
               {hits.slice(0, 4).map((hit) => (
-                <Badge key={hit} variant="outline" className="text-[11px] font-mono">
+                <Badge key={hit} variant="outline" className="text-xs font-mono">
                   {hit}
                 </Badge>
               ))}
@@ -324,7 +324,7 @@ export function CreateItemDialog({
                     <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                       <span className="font-mono">匹配词：</span>
                       {expectedNeedles.slice(0, 10).map((needle) => (
-                        <Badge key={`needle:${needle}`} variant="secondary" className="text-[11px] font-mono">
+                        <Badge key={`needle:${needle}`} variant="secondary" className="text-xs font-mono">
                           {needle}
                         </Badge>
                       ))}

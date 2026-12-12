@@ -50,7 +50,7 @@ export function SectionHeading({
       <div className="flex min-w-0 items-start gap-3">
         {icon ? <div className="flex size-6 shrink-0 items-center justify-center text-primary">{icon}</div> : null}
         <div className="min-w-0">
-          <div className="mt-0.5 text-[15px] font-medium tracking-[-0.01em] text-foreground md:text-base">{title}</div>
+          <div className="mt-0.5 text-[15px] font-medium text-foreground md:text-base">{title}</div>
           {description ? (
             <div className="mt-1 max-w-[640px] text-[13px] leading-6 text-muted-foreground">{description}</div>
           ) : null}

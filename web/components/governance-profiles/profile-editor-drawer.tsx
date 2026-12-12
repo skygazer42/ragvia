@@ -664,7 +664,7 @@ export function ProfileEditorDrawer({
                 <TabsContent value="edit" className="mt-0">
                   <div className="space-y-4">
                     <Panel variant="seamless" padding="lg" className="px-0">
-                      <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">配置摘要</span>
                         <span>启用 {enabledGovernanceSwitchCount} 项清洗</span>
                         <span>·</span>
@@ -694,7 +694,7 @@ export function ProfileEditorDrawer({
                             placeholder={isCreate ? 'e.g. team:pdf_text' : undefined}
                           />
                           {isCreate ? null : (
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-xs text-muted-foreground">
                               创建后不可修改；入库策略可用 id 或 key 引用该 Profile。
                             </div>
                           )}
@@ -741,7 +741,7 @@ export function ProfileEditorDrawer({
                                 />
                                 <span className="min-w-0">
                                   <span className="block text-[12px] font-medium">{copy.label}</span>
-                                  <span className="block text-[10.5px] leading-4 text-muted-foreground">
+                                  <span className="block text-xs leading-4 text-muted-foreground">
                                     {copy.description}
                                   </span>
                                 </span>
@@ -760,7 +760,7 @@ export function ProfileEditorDrawer({
                             这里展示“要解决什么问题”和“会产生什么效果”。底层仍写入真实 pipeline_patch 字段。
                           </div>
                         </div>
-                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-[11px] text-muted-foreground">
+                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-xs text-muted-foreground">
                           已启用 {enabledGovernanceSwitchCount} / {GOVERNANCE_SWITCHES.length}
                         </span>
                       </div>
@@ -787,17 +787,17 @@ export function ProfileEditorDrawer({
                               <span className="min-w-0 flex-1">
                                 <span className="flex items-center justify-between gap-2">
                                   <span className="text-[13px] font-medium text-foreground">{item.label}</span>
-                                  <span className="rounded-full border border-border/50 bg-background/65 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                                  <span className="rounded-full border border-border/50 bg-background/65 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                                     {checked ? 'ON' : 'OFF'}
                                   </span>
                                 </span>
-                                <span className="mt-1 block text-[11.5px] leading-5 text-muted-foreground">
+                                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
                                   {item.description}
                                 </span>
-                                <span className="mt-2 block py-1 text-[11px] leading-4 text-muted-foreground">
+                                <span className="mt-2 block py-1 text-xs leading-4 text-muted-foreground">
                                   效果：{item.effect}
                                 </span>
-                                <code className="mt-1.5 block truncate text-[10px] text-muted-foreground/55">
+                                <code className="mt-1.5 block truncate text-xs text-muted-foreground">
                                   写入字段：{item.key}
                                 </code>
                               </span>
@@ -809,7 +809,7 @@ export function ProfileEditorDrawer({
                       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                         <div className="border-t border-border/60 py-3">
                           <Label className="text-[13px] font-medium text-foreground">图片处理</Label>
-                          <div className="mt-1 text-[11.5px] leading-5 text-muted-foreground">
+                          <div className="mt-1 text-xs leading-5 text-muted-foreground">
                             只在确实影响检索时删除图片占位；默认建议保留。
                           </div>
                           <Select
@@ -826,13 +826,13 @@ export function ProfileEditorDrawer({
                               <SelectItem value="all">移除全部图片标记</SelectItem>
                             </SelectContent>
                           </Select>
-                          <div className="mt-2 text-[10.5px] text-muted-foreground/70">
+                          <div className="mt-2 text-xs text-muted-foreground">
                             当前写入：governance_remove_images = {imageRemovalMode}
                           </div>
                         </div>
                         <div className="border-t border-border/60 py-3">
                           <Label className="text-[13px] font-medium text-foreground">最大连续空行</Label>
-                          <div className="mt-1 text-[11.5px] leading-5 text-muted-foreground">
+                          <div className="mt-1 text-xs leading-5 text-muted-foreground">
                             控制清洗后 Markdown 的留白密度，通常 1 行最适合入库。
                           </div>
                           <Input
@@ -846,7 +846,7 @@ export function ProfileEditorDrawer({
                             }}
                             disabled={patchControlsDisabled}
                           />
-                          <div className="mt-2 text-[10.5px] text-muted-foreground/70">
+                          <div className="mt-2 text-xs text-muted-foreground">
                             当前写入：governance_max_blank_lines
                           </div>
                         </div>
@@ -867,7 +867,7 @@ export function ProfileEditorDrawer({
                             加载中...
                           </div>
                         ) : (
-                          <span className="rounded-full border border-border/60 bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">
+                          <span className="rounded-full border border-border/60 bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
                             已选 {selectedRulePacks.length} 个
                           </span>
                         )}
@@ -905,10 +905,10 @@ export function ProfileEditorDrawer({
                                 />
                                 <span className="min-w-0">
                                   <span className="block text-[12.5px] font-medium text-foreground">{copy.label}</span>
-                                  <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
+                                  <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
                                     {copy.description}
                                   </span>
-                                  <code className="mt-1 block truncate text-[10px] text-muted-foreground/55">
+                                  <code className="mt-1 block truncate text-xs text-muted-foreground">
                                     {pack}
                                   </code>
                                 </span>
@@ -935,7 +935,7 @@ export function ProfileEditorDrawer({
                             高级 JSON
                           </span>
                         </span>
-                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-[11px] text-muted-foreground">
+                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-xs text-muted-foreground">
                           pipeline_patch
                         </span>
                       </summary>
@@ -985,7 +985,7 @@ export function ProfileEditorDrawer({
                             只有内置规则包不够时再加；服务端会做 ReDoS 风险校验与长度限制。
                           </span>
                         </span>
-                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-[11px] text-muted-foreground">
+                        <span className="rounded-full border border-border/55 bg-background/75 px-2 py-1 text-xs text-muted-foreground">
                           {regexRules.length} 条
                         </span>
                       </summary>
@@ -1018,7 +1018,7 @@ export function ProfileEditorDrawer({
                                     />
                                     {(() => {
                                       const err = validateRegexRuleBestEffort(r.pattern, r.flags ?? 0)
-                                      return err ? <div className="text-[11px] text-destructive">{err}</div> : null
+                                      return err ? <div className="text-xs text-destructive">{err}</div> : null
                                     })()}
                                   </div>
                                   <div className="space-y-1">
@@ -1102,7 +1102,7 @@ export function ProfileEditorDrawer({
                             onChange={(e) => setTestInput(e.target.value)}
                             className="min-h-[180px] font-mono text-[12px]"
                           />
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             使用样例测试当前规则的清洗结果与命中明细。
                           </div>
                         </div>

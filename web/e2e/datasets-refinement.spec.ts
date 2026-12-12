@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import type { Dataset, DatasetUpdate } from '../types/datasets'
+import type { Dataset, DatasetCreate, DatasetUpdate } from '../types/datasets'
 import { installCommonApiMocks } from './enterprise-quality-telemetry.helpers'
 
 function dataset(id: number, name: string, documents: number, chunks: number): Dataset {
@@ -166,9 +166,14 @@ for (const viewport of [
         name: mode === 'create' ? '新建数据集' : '编辑默认管线',
         exact: true,
       })
-      if (mode === 'create') await dialog.getByLabel('名称', { exact: true }).fill('管线布局验证')
-      await dialog.getByRole('checkbox', { name: '数据集默认管线', exact: true }).check()
-      await dialog.locator('summary').filter({ hasText: '高级治理参数' }).click()
+      if (mode === 'create') {
+        await dialog.getByLabel('名称', { exact: true }).fill('管线布局验证')
+        await expect(dialog.getByRole('combobox', { name: '访问权限', exact: true })).toBeVisible()
+        await expect(dialog.getByRole('checkbox', { name: '自定义文档处理', exact: true })).toBeHidden()
+        await dialog.locator('summary').filter({ hasText: '高级设置' }).click()
+      }
+      await dialog.getByRole('checkbox', { name: '自定义文档处理', exact: true }).check()
+      await dialog.locator('summary').filter({ hasText: '清洗与解析' }).click()
       await expect(dialog.getByText('详情', { exact: true })).toHaveCount(0)
       expect(
         await dialog
@@ -228,6 +233,82 @@ for (const viewport of [
     expect(state.patches).toEqual([{ id: state.items[0].id, updates: { pipeline: state.items[0].pipeline } }])
   })
 }
+
+test('新建数据集保留权限和自定义处理草稿，失败后可重试并重新读回', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const state = await mockDatasets(page)
+  const attempts: DatasetCreate[] = []
+  await page.route(
+    (url) => url.pathname.replace(/\/$/, '') === '/api/v1/datasets',
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      const payload = route.request().postDataJSON() as DatasetCreate
+      attempts.push(payload)
+      if (attempts.length === 1) {
+        return route.fulfill({ status: 503, json: { detail: '创建服务暂时不可用' } })
+      }
+      const created = { ...dataset(4, payload.name, 0, 0), ...payload }
+      state.items.unshift(created)
+      return route.fulfill({ status: 201, json: created })
+    },
+  )
+  await page.goto('/datasets')
+  await page.getByRole('button', { name: '新建数据集', exact: true }).click()
+  const create = page.getByRole('dialog', { name: '新建数据集', exact: true })
+  await create.getByLabel('名称', { exact: true }).fill('处理配置验证')
+  await create.getByRole('combobox', { name: '访问权限', exact: true }).click()
+  await page.getByRole('option', { name: '部分成员', exact: true }).click()
+  await create.getByLabel('允许成员', { exact: true }).fill('member-1, member-2\nmember-3')
+  const advanced = create.locator('summary').filter({ hasText: '高级设置' })
+  await expect(create.getByRole('checkbox', { name: '自定义文档处理', exact: true })).toBeHidden()
+  await advanced.click()
+  await create.getByRole('checkbox', { name: '自定义文档处理', exact: true }).check()
+  await create.getByRole('combobox', { name: '处理预设', exact: true }).click()
+  await page.getByRole('option', { name: '完整处理', exact: true }).click()
+  await expect(create.getByText('将应用：完整处理', { exact: true })).toBeVisible()
+  await create.getByRole('button', { name: '应用', exact: true }).click()
+  await create.locator('summary').filter({ hasText: '检索方式' }).click()
+  await create.getByRole('switch', { name: '切换语义检索', exact: true }).uncheck()
+  await advanced.click()
+  const submit = create.getByRole('button', { name: '确认创建', exact: true })
+  await submit.click()
+  await expect(page.getByText(/创建服务暂时不可用/)).toBeVisible()
+  await expect(create.getByLabel('名称', { exact: true })).toHaveValue('处理配置验证')
+  await expect(create.getByLabel('允许成员', { exact: true })).toHaveValue('member-1, member-2\nmember-3')
+  await expect(advanced).toContainText('已自定义文档处理')
+  await submit.click()
+  await expect(create).toHaveCount(0)
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1]).toEqual(attempts[0])
+  expect(attempts[1]).toMatchObject({
+    permission: 'partial_members',
+    partial_member_list: ['member-1', 'member-2', 'member-3'],
+    partial_group_list: [],
+    pipeline: {
+      governance_enabled: true,
+      chunk_vector_enabled: false,
+      bm25_index_enabled: true,
+      kg_enabled: true,
+      entity_vector_enabled: true,
+      event_vector_enabled: true,
+      chunk_size: 900,
+      chunk_overlap: 200,
+    },
+  })
+  await page.reload()
+  await openDetails(page, '处理配置验证')
+  await page.getByRole('button', { name: '编辑允许成员', exact: true }).click()
+  const access = page.getByRole('dialog', { name: '编辑访问权限', exact: true })
+  await expect(access.getByLabel('允许成员', { exact: true })).toHaveValue('member-1\nmember-2\nmember-3')
+  await access.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '调整管线选项', exact: true }).click()
+  const pipeline = page.getByRole('dialog', { name: '编辑默认管线', exact: true })
+  await expect(pipeline.getByRole('checkbox', { name: '自定义文档处理', exact: true })).toBeChecked()
+  await pipeline.locator('summary').filter({ hasText: '检索方式' }).click()
+  await expect(pipeline.getByRole('switch', { name: '切换语义检索', exact: true })).not.toBeChecked()
+  await expect(pipeline.getByRole('switch', { name: '切换关键词检索（BM25）', exact: true })).toBeChecked()
+  await pipeline.getByRole('button', { name: '取消', exact: true }).click()
+})
 
 test('三分区保留轻字重、真实状态与分类，卡片列表切换持久化且筛选不推动内容区', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -485,7 +566,7 @@ test('基础信息不覆盖权限管线，可清空描述，已有部分成员�
   await expect(page.getByRole('switch', { name: '关闭默认管线', exact: true })).toBeChecked()
   await page.getByRole('button', { name: '调整管线选项', exact: true }).click()
   const pipeline = page.getByRole('dialog', { name: '编辑默认管线', exact: true })
-  await pipeline.getByRole('checkbox', { name: '数据集默认管线', exact: true }).uncheck()
+  await pipeline.getByRole('checkbox', { name: '自定义文档处理', exact: true }).uncheck()
   await expect(pipeline.getByRole('button', { name: '保存变更', exact: true })).toBeEnabled()
   await pipeline.getByRole('button', { name: '保存变更', exact: true }).click()
   await expect(pipeline).toHaveCount(0)

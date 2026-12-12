@@ -173,19 +173,19 @@ export function EvidenceViewerDialog({
         <div className={ws.dialogBody}>
           <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/40">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="soft" className="text-[11px]">
+              <Badge variant="soft" className="text-xs">
                 <span className="inline-flex items-center gap-1">
                   <EvidenceIcon className="h-3 w-3" />
                   {kind}
                 </span>
               </Badge>
               {citation?.document_name ? (
-                <Badge variant="soft" className="text-[11px]" title={citation.document_name}>
+                <Badge variant="soft" className="text-xs" title={citation.document_name}>
                   <span className="max-w-64 truncate">{citation.document_name}</span>
                 </Badge>
               ) : null}
               {typeof citation?.page_number === 'number' ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   P.{citation.page_number}
                 </Badge>
               ) : null}
@@ -314,7 +314,7 @@ export function EvidenceViewerDialog({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {meta.map((row) => (
                       <div key={row.key} className="rounded-xl border border-border/60 bg-card px-3 py-2">
-                        <div className="text-[11px] font-bold text-muted-foreground uppercase">{row.key}</div>
+                        <div className="text-xs font-bold text-muted-foreground uppercase">{row.key}</div>
                         <div className="mt-1 text-xs font-mono text-foreground break-words">{row.value}</div>
                       </div>
                     ))}

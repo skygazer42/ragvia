@@ -1,6 +1,6 @@
 # Ragvia HTTP API 参考（导读）
 
-本目录提供 **人类可读** 的 API 导览；**完整路径、请求/响应模型** 以 OpenAPI 为准。
+本目录提供 **API 导览**；**完整路径、请求/响应模型** 以 OpenAPI 为准。
 
 | 资源 | 说明 |
 |------|------|
@@ -14,7 +14,7 @@
 
 ## 基础约定
 
-- **Base path**：`/api/v1`（所有下列前缀均相对于该前缀；OpenAPI 内路径已包含此前缀）。
+- **Base path**：`/api/v1`（下列前缀均相对于此路径；OpenAPI 内路径已包含此前缀）。
 - **认证**：多数业务接口需在 Header 携带 JWT：`Authorization: Bearer <access_token>`。获取令牌见 **Auth** 分组（如 `POST /api/v1/auth/login`）。企业场景可能另有 SAML/SCIM，见对应 Tag。
 - **权威来源**：路由注册见 [`app/api/v1/__init__.py`](../../app/api/v1/__init__.py)；导出契约见 `scripts/export_openapi.py`。
 

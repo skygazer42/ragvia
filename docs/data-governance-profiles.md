@@ -2,7 +2,7 @@
 
 Ragvia 支持用“治理预设（Profiles）”来统一管理数据治理策略（尤其适用于 HTML->MD、PDF->MD 的常见问题）。
 
-本质上，Profile 是一个 **声明式 JSON 脚本**，用于：
+Profile 是一个 **声明式 JSON 脚本**，用于：
 
 - 批量套用一组 PipelineOptions（`pipeline_patch`）
 - 附加一组 Regex 清洗规则（`regex_rules`）
@@ -14,7 +14,7 @@ Ragvia 支持用“治理预设（Profiles）”来统一管理数据治理策�
 
 ## 1) Profile JSON Schema（单个）
 
-导入/导出文件是一个 JSON 对象，最简单是单个 profile：
+导入/导出文件是一个 JSON 对象，最简单的形式是单个 profile：
 
 ```json
 {

@@ -49,7 +49,7 @@ export function DatasetSelectField({
 
   return (
     <div className={cn('min-w-0 space-y-1', className)}>
-      <Label htmlFor={selectId} className={cn('text-[11px] font-medium text-muted-foreground', labelClassName)}>
+      <Label htmlFor={selectId} className={cn('text-xs font-medium text-muted-foreground', labelClassName)}>
         {label}
       </Label>
       <Select

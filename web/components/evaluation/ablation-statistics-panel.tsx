@@ -27,7 +27,7 @@ export function AblationStatisticsPanel({
             </InlineHelp>
           </div>
         </div>
-        <div className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-medium text-warning">
+        <div className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
           Bootstrap CI / p-value / BH 校正
         </div>
       </div>
@@ -37,7 +37,7 @@ export function AblationStatisticsPanel({
           <WorkspaceTableScroll label="运行指标显著性检验">
             <table className="w-full min-w-[780px] text-xs">
               <caption className="sr-only">本次运行对比的真实配对检验和 BH 校正结论</caption>
-              <thead className="bg-muted/50 text-[11px] text-muted-foreground">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left">
                     指标
@@ -86,7 +86,7 @@ export function AblationStatisticsPanel({
                     <td className="px-3 py-2 text-right font-mono text-muted-foreground">
                       {row.p_value === null ? '未提供' : row.p_value.toFixed(4)}
                       {row.p_value_method !== null ? (
-                        <span className="mt-1 block text-[10px]">{row.p_value_method}</span>
+                        <span className="mt-1 block text-xs">{row.p_value_method}</span>
                       ) : null}
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-muted-foreground">

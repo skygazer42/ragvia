@@ -1,6 +1,6 @@
 # 📚 Ragvia 文档目录
 
-欢迎来到项目文档中心。本页是 `docs/` 的**完整索引**：按主题分类，覆盖全部指南与运维文档。新增文档请放入合适的子目录，并同步在本页登记一行。
+本页是 `docs/` 的**完整索引**：按主题分类，覆盖全部指南与运维文档。新增文档请放入合适的子目录，并同步在本页登记一行。
 
 本文档随 `main` 主分支维护，产品与仓库名为 **Ragvia**（`skygazer42/ragvia`，当前稳定版本 **`v2.0.0`**）；历史发布与评测记录保留原始名称和来源。
 
@@ -27,7 +27,7 @@
 
 - [integration/API_CONTRACT.md](./integration/API_CONTRACT.md)：前后端接口契约检查（保证接口一一对应）。
 - [integration/API_SMOKE.md](./integration/API_SMOKE.md)：全接口冒烟（OpenAPI 全量覆盖 + 调用验证）。
-- [integration/FE_BE_DEBUG.md](./integration/FE_BE_DEBUG.md)：前后端联调排障清单（从"能跑"到"可用 + 可排障"）。
+- [integration/FE_BE_DEBUG.md](./integration/FE_BE_DEBUG.md)：前后端联调排障清单（从“能跑”到“可用 + 可排障”）。
 - [guides/frontend_backend_integration.md](./guides/frontend_backend_integration.md)：前后端联调指南。
 - [guides/ui_standards.md](./guides/ui_standards.md)：前端 UI 规范。
 

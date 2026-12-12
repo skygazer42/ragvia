@@ -107,19 +107,19 @@ MINERU_MODEL_SOURCE=local
 
 ## 显存 / 资源说明
 
-基于当前仓库这轮 rebuilt runtime 实测：
+本轮对仓库 rebuilt runtime 的实测结果如下：
 
 - 本地 `mineru-api` 的 `file_parse` 已成功跑通
 - `backend=pipeline` 可以作为稳定默认路径
 - `backend=vlm-http-client` 需要独立 `mineru-vllm-server`，容器必须通过 Compose 挂载 GPU
 
-但这并不等于 MinerU 在任何模式下都“完全不吃 GPU”。如果你后续切换：
+但这并不等于 MinerU 在任何模式下都“完全不占用 GPU”。如果后续切换：
 
 - 不同 backend
 - 不同模型源
 - 不同模型规格
 
-都建议你重新量测。保守做法是：
+都建议重新测量。保守做法是：
 
 - MinerU 仍然**单独部署**
 - 并为该服务预留一段独立 GPU 资源窗口

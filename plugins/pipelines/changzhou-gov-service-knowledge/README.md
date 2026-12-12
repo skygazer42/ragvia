@@ -18,9 +18,9 @@ resources/
 └── 06各区常见问题/sample.json
 ```
 
-每类只保留一到三条短选编，用于说明对应 handler 的输入结构。插件根目录的 `sample.json` 是以上六份数据的聚合版本，仅供本地 runner 和 CI 一次性执行。样例选自公开政务知识包，并省略电话、详细地址和长材料清单；路径使用虚拟根目录，不包含本机或生产环境信息。样例不构成最新办事依据。
+每类只保留一到三条简短选编，用于说明对应 handler 的输入结构。插件根目录的 `sample.json` 是以上六份数据的聚合版本，仅供本地 runner 和 CI 一次性执行。样例选自公开政务知识包，并省略电话、详细地址和长材料清单；路径使用虚拟根目录，不包含本机或生产环境信息。样例不构成最新办事依据。
 
-插件不依赖这个绝对路径。生产入库时按知识库内文件的相对目录、文件名和内容特征分流 handler。
+插件不依赖这个绝对路径。生产入库时，根据知识库内文件的相对目录、文件名和内容特征选择 handler。
 同结构的政务服务知识包可以复用同一个插件。
 
 插件引用：
@@ -50,7 +50,7 @@ processing_templates.json
 
 - `01政务服务事项知识/*事项清单.txt`
   - 按 `[事项名称：...]` 与 `==##########==` 治理成事项记录。
-  - 短事项一事项一块，长事项按字段组拆分。
+  - 短事项各占一块，长事项按字段组拆分。
   - KG 按切块生成确定性事件，实体包括 `ServiceItem`、`District`、`Material`、`Channel`、`Location`、`Contact`、`Url`。
 
 - `02高效办成一件事/一件事指南.txt`
@@ -78,7 +78,7 @@ processing_templates.json
 
 - `05业务部门常见问题/*/*.xlsx`
   - 兼容部门 Excel 表格 FAQ，按 `问题/问答标题`、`答案/问答答案` 治理成 QA。
-  - 保留 `类目路径`、`关键词`、`适用区域`、`办事链接`、`来源部门` 到 metadata。
+  - 在 metadata 中保留 `类目路径`、`关键词`、`适用区域`、`办事链接`、`来源部门`。
   - KG 生成 `BusinessCategory`、`Keyword`、`Region`、`Url`、`Department` 等实体。
 
 - `05业务部门常见问题/*.docx`
@@ -119,7 +119,7 @@ retrieval policy、KG 和 Golden，不持有生产数据集 ID。
 `"inherit_query_routes_from": ["changzhou_city_service"]`。平台不会根据 knowledge id
 名称或数据集交集隐式继承，避免无关知识库的路由串入。
 
-上线前可先跑本地静态校验，避免缺区县 route 时才在远端 Dify trace 里暴露：
+上线前可先运行本地静态校验，提前发现缺失的区县 route，避免到远端 Dify trace 中才发现问题：
 
 ```bash
 make changzhou-dify-knowledge-map-check
@@ -232,7 +232,7 @@ plugins/pipelines/changzhou-gov-service-knowledge/golden_eval_cases.json
 make changzhou-dify-mimirq-direct-gate
 ```
 
-该命令只直打 Ragvia `/api/v1/integrations/dify/retrieval`，不依赖 Dify Console
+该命令只请求 Ragvia `/api/v1/integrations/dify/retrieval`，不依赖 Dify Console
 登录态；token 默认从 `.env` 的 `DIFY_EXTERNAL_KNOWLEDGE_API_KEY` 或
 `DIFY_EXTERNAL_KNOWLEDGE_API_KEYS` 读取，不会出现在命令行。默认输出
 `/tmp/changzhou_gov_dify_mimirq_direct_gate.json`。
@@ -277,7 +277,7 @@ python scripts/changzhou_gov_golden_eval.py \
 - `generated_answer_fallback_rate`：真实生成答案是否退回“小畅只能答复...”兜底话术。
 
 生成答案评分会规范化标点、emoji、空白和 `【字段名】` 这类 Dify 模板格式，避免把
-`办理地点：...` 与 `📍【办理地点】：...` 误判为不同内容；但事实未出现的关键点
+`办理地点：...` 与 `📍【办理地点】：...` 误判为不同内容；但实际未出现的关键点
 仍会计入 `missing_key_points`。
 
 Ragvia Dify external knowledge adapter 会在返回给 Dify 的 records 里临时前置
@@ -355,7 +355,7 @@ system prompt 的问题；这些词一旦被模型照抄，会让 `generated_ans
 `1742969146738.region`，不是 `1711528914102.areaName`；因此即使入参完整，区域
 提取器失败时仍可能落到市本级知识检索节点。
 
-推荐用 full gate 串起完整远程验证：case 入参 preflight -> Dify 真实回答采集 ->
+推荐用 full gate 按顺序完成整套远程验证：case 入参 preflight -> Dify 真实回答采集 ->
 Ragvia 直查 golden eval -> Dify workflow trace。
 命令需要 `DIFY_EXTERNAL_KNOWLEDGE_API_KEY` 环境变量，或显式传入 `--mimirq-token`。
 
@@ -401,7 +401,7 @@ python scripts/changzhou_gov_dify_external_knowledge_probe.py \
 endpoint 可以是 Dify 后端可访问的内网 IP、域名或反向代理地址；`localhost` /
 `127.0.0.1` / `::1` 会被 gate 判定为不可用于远端 Dify 回调。
 `dify_runtime_empty_but_mimirq_direct_ok` 表示同一个 case 在 Dify 数据集召回测试为空，
-但同一 endpoint/key 直打 Ragvia 有结果，失败边界在 Dify external knowledge runtime
+但用同一 endpoint/key 直接调用 Ragvia 有结果，失败边界在 Dify external knowledge runtime
 到 Ragvia endpoint 之间，通常优先检查 Dify worker/container 的网络、代理与
 `NO_PROXY` 配置。
 
@@ -434,7 +434,7 @@ curl --noproxy '*' -sS \
 并重启 Dify 后端运行进程。若容器内 curl 本身无法连通，则需要给 Dify 所在主机或容器
 提供能访问 Ragvia 的地址（同网段 LAN 地址、反向代理地址或部署后的 Ragvia 服务地址）。
 
-当前远程 Dify 固定 workflow 曾经的失败模式是：Ragvia golden 检索 gate 通过，
+当前远程 Dify 固定 workflow 曾出现以下故障：Ragvia golden 检索 gate 通过，
 Dify dataset `external-hit-testing` 也通过，但 Dify workflow 内部知识检索节点
 毫秒级返回空数组，随后进入 `兜底回复`。根因是 external dataset 的
 `external_retrieval_model` 未持久化到 workflow 实际读取的检索参数；保存 9 个

@@ -30,18 +30,16 @@ export function InlineHelp({
     'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 motion-reduce:transition-none [@media(hover:hover)]:size-4',
     triggerClassName,
   )
-  const trigger = (
-    <button type="button" aria-label={label} className={buttonClassName}>
-      <HelpCircle className="size-3.5" aria-hidden="true" />
-    </button>
-  )
+  const icon = <HelpCircle className="size-3.5" aria-hidden="true" />
 
   return (
     <span className={cn('ml-1 inline-flex shrink-0 items-center align-middle', className)}>
       <span className="hidden [@media(hover:hover)]:inline-flex">
         <TooltipProvider delayDuration={delayDuration} skipDelayDuration={200}>
           <Tooltip>
-            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            <TooltipTrigger type="button" aria-label={label} className={buttonClassName}>
+              {icon}
+            </TooltipTrigger>
             <TooltipPortal>
               <TooltipContent
                 side={side}
@@ -58,7 +56,9 @@ export function InlineHelp({
       </span>
       <span className="inline-flex [@media(hover:hover)]:hidden">
         <Popover>
-          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          <PopoverTrigger type="button" aria-label={label} className={buttonClassName}>
+            {icon}
+          </PopoverTrigger>
           <PopoverContent
             side={side}
             align={align}

@@ -898,7 +898,7 @@ function RagTracePipelineTimeline({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-foreground">{step.label}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 text-xs text-muted-foreground">
                     {t('panel.timeline.recordedShare', { share: shareLabel })}
                     {step.mode ? ` · mode=${step.mode}` : null}
                     {step.queryCount == null ? null : ` · queries=${step.queryCount}`}
@@ -975,7 +975,7 @@ function TraceCitationDiffList({
         <Badge
           variant="soft"
           className={cn(
-            'text-[11px]',
+            'text-xs',
             tone === 'added' ? 'border-success/20 bg-success/10 text-success' : undefined,
             tone === 'removed' ? 'border-warning/20 bg-warning/10 text-warning' : undefined,
           )}
@@ -997,7 +997,7 @@ function TraceCitationDiffList({
               >
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium text-foreground">{item.label}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{chunkId ? `chunk=${chunkId}` : 'document-level evidence'}</span>
                     {pageLabel ? <span>{pageLabel}</span> : null}
                     <span className="font-mono">score={scoreLabel}</span>
@@ -1043,7 +1043,7 @@ function TraceCitationScoreShiftList({
     <div className="rounded-2xl border border-border/60 bg-card/40 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-semibold text-foreground">{t('panel.evidenceDrift.scoreShiftTitle')}</div>
-        <Badge variant="soft" className="text-[11px]">
+        <Badge variant="soft" className="text-xs">
           {items.length}
         </Badge>
       </div>
@@ -1059,7 +1059,7 @@ function TraceCitationScoreShiftList({
               >
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium text-foreground">{item.label}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{chunkId ? `chunk=${chunkId}` : 'document-level evidence'}</span>
                     <span className="font-mono">
                       A{item.scoreFieldA === undefined ? '' : ` (${item.scoreFieldA})`}=
@@ -1257,11 +1257,11 @@ export function RagTracePanel({ conversationId, onCitationOpen, className }: Rea
                 <div className="flex items-center gap-2">
                   <Route className="size-4 text-info" />
                   <div className="text-sm font-semibold">{t('panel.header.title')}</div>
-                  <Badge variant="soft" className="text-[11px]">
+                  <Badge variant="soft" className="text-xs">
                     {rows.length} 条
                   </Badge>
                 </div>
-                <p className="mt-1 truncate text-[11px] text-muted-foreground">{t('panel.header.keyboardHint')}</p>
+                <p className="mt-1 truncate text-xs text-muted-foreground">{t('panel.header.keyboardHint')}</p>
               </div>
               <Button
                 type="button"
@@ -1298,11 +1298,11 @@ export function RagTracePanel({ conversationId, onCitationOpen, className }: Rea
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-medium text-foreground">{formatTs(trace.ts_ms)}</div>
-                      <Badge variant="soft" className="text-[11px]">
+                      <Badge variant="soft" className="text-xs">
                         {formatTraceModeLabel(trace.retrieval.mode)}
                       </Badge>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>{formatCitationCount(trace.citations_count)}</span>
                       <span className="inline-flex items-center gap-1">
                         <Timer className="size-3" />
@@ -1697,20 +1697,20 @@ function RagTraceDetails({
           <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant="soft"
-              className="max-w-[14rem] truncate text-[11px] font-mono"
+              className="max-w-[14rem] truncate text-xs font-mono"
               title={selected.request_id ?? undefined}
             >
               请求 {selected.request_id ? abbreviateIdentifier(selected.request_id, { head: 12, tail: 8 }) : '—'}
             </Badge>
-            <Badge variant="soft" className="text-[11px]">
+            <Badge variant="soft" className="text-xs">
               {formatTraceModeLabel(selected.retrieval.mode)}
             </Badge>
             {retrievalConfigHash ? (
-              <Badge variant="soft" className="text-[11px] font-mono" title={retrievalConfigHash}>
+              <Badge variant="soft" className="text-xs font-mono" title={retrievalConfigHash}>
                 cfg: {abbreviateIdentifier(retrievalConfigHash)}
               </Badge>
             ) : null}
-            <Badge variant="soft" className="text-[11px]">
+            <Badge variant="soft" className="text-xs">
               {formatCitationCount(selected.citations_count)}
             </Badge>
           </div>
@@ -1772,7 +1772,7 @@ function RagTraceDetails({
                 {diffCandidateOptions.length ? (
                   <div className="space-y-2">
                     <div>
-                      <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                      <div className="text-xs font-semibold uppercase text-muted-foreground">
                         {t('panel.compareCandidates.title')}
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
@@ -1799,11 +1799,11 @@ function RagTraceDetails({
                               <span className="font-mono">
                                 {abbreviateIdentifier(candidate.requestId, { head: 10, tail: 6 })}
                               </span>
-                              <Badge variant="soft" className="text-[11px]">
+                              <Badge variant="soft" className="text-xs">
                                 {getTraceConfigMatchLabel(candidate.sameRetrievalConfig)}
                               </Badge>
                             </div>
-                            <div className="mt-1 text-[11px] text-muted-foreground">
+                            <div className="mt-1 text-xs text-muted-foreground">
                               {candidate.mode || '—'} · citations={candidate.citationsCount} ·{' '}
                               {formatTs(candidate.tsMs)}
                             </div>
@@ -1818,7 +1818,7 @@ function RagTraceDetails({
                   <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                     <div className="grid w-full grid-cols-1 gap-3 md:grid-cols-2">
                       <div className="space-y-1">
-                        <div className="text-[11px] text-muted-foreground">{t('panel.compare.requestIdA')}</div>
+                        <div className="text-xs text-muted-foreground">{t('panel.compare.requestIdA')}</div>
                         <Input
                           value={requestId}
                           readOnly
@@ -1827,7 +1827,7 @@ function RagTraceDetails({
                         />
                       </div>
                       <div className="space-y-1">
-                        <div className="text-[11px] text-muted-foreground">{t('panel.compare.requestIdB')}</div>
+                        <div className="text-xs text-muted-foreground">{t('panel.compare.requestIdB')}</div>
                         <Input
                           value={diffOtherRequestId}
                           onChange={(event) => changeComparisonRequest(event.target.value)}
@@ -1865,19 +1865,19 @@ function RagTraceDetails({
                   <Panel variant="glass" className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                        <div className="text-xs font-semibold uppercase text-muted-foreground">
                           {t('panel.evidenceDrift.title')}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">{t('panel.evidenceDrift.description')}</div>
                       </div>
-                      <Badge variant="soft" className="text-[11px]">
+                      <Badge variant="soft" className="text-xs">
                         A {requestId || '—'} vs B {selectedDiffComparisonTrace.request_id || '—'}
                       </Badge>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                       <div className="rounded-xl border border-sidebar-border/70 bg-sidebar/55 px-3 py-3 shadow-soft">
-                        <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                        <div className="text-xs font-semibold uppercase text-muted-foreground">
                           {t('panel.evidenceDrift.sharedTitle')}
                         </div>
                         <div className="mt-1 text-lg font-semibold text-foreground">
@@ -1885,13 +1885,13 @@ function RagTraceDetails({
                         </div>
                       </div>
                       <div className="rounded-xl border border-success/20 bg-success/5 px-3 py-3">
-                        <div className="text-[11px] font-semibold uppercase text-success">
+                        <div className="text-xs font-semibold uppercase text-success">
                           {t('panel.evidenceDrift.addedSummaryTitle')}
                         </div>
                         <div className="mt-1 text-lg font-semibold text-foreground">{localCitationDiff.addedCount}</div>
                       </div>
                       <div className="rounded-xl border border-warning/20 bg-warning/5 px-3 py-3">
-                        <div className="text-[11px] font-semibold uppercase text-warning">
+                        <div className="text-xs font-semibold uppercase text-warning">
                           {t('panel.evidenceDrift.removedSummaryTitle')}
                         </div>
                         <div className="mt-1 text-lg font-semibold text-foreground">
@@ -1899,7 +1899,7 @@ function RagTraceDetails({
                         </div>
                       </div>
                       <div className="rounded-xl border border-sidebar-border/70 bg-sidebar/55 px-3 py-3 shadow-soft">
-                        <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                        <div className="text-xs font-semibold uppercase text-muted-foreground">
                           {t('panel.evidenceDrift.scoreShiftSummaryTitle')}
                         </div>
                         <div className="mt-1 text-lg font-semibold text-foreground">
@@ -1952,7 +1952,7 @@ function RagTraceDetails({
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div className="rounded-xl border border-sidebar-border/60 bg-sidebar/45 px-3 py-2 text-xs text-muted-foreground">
-                        <div className="[overflow-wrap:anywhere] text-[11px] text-muted-foreground">
+                        <div className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
                           {t('panel.compare.summaryA')} · {diffResult.request_id_a}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
@@ -1965,7 +1965,7 @@ function RagTraceDetails({
                         </div>
                       </div>
                       <div className="rounded-xl border border-sidebar-border/60 bg-sidebar/45 px-3 py-2 text-xs text-muted-foreground">
-                        <div className="[overflow-wrap:anywhere] text-[11px] text-muted-foreground">
+                        <div className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
                           {t('panel.compare.summaryB')} · {diffResult.request_id_b}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
@@ -1979,7 +1979,7 @@ function RagTraceDetails({
                       </div>
                     </div>
 
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {t('panel.compare.changesMeta', {
                         changes: diffResult.diff.length,
                         truncated: diffResult.truncated
@@ -1998,7 +1998,7 @@ function RagTraceDetails({
                           <div className="text-xs text-muted-foreground break-words">
                             {formatDiffValue(it.b)}
                             {it.delta != null ? (
-                              <span className="ml-2 font-mono text-[11px] text-foreground/80">
+                              <span className="ml-2 font-mono text-xs text-foreground/80">
                                 Δ {String(it.delta)}
                               </span>
                             ) : null}
@@ -2044,14 +2044,14 @@ function RagTraceDetails({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold text-foreground">{t('panel.evidencePreview.title')}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   {t('panel.evidencePreview.description', {
                     count: Math.min(TRACE_EVIDENCE_PREVIEW_LIMIT, evidencePreviewCitations.length),
                   })}
                 </div>
               </div>
               {evidencePreviewQuery.isFetching ? (
-                <Badge variant="soft" className="gap-1 text-[11px]">
+                <Badge variant="soft" className="gap-1 text-xs">
                   <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
                   {t('panel.evidencePreview.loading')}
                 </Badge>
@@ -2085,16 +2085,16 @@ function RagTraceDetails({
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="soft" className="text-[11px]">
+                        <Badge variant="soft" className="text-xs">
                           {t('panel.evidencePreview.kinds.default')}
                         </Badge>
                         {score == null ? null : (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             {t('panel.evidencePreview.score')}={score.toFixed(3)}
                           </Badge>
                         )}
                         {previewChunk ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             {t('panel.evidencePreview.loaded')}
                           </Badge>
                         ) : null}
@@ -2102,7 +2102,7 @@ function RagTraceDetails({
                       <div className="mt-1.5 truncate text-sm font-semibold text-foreground" title={label}>
                         {label}
                       </div>
-                      <div className="mt-1 [overflow-wrap:anywhere] text-[11px] leading-4 text-muted-foreground">
+                      <div className="mt-1 [overflow-wrap:anywhere] text-xs leading-4 text-muted-foreground">
                         {t('panel.evidencePreview.document')}{' '}
                         {documentId ? abbreviateIdentifier(documentId, { head: 10, tail: 6 }) : '—'}
                         {chunkId
@@ -2116,7 +2116,7 @@ function RagTraceDetails({
                       <p
                         role={previewError === undefined ? undefined : 'alert'}
                         className={cn(
-                          'mt-1.5 text-[11px] leading-4',
+                          'mt-1.5 text-xs leading-4',
                           previewError === undefined ? 'text-muted-foreground' : 'text-destructive',
                         )}
                       >
@@ -2161,7 +2161,7 @@ function RagTraceDetails({
             <div className="mt-1 text-xs text-muted-foreground">{t('panel.timeline.description')}</div>
           </div>
           {selectedPipelineSection && selectedPipelineSectionIndex >= 0 ? (
-            <Badge variant="soft" className="text-[11px]">
+            <Badge variant="soft" className="text-xs">
               stage {selectedPipelineSectionIndex + 1}/{pipelineInspectorSections.length}
             </Badge>
           ) : null}
@@ -2207,7 +2207,7 @@ function RagTraceDetails({
                           key={`${selectedPipelineSection.id}:${metric.label}`}
                           className="rounded-xl border border-sidebar-border/70 bg-sidebar/55 px-3 py-2 shadow-soft"
                         >
-                          <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                          <div className="text-xs font-semibold uppercase text-muted-foreground">
                             {metric.label}
                           </div>
                           <div className="mt-1 text-sm font-semibold text-foreground">{metric.value}</div>
@@ -2222,7 +2222,7 @@ function RagTraceDetails({
 
                   {selectedPipelineSection.citations.length ? (
                     <div className="space-y-2">
-                      <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                      <div className="text-xs font-semibold uppercase text-muted-foreground">
                         {t('panel.timeline.quickEvidence')}
                       </div>
                       {selectedPipelineSection.citations.slice(0, 3).map((citation, index) => {
@@ -2246,7 +2246,7 @@ function RagTraceDetails({
                           >
                             <div className="min-w-0">
                               <div className="truncate text-sm font-medium text-foreground">{label}</div>
-                              <div className="mt-1 text-[11px] text-muted-foreground">
+                              <div className="mt-1 text-xs text-muted-foreground">
                                 {pageLabel ? `${pageLabel} · ` : ''}
                                 {chunkId ? `chunk=${chunkId}` : t('panel.timeline.documentLevelEvidence')}
                               </div>
@@ -2274,13 +2274,13 @@ function RagTraceDetails({
           <div className="rounded-2xl border border-sidebar-border/70 bg-sidebar/60 p-3 shadow-soft">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                <div className="text-xs font-semibold uppercase text-muted-foreground">
                   {t('panel.channels.focusTitle')}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">{t('panel.channels.focusDescription')}</div>
               </div>
               {activeChannelSummary ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   {activeChannelSummary.matchCount}/{selected.citations.length} 条引用 · focus=
                   {getRagTraceCitationChannelLabel(selectedCitationChannel, t)}
                 </Badge>
@@ -2305,7 +2305,7 @@ function RagTraceDetails({
                   <span className="font-semibold">{summary.label}</span>
                   <span className="ml-2 font-mono">{summary.matchCount}</span>
                   {summary.candidateCount == null ? null : (
-                    <span className="ml-2 text-[11px]">cand {summary.candidateCount}</span>
+                    <span className="ml-2 text-xs">cand {summary.candidateCount}</span>
                   )}
                 </button>
               ))}
@@ -2322,37 +2322,37 @@ function RagTraceDetails({
           {channels !== null && (
             <div className="flex flex-wrap items-center gap-2">
               {channels.retrieval_mode != null ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   mode={formatDiagnosticText(channels.retrieval_mode)}
                 </Badge>
               ) : null}
               {channels.fusion_strategy != null ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   fusion={formatDiagnosticText(channels.fusion_strategy)}
                 </Badge>
               ) : null}
               {channels.vector_backend != null ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   vec={formatDiagnosticText(channels.vector_backend)}
                 </Badge>
               ) : null}
               {typeof channels.rrf_k === 'number' ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   rrf_k={channels.rrf_k}
                 </Badge>
               ) : null}
               {channelTiming?.vector_ms == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   vector_ms={formatDiagnosticText(channelTiming.vector_ms)}
                 </Badge>
               )}
               {channelTiming?.bm25_ms == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   bm25_ms={formatDiagnosticText(channelTiming.bm25_ms)}
                 </Badge>
               )}
               {channelTiming?.fusion_ms == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   fusion_ms={formatDiagnosticText(channelTiming.fusion_ms)}
                 </Badge>
               )}
@@ -2361,47 +2361,47 @@ function RagTraceDetails({
           {hierarchyRecall ? (
             <div className="flex flex-wrap items-center gap-2">
               {hierarchyRecall.enabled == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   hierarchy={formatDiagnosticText(hierarchyRecall.enabled)}
                 </Badge>
               )}
               {hierarchyRecall.family_collapse == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   family_collapse={formatDiagnosticText(hierarchyRecall.family_collapse)}
                 </Badge>
               )}
               {hierarchyRecall.family_aggregation != null ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   family_aggregation={formatDiagnosticText(hierarchyRecall.family_aggregation)}
                 </Badge>
               ) : null}
               {hierarchyRecall.tree_dedup == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   tree_dedup={formatDiagnosticText(hierarchyRecall.tree_dedup)}
                 </Badge>
               )}
               {hierarchyRecall.overfetch_factor == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   overfetch_factor={formatDiagnosticText(hierarchyRecall.overfetch_factor)}
                 </Badge>
               )}
               {hierarchyRecall.parent_depth == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   parent_depth={formatDiagnosticText(hierarchyRecall.parent_depth)}
                 </Badge>
               )}
               {hierarchyRecall.sibling_window == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   sibling_window={formatDiagnosticText(hierarchyRecall.sibling_window)}
                 </Badge>
               )}
               {hierarchyRecall.context_expansion_used == null ? null : (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   context_expansion_used={formatDiagnosticText(hierarchyRecall.context_expansion_used)}
                 </Badge>
               )}
               {hierarchyRecall.context_expansion_error != null ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   context_expansion_error={formatDiagnosticText(hierarchyRecall.context_expansion_error)}
                 </Badge>
               ) : null}
@@ -2411,12 +2411,12 @@ function RagTraceDetails({
           {rerankSkipReason || rerankError ? (
             <div className="flex flex-wrap items-center gap-2">
               {rerankSkipReason ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   skip_reason={rerankSkipReason}
                 </Badge>
               ) : null}
               {rerankError ? (
-                <Badge variant="soft" className="text-[11px]">
+                <Badge variant="soft" className="text-xs">
                   rerank_error={rerankError}
                 </Badge>
               ) : null}
@@ -2427,7 +2427,7 @@ function RagTraceDetails({
             <Panel variant="muted" className="space-y-4">
               <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-1">
-                  <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                  <div className="text-xs font-semibold uppercase text-muted-foreground">
                     {t('panel.fusionSimulator.title')}
                   </div>
                   <div className="text-xs text-muted-foreground">{t('panel.fusionSimulator.description')}</div>
@@ -2470,7 +2470,7 @@ function RagTraceDetails({
                     >
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-xs font-semibold text-foreground">{channel.label}</span>
-                        <span className="text-[11px] font-mono text-muted-foreground">{Math.round(value * 100)}%</span>
+                        <span className="text-xs font-mono text-muted-foreground">{Math.round(value * 100)}%</span>
                       </div>
                       <input
                         aria-label={channel.label}
@@ -2495,10 +2495,10 @@ function RagTraceDetails({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="text-[11px] font-semibold uppercase text-muted-foreground">
+                  <div className="text-xs font-semibold uppercase text-muted-foreground">
                     {t('panel.fusionSimulator.simulatedTitle')}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {t('panel.fusionSimulator.simulatedDescription')}
                   </div>
                 </div>
@@ -2519,23 +2519,23 @@ function RagTraceDetails({
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="soft" className="text-[11px]">
+                            <Badge variant="soft" className="text-xs">
                               #{row.rank}
                             </Badge>
-                            <Badge variant="soft" className="text-[11px]">
+                            <Badge variant="soft" className="text-xs">
                               Δ {deltaLabel}
                             </Badge>
-                            <Badge variant="soft" className="text-[11px]">
+                            <Badge variant="soft" className="text-xs">
                               score={row.compositeScore === null ? '—' : row.compositeScore.toFixed(3)}
                             </Badge>
                             {row.dominantChannelLabel ? (
-                              <Badge variant="soft" className="text-[11px]">
+                              <Badge variant="soft" className="text-xs">
                                 dominant={row.dominantChannelLabel}
                               </Badge>
                             ) : null}
                           </div>
                           <div className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{label}</div>
-                          <div className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+                          <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                             {chunkId ? `chunk=${chunkId}` : 'document-level evidence'} · base rank #{row.baseRank}
                           </div>
                         </div>
@@ -2576,7 +2576,7 @@ function RagTraceDetails({
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-foreground">{k}</div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         {box.enabled == null ? null : `enabled=${formatDiagnosticText(box.enabled)}`}
                         {box.used == null ? null : ` · used=${formatDiagnosticText(box.used)}`}
                         {box.filter_applied == null ? null : ` · filter=${formatDiagnosticText(box.filter_applied)}`}
@@ -2588,7 +2588,7 @@ function RagTraceDetails({
                     <div className="shrink-0 text-xs font-medium text-muted-foreground">
                       {box.candidates == null ? '—' : formatDiagnosticText(box.candidates)}
                       {summary ? (
-                        <span className="ml-2 text-[11px] text-foreground/70">有分数 {summary.matchCount}</span>
+                        <span className="ml-2 text-xs text-foreground/70">有分数 {summary.matchCount}</span>
                       ) : null}
                     </div>
                   </Panel>
@@ -2612,7 +2612,7 @@ function RagTraceDetails({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="soft" className="text-[11px]">
+            <Badge variant="soft" className="text-xs">
               focus={getRagTraceCitationChannelLabel(selectedCitationChannel, t)}
             </Badge>
             {lastOpenedTraceCitationTarget ? (
@@ -2659,75 +2659,75 @@ function RagTraceDetails({
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="soft" className="text-[11px]">
+                        <Badge variant="soft" className="text-xs">
                           {c.hit_type || 'hit'}
                         </Badge>
                         {role ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             role={role}
                           </Badge>
                         ) : null}
                         {neighborOf ? (
-                          <Badge variant="soft" className="text-[11px]" title={neighborOf}>
+                          <Badge variant="soft" className="text-xs" title={neighborOf}>
                             neighbor_of={abbreviateIdentifier(neighborOf, { head: 10, tail: 6 })}
                           </Badge>
                         ) : null}
                         {score == null ? null : (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             score={score.toFixed(3)}
                           </Badge>
                         )}
                         {focusedChannelScore != null && selectedCitationChannel !== 'all' ? (
-                          <Badge variant="soft" className="text-[11px] border-info bg-info">
+                          <Badge variant="soft" className="text-xs border-info bg-info">
                             {getRagTraceCitationChannelLabel(selectedCitationChannel, t)}=
                             {focusedChannelScore.toFixed(3)}
                           </Badge>
                         ) : null}
                         {rerankScore ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             rerank={rerankScore}
                           </Badge>
                         ) : null}
                         {retrievalScore ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             retrieval={retrievalScore}
                           </Badge>
                         ) : null}
                         {relScore ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             rel={relScore}
                           </Badge>
                         ) : null}
                         {vectorScore ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             v={vectorScore}
                           </Badge>
                         ) : null}
                         {bm25Score ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             bm25={bm25Score}
                           </Badge>
                         ) : null}
                         {lexicalScore ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             lex={lexicalScore}
                           </Badge>
                         ) : null}
                         {page ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             {page}
                           </Badge>
                         ) : null}
                         {c.has_image ? (
-                          <Badge variant="soft" className="text-[11px]">
+                          <Badge variant="soft" className="text-xs">
                             image
                           </Badge>
                         ) : null}
                       </div>
-                      <div className="mt-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+                      <div className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         doc {docId || '—'}
                       </div>
-                      <div className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+                      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         chunk {chunkId || '—'}
                       </div>
                     </div>

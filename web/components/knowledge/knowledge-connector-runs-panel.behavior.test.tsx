@@ -75,8 +75,34 @@ describe('connector task result feedback', () => {
       ),
     )
 
-    expect(container.textContent).not.toContain('100% Complete')
+    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(container.textContent).not.toContain('100%')
     expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('exposes the reported progress and item errors even without an overall error message', () => {
+    const run: ConnectorRunOut = {
+      id: 'failed-import',
+      tenant_id: 'tenant-a',
+      connector_id: 'url_batch',
+      status: 'failed',
+      created_at: '2026-11-05T00:00:00Z',
+      stats: { total_items: 4, processed_items: 3, errors: [{ message: '文档下载超时' }] },
+    }
+    act(() => root.render(
+      <KnowledgeConnectorRunsPanel
+        {...actions}
+        connectorRuns={[run]}
+        connectorRunsLoading={false}
+        connectorRunsError={null}
+      />,
+    ))
+    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('75')
+    const disclosure = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')
+    expect(disclosure).not.toBeNull()
+    act(() => disclosure?.click())
+    expect(disclosure?.getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent).toContain('文档下载超时')
   })
 
   it('keeps the cached tasks visible when a refresh fails', () => {

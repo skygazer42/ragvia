@@ -5,7 +5,7 @@ sidebar_position: 2
 
 # 解析与切块
 
-Ragvia 内置多引擎解析框架，支持 10+ 种解析后端，覆盖 PDF、Office、图片、邮件等文档类型。解析后的文本交由 chunking 模块进行智能切块。
+Ragvia 内置多引擎解析框架，支持 10+ 种解析后端，覆盖 PDF、Office、图片、邮件等文档类型。解析后的文本交由 chunking 模块切块。
 
 ## 解析流程
 
@@ -60,7 +60,7 @@ flowchart LR
 
 ## 质量评估
 
-解析前，`quality/` 模块对 PDF 进行质量评分：
+解析前，`quality/` 模块为 PDF 评定质量分数：
 
 - **文字密度检测** — 判断是否为扫描件
 - **OCR 必要性评估** — 决定是否启用 OCR 引擎

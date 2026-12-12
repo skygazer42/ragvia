@@ -53,7 +53,7 @@ export const MarkdownToc = memo(function MarkdownToc({ headings }: Readonly<{ he
 
   return (
     <nav className="text-sm" aria-label="Table of contents">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">目录</div>
+      <div className="text-xs font-semibold uppercase text-muted-foreground">目录</div>
       <ul className="mt-2 space-y-0.5">
         {headings.map((heading) => {
           const isActive = activeId === heading.id

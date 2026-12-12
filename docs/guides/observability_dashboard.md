@@ -2,7 +2,7 @@
 
 ## 目的
 
-把“已有的指标日志能力”变成企业级可控/可验证：
+让已有的指标日志能力便于控制与验证：
 
 - 通过 **设置页** 开关 `ENABLE_METRICS_LOG`
 - 通过 **监控面板** 聚合展示检索/重排/引用指标（而不是只看单条日志）
@@ -33,7 +33,7 @@ METRICS_LOG_PATH=./logs/rag_metrics.jsonl
 
 ## Index Audit（索引一致性检查）
 
-用于排查“入库成功但检索不到”的经典问题：Postgres 里的 chunk 与向量库中的向量是否一致。
+用于排查“入库成功但检索不到”这类问题：Postgres 里的 chunk 与向量库中的向量是否一致。
 
 - 前端入口：`知识库管理 → 检索测试 → Index Audit`（仅 owner/admin；需要选择数据集）
 - API：`GET /api/v1/observability/index-audit?dataset_id=...`
@@ -67,7 +67,7 @@ METRICS_LOG_PATH=./logs/rag_metrics.jsonl
 
 - `status=open` 且 `strictness=strict`：通常代表调用方已经收到 `409`，需要先修复 drift 再重试业务动作。
 - `status=open` 且 `strictness=warn`：请求已经成功返回，但检索面可能仍残留旧状态，应尽快 replay。
-- 只有在 drift 已被别的运维动作修复时，才使用 resolve endpoint 直接结单。
+- 只有通过其他运维操作修复 drift 后，才使用 resolve endpoint 直接关闭该条目。
 
 ## Chat 诊断（引用定位 / Claim Evidence）
 

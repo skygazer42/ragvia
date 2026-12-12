@@ -39,7 +39,7 @@ Evidence Pack（典型字段）：
 3) 勾选 Ground Truth（会生成 `reference_sources`）  
 4) 点击创建回归用例
 
-优点：纯 UI 流程，适合运营/标注同学。
+优点：纯 UI 流程，适合运营/标注人员。
 
 ---
 

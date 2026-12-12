@@ -79,7 +79,7 @@ export function IngestionPreviewDetailsDialog({
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 px-3 text-[11px]"
+              className="h-8 px-3 text-xs"
               onClick={() => {
                 const params = new URLSearchParams()
                 params.set('from', 'chunk-preview')
@@ -114,12 +114,12 @@ export function IngestionPreviewDetailsDialog({
               ) : null}
             </span>
             {preview?.rule?.governance_profile_ref ? (
-              <span className="block text-[11px] text-muted-foreground">
+              <span className="block text-xs text-muted-foreground">
                 {t('ingestionPreview.meta.governanceProfileLabel')}:{' '}
                 <span className="font-mono">{preview.rule.governance_profile_ref}</span>
               </span>
             ) : null}
-            <span className="block text-[11px] text-muted-foreground">
+            <span className="block text-xs text-muted-foreground">
               {t('ingestionPreview.meta.previewSourcePrefix')}{' '}
               <span className="font-mono">/pipeline/ingestion-preview</span>
               {t('ingestionPreview.meta.previewSourceSuffix')}
@@ -156,7 +156,7 @@ export function IngestionPreviewDetailsDialog({
                     <div className="text-sm font-medium text-foreground">{t('ingestionPreview.preprocess.title')}</div>
                     <span
                       className={cn(
-                        'text-[11px] px-2 py-0.5 rounded-full border',
+                        'text-xs px-2 py-0.5 rounded-full border',
                         preprocessSummary.changed
                           ? 'bg-warning/10 text-warning border-warning/25'
                           : 'bg-success/10 text-success border-success/25',
@@ -167,13 +167,13 @@ export function IngestionPreviewDetailsDialog({
                         : t('ingestionPreview.preprocess.status.noChange')}
                     </span>
                   </div>
-                  <div className="mt-2 text-[11px] text-muted-foreground">
+                  <div className="mt-2 text-xs text-muted-foreground">
                     {t('ingestionPreview.preprocess.sizeLabel')}:{' '}
                     <span className="font-mono">{formatFileSize(preprocessSummary.size_before)}</span> →{' '}
                     <span className="font-mono">{formatFileSize(preprocessSummary.size_after)}</span>
                   </div>
                   {preprocessSummary.warnings.length ? (
-                    <div className="mt-2 text-[11px] text-warning">
+                    <div className="mt-2 text-xs text-warning">
                       {t('ingestionPreview.preprocess.warningsLabel')}:{' '}
                       <span className="font-mono">{preprocessSummary.warnings.length}</span>
                     </div>
@@ -182,7 +182,7 @@ export function IngestionPreviewDetailsDialog({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-border/60 bg-card p-3">
-                    <div className="text-[11px] font-medium text-muted-foreground">
+                    <div className="text-xs font-medium text-muted-foreground">
                       {t('ingestionPreview.preprocess.stepsTitle')}
                     </div>
                     <ScrollArea className="h-[240px] mt-2 pr-2">
@@ -196,11 +196,11 @@ export function IngestionPreviewDetailsDialog({
                                 className="rounded-lg border border-border/60 bg-background p-2"
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="text-[11px] font-mono text-foreground/90">{id}</div>
+                                  <div className="text-xs font-mono text-foreground/90">{id}</div>
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={cn(
-                                        'text-[11px] px-1.5 py-0.5 rounded border',
+                                        'text-xs px-1.5 py-0.5 rounded border',
                                         applied
                                           ? 'bg-success/10 text-success border-success/25'
                                           : 'bg-muted text-muted-foreground border-border/60',
@@ -212,7 +212,7 @@ export function IngestionPreviewDetailsDialog({
                                     </span>
                                     <span
                                       className={cn(
-                                        'text-[11px] px-1.5 py-0.5 rounded border',
+                                        'text-xs px-1.5 py-0.5 rounded border',
                                         changed
                                           ? 'bg-warning/10 text-warning border-warning/25'
                                           : 'bg-muted text-muted-foreground border-border/60',
@@ -225,14 +225,14 @@ export function IngestionPreviewDetailsDialog({
                                   </div>
                                 </div>
                                 {step.note ? (
-                                  <div className="mt-1 text-[11px] text-muted-foreground">{toShortNote(step.note)}</div>
+                                  <div className="mt-1 text-xs text-muted-foreground">{toShortNote(step.note)}</div>
                                 ) : null}
                               </div>
                             )
                           })}
                         </div>
                       ) : (
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {t('ingestionPreview.preprocess.emptySteps')}
                         </div>
                       )}
@@ -240,7 +240,7 @@ export function IngestionPreviewDetailsDialog({
                   </div>
 
                   <div className="rounded-xl border border-border/60 bg-card p-3">
-                    <div className="text-[11px] font-medium text-muted-foreground">
+                    <div className="text-xs font-medium text-muted-foreground">
                       {t('ingestionPreview.preprocess.warningsTitle')}
                     </div>
                     <ScrollArea className="h-[240px] mt-2 pr-2">
@@ -249,14 +249,14 @@ export function IngestionPreviewDetailsDialog({
                           {preprocessSummary.warnings.map((w) => (
                             <div
                               key={w}
-                              className="rounded-lg border border-warning/25 bg-warning/10 px-2 py-1 text-[11px] text-warning"
+                              className="rounded-lg border border-warning/25 bg-warning/10 px-2 py-1 text-xs text-warning"
                             >
                               {w}
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {t('ingestionPreview.preprocess.emptyWarnings')}
                         </div>
                       )}
@@ -277,7 +277,7 @@ export function IngestionPreviewDetailsDialog({
                     <div className="text-sm font-medium text-foreground">{t('ingestionPreview.clean.title')}</div>
                     <span
                       className={cn(
-                        'text-[11px] px-2 py-0.5 rounded-full border',
+                        'text-xs px-2 py-0.5 rounded-full border',
                         cleanSummary.dropped
                           ? 'bg-destructive/10 text-destructive border-destructive/25'
                           : cleanSummary.changed
@@ -293,12 +293,12 @@ export function IngestionPreviewDetailsDialog({
                     </span>
                   </div>
                   {cleanSummary.drop_reason ? (
-                    <div className="mt-2 text-[11px] text-destructive">
+                    <div className="mt-2 text-xs text-destructive">
                       {t('ingestionPreview.clean.dropReasonLabel')}:{' '}
                       <span className="font-mono">{cleanSummary.drop_reason}</span>
                     </div>
                   ) : null}
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                     <div>
                       {t('ingestionPreview.clean.metrics.chars')}:{' '}
                       <span className="font-mono">{cleanSummary.input_chars ?? '—'}</span> →{' '}
@@ -338,7 +338,7 @@ export function IngestionPreviewDetailsDialog({
                   </div>
 
                   {(piiTotal > 0 || secretsTotal > 0) && (
-                    <div className="mt-2 rounded-lg border border-warning/25 bg-warning/10 px-2 py-1 text-[11px] text-warning">
+                    <div className="mt-2 rounded-lg border border-warning/25 bg-warning/10 px-2 py-1 text-xs text-warning">
                       {piiTotal > 0 ? (
                         <div>
                           {t('ingestionPreview.clean.alerts.piiHits')}: <span className="font-mono">{piiTotal}</span>
@@ -350,7 +350,7 @@ export function IngestionPreviewDetailsDialog({
                           <span className="font-mono">{secretsTotal}</span>
                         </div>
                       ) : null}
-                      <div className="text-[11px] text-muted-foreground mt-1">
+                      <div className="text-xs text-muted-foreground mt-1">
                         {t('ingestionPreview.clean.alerts.maskingHint')}
                       </div>
                     </div>
@@ -360,13 +360,13 @@ export function IngestionPreviewDetailsDialog({
                 {suggestedPatch && Object.keys(suggestedPatch).length > 0 ? (
                   <div className="rounded-xl border border-border/60 bg-card p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-[11px] font-medium text-muted-foreground">
+                      <div className="text-xs font-medium text-muted-foreground">
                         {t('ingestionPreview.clean.patch.title')}
                       </div>
                       <Button
                         type="button"
                         size="sm"
-                        className="h-8 px-3 text-[11px]"
+                        className="h-8 px-3 text-xs"
                         onClick={() => {
                           if (onApplyPipelinePatch(suggestedPatch)) {
                             toast.success(t('ingestionPreview.clean.patch.applied'))
@@ -376,7 +376,7 @@ export function IngestionPreviewDetailsDialog({
                         {t('ingestionPreview.clean.patch.apply')}
                       </Button>
                     </div>
-                    <pre className="mt-2 max-h-[160px] overflow-auto rounded-lg border border-border/60 bg-background p-2 text-[11px] text-muted-foreground">
+                    <pre className="mt-2 max-h-[160px] overflow-auto rounded-lg border border-border/60 bg-background p-2 text-xs text-muted-foreground">
                       {JSON.stringify(suggestedPatch, null, 2)}
                     </pre>
                   </div>
@@ -399,7 +399,7 @@ export function IngestionPreviewDetailsDialog({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-8 px-3 text-[11px]"
+                    className="h-8 px-3 text-xs"
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(diff)
@@ -413,7 +413,7 @@ export function IngestionPreviewDetailsDialog({
                   </Button>
                 ) : null}
               </div>
-              <div className="mt-2 text-[11px] text-muted-foreground">
+              <div className="mt-2 text-xs text-muted-foreground">
                 {diff ? (
                   <span>
                     {cleanSummary?.diff_truncated ? (
@@ -427,7 +427,7 @@ export function IngestionPreviewDetailsDialog({
                 )}
               </div>
               {diff ? (
-                <pre className="mt-2 max-h-[420px] overflow-auto rounded-lg border border-border/60 bg-background p-3 text-[11px] font-mono text-foreground/80">
+                <pre className="mt-2 max-h-[420px] overflow-auto rounded-lg border border-border/60 bg-background p-3 text-xs font-mono text-foreground/80">
                   {diff}
                 </pre>
               ) : null}
@@ -442,7 +442,7 @@ export function IngestionPreviewDetailsDialog({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 px-3 text-[11px]"
+                    className="h-8 px-3 text-xs"
                     onClick={() => {
                       if (onApplyPipelinePatch(suggestedPatch)) {
                         toast.success(t('ingestionPreview.issues.toasts.appliedAll'))
@@ -479,12 +479,12 @@ export function IngestionPreviewDetailsDialog({
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <span
-                                  className={cn('text-[11px] px-2 py-0.5 rounded-full border font-medium', badgeCls)}
+                                  className={cn('text-xs px-2 py-0.5 rounded-full border font-medium', badgeCls)}
                                 >
                                   {severity}
                                 </span>
-                                <span className="text-[11px] font-mono text-muted-foreground">{code}</span>
-                                <span className="text-[11px] text-muted-foreground">
+                                <span className="text-xs font-mono text-muted-foreground">{code}</span>
+                                <span className="text-xs text-muted-foreground">
                                   {t('ingestionPreview.issues.labels.count')}:{' '}
                                   <span className="font-mono">{count ?? '—'}</span>
                                 </span>
@@ -496,7 +496,7 @@ export function IngestionPreviewDetailsDialog({
                               <Button
                                 type="button"
                                 size="sm"
-                                className="h-8 px-3 text-[11px]"
+                                className="h-8 px-3 text-xs"
                                 onClick={() => {
                                   if (onApplyPipelinePatch(patch)) {
                                     toast.success(t('ingestionPreview.issues.toasts.appliedSuggestion', { code }))
@@ -510,14 +510,14 @@ export function IngestionPreviewDetailsDialog({
 
                           {samples && samples.length > 0 ? (
                             <div className="mt-2">
-                              <div className="text-[11px] text-muted-foreground">
+                              <div className="text-xs text-muted-foreground">
                                 {t('ingestionPreview.issues.labels.samples')}
                               </div>
                               <div className="mt-1 space-y-1">
                                 {samples.slice(0, 4).map((s: string) => (
                                   <div
                                     key={s}
-                                    className="rounded-lg border border-border/60 bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground"
+                                    className="rounded-lg border border-border/60 bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
                                   >
                                     {toShortNote(s, 240)}
                                   </div>
@@ -528,12 +528,12 @@ export function IngestionPreviewDetailsDialog({
 
                           {patch && patchKeys.length ? (
                             <details className="mt-2">
-                              <summary className="cursor-pointer select-none text-[11px] text-muted-foreground hover:text-foreground">
+                              <summary className="cursor-pointer select-none text-xs text-muted-foreground hover:text-foreground">
                                 {t('ingestionPreview.issues.labels.suggestedPatchWithCount', {
                                   count: patchKeys.length,
                                 })}
                               </summary>
-                              <pre className="mt-2 max-h-[180px] overflow-auto rounded-lg border border-border/60 bg-muted/30 p-2 text-[11px] text-muted-foreground">
+                              <pre className="mt-2 max-h-[180px] overflow-auto rounded-lg border border-border/60 bg-muted/30 p-2 text-xs text-muted-foreground">
                                 {JSON.stringify(patch, null, 2)}
                               </pre>
                             </details>
@@ -557,7 +557,7 @@ export function IngestionPreviewDetailsDialog({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 px-3 text-[11px] gap-2"
+                  className="h-8 px-3 text-xs gap-2"
                   onClick={() => {
                     const exp = preview?.explain
                     if (!exp) {
@@ -585,10 +585,10 @@ export function IngestionPreviewDetailsDialog({
                 </Button>
               </div>
 
-              <div className="mt-2 text-[11px] text-muted-foreground">{t('ingestionPreview.explain.description')}</div>
+              <div className="mt-2 text-xs text-muted-foreground">{t('ingestionPreview.explain.description')}</div>
 
               <div className="mt-3 rounded-lg border border-border/60 bg-background">
-                <div className="px-3 py-2 text-[11px] font-medium text-muted-foreground border-b border-border/60">
+                <div className="px-3 py-2 text-xs font-medium text-muted-foreground border-b border-border/60">
                   {t('ingestionPreview.explain.payloadLabel')}
                 </div>
                 <ScrollArea className="h-[420px]">

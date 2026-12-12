@@ -367,7 +367,3 @@ docker compose logs milvus
 - 国内**Zilliz**公司开发，中文文档完善
 - 支持**最多的索引类型**（10+）
 - 生产环境验证（Shopee、Walmart、NVIDIA）
-
----
-
-**享受 Milvus 的强大性能！🚀**

@@ -1,8 +1,8 @@
 # MimirQ API 接口文档
 
-> 本文档面向开发者，帮助你快速接入 MimirQ 知识库问答系统。
+> 本文介绍如何调用 Ragvia 的知识库问答接口。
 
-> **联调视角**：按结果上手与验收请见手册 [集成总览](https://skygazer42.github.io/ragvia/handbook/docs/integration/welcome) → [首日上线](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/go-live-tenant) / [可对用户问答](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/knowledge-base-qa) / [文档卡住](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/document-stuck)。
+> 首次联调请先看[集成总览](https://skygazer42.github.io/ragvia/handbook/docs/integration/welcome)。按任务查看[租户上线](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/go-live-tenant)、[验证知识库问答](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/knowledge-base-qa)或[排查文档处理停滞](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/document-stuck)。
 
 ---
 

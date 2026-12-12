@@ -4,7 +4,7 @@
 
 适用场景：
 - 你希望用 IdP 的目录（组/角色）来驱动 Ragvia 的 **组权限 allowlist**（dataset/document）
-- 你希望减少“手工维护成员白名单”的成本，并为后续 SCIM / access review 打地基
+- 你希望减少“手工维护成员白名单”的成本，并为后续 SCIM / access review 做好准备
 
 > 核心原则：**默认 fail-closed + PII-safe**。Ragvia 只在 `JWT_GROUPS_SYNC_ENABLED=true` 且能确认 tenant 绑定时才会写入本地 groups/memberships。
 
@@ -55,7 +55,7 @@ JWT_TENANT_MEMBER_AUTO_PROVISION_ENABLED=true
 
 说明：
 - 仅在解析到 **已验证的 tenant claim** 时才会创建（tenant-safe）
-- 默认不会“自动复活”已被 deprovision 的成员（以免绕过撤权）
+- 默认不会“自动恢复”已被 deprovision 的成员（以免绕过撤权）
 
 ---
 
@@ -122,7 +122,7 @@ Dataset/Document 的 group allowlist 需要 **UUID**（`group_id`），不是 gr
 
 ## 4) 常见 IdP 配置示例（思路）
 
-不同 IdP 的 UI/字段命名会不同，本节给出 **claim 形态与推荐策略**，避免绑死某个控制台截图。
+不同 IdP 的 UI/字段命名会不同，本节给出 **claim 形态与推荐策略**，不依赖某个控制台的截图说明。
 
 ### 4.1 Okta（典型：`groups` claim）
 
@@ -168,7 +168,7 @@ Azure 常见把 `groups` 放进 token，但值可能是 **GUID（组对象 ID）
 
 这在 Ragvia 中也能工作（会以 GUID 字符串作为 group name），但可读性较差；更推荐使用：
 - 应用角色（App Roles）/ roles（如果你的企业策略允许）
-- 或者把“人类可读的组标识”写入一个自定义 claim（并确保 claim name 不含 `.`）
+- 或者把“易读的组标识”写入一个自定义 claim（并确保 claim name 不含 `.`）
 
 > 重要：当用户属于太多组时，Azure 可能返回 “overage” 指示而不直接下发完整 groups 列表。Ragvia 当前不会跟随 overage 去拉取 Graph；此时建议改用 roles 或缩小 groups 范围。
 

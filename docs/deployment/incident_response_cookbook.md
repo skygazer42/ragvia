@@ -1,6 +1,6 @@
 # Incident Response Cookbook（Ragvia）
 
-本 cookbook 目标是把“常见事故 → 采集证据 → 排障操作 → 回滚/恢复 → 复盘沉淀”串成一个 **可执行** 的流程（尽量 PII-safe、可自动化）。
+本 cookbook 将“常见事故 → 采集证据 → 排障操作 → 回滚/恢复 → 复盘与经验整理”整理为一个 **可执行** 的流程（尽量 PII-safe、可自动化）。
 
 适用对象：owner / admin / ops（具备 RBAC 权限 + 生产变更权限）。
 
@@ -136,7 +136,7 @@ curl -fsS \
 
 止血：
 
-- 若 Redis 崩且队列导致 ingest 堵塞，可临时关闭队列（配置回滚优先）：
+- 若 Redis 故障且队列导致 ingest 堵塞，可临时关闭队列（配置回滚优先）：
   - `TASK_QUEUE_ENABLED=false`
 
 验证：

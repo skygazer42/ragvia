@@ -152,7 +152,7 @@ function CommandKeySequence({ sequence }: Readonly<{ sequence: string }>) {
       {sequence.split(' ').map((key, index) => (
         <kbd
           key={`${key}:${index}`}
-          className="inline-flex min-w-5 justify-center rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground"
+          className="inline-flex min-w-5 justify-center rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground"
         >
           {key.toUpperCase()}
         </kbd>
@@ -174,7 +174,7 @@ function CommandShortcutHelp({
         {sequential ? (
           <CommandKeySequence sequence={shortcut} />
         ) : (
-          <CommandShortcut className="shrink-0 text-[11px] font-normal">{shortcut}</CommandShortcut>
+          <CommandShortcut className="shrink-0 text-xs font-normal">{shortcut}</CommandShortcut>
         )}
       </span>
       <span className="whitespace-normal break-words text-xs leading-5 text-muted-foreground">{description}</span>
@@ -888,7 +888,7 @@ export function CommandMenu() {
         <Button
           type="button"
           variant="ghost"
-          className="absolute right-3 top-1/2 h-11 -translate-y-1/2 rounded border border-border bg-muted/40 px-1.5 font-mono text-[10px] font-normal text-muted-foreground sm:h-7"
+          className="absolute right-3 top-1/2 h-11 -translate-y-1/2 rounded border border-border bg-muted/40 px-1.5 font-mono text-xs font-normal text-muted-foreground sm:h-7"
           aria-label={t('keyboard.close')}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
@@ -1198,7 +1198,7 @@ export function CommandMenu() {
           </>
         ) : null}
       </CommandList>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <kbd className="font-mono">↑ ↓</kbd>
@@ -1213,7 +1213,7 @@ export function CommandMenu() {
           <Button
             type="button"
             variant="ghost"
-            className="h-11 gap-1.5 px-1 text-[11px] font-normal text-muted-foreground sm:h-8"
+            className="h-11 gap-1.5 px-1 text-xs font-normal text-muted-foreground sm:h-8"
             aria-expanded={showShortcutHelp}
             aria-controls="command-shortcut-reference"
             onKeyDown={(event) => {

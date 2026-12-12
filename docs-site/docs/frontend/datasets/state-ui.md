@@ -7,7 +7,7 @@ sidebar_position: 3
 
 ## 状态管理方案
 
-当前数据集模块采用多种状态管理方式混合使用。
+当前数据集模块混合使用多种状态管理方式。
 
 | 方案 | 使用场景 | 典型文件 |
 |------|----------|----------|
@@ -35,7 +35,7 @@ flowchart LR
 - **错误边界**: `app/datasets/error.tsx` 捕获渲染错误并展示 fallback UI
 
 :::tip
-目前多数 hooks 仍使用 `useEffect` + `useState` 手动 fetch，尚未全面迁移到 TanStack Query。后续优化计划中会逐步统一到 `useQuery` / `useMutation`。
+目前多数 hooks 仍使用 `useEffect` + `useState` 手动 fetch，尚未全面迁移到 TanStack Query。后续计划逐步统一到 `useQuery` / `useMutation`。
 :::
 
 ## 乐观更新
@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## 空态与分页
 
-- 列表为空时显示引导插画与"新建数据集"按钮
+- 列表为空时显示引导插画与“新建数据集”按钮
 - 分页通过 `skip` / `limit` 参数由组件自行管理
 
 ## 相关链接

@@ -100,7 +100,7 @@ export function PreviewTabPanel({
               <div id={anchorActionsId} hidden={anchorActionsCollapsed}>
                 <div className="pr-10">
                   <div className="text-xs font-semibold text-foreground">引用定位</div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                     {description}
                     {searchDescription}
                   </p>

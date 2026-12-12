@@ -269,7 +269,7 @@ function ParsingExtractForm({
     <div className={cn('border-b border-border/60 bg-muted/10 px-5 py-3', className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+          <div className="text-xs font-medium uppercase text-muted-foreground">
             结构化抽取
             <InlineHelp label="结构化抽取说明">
               使用服务器当前保存的解析结果抽取字段，并返回对应文字、页码和区域。
@@ -334,7 +334,7 @@ function ParsingExtractForm({
             <fieldset disabled={isRunning} className="min-w-0 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-field`} className="text-[11px] text-muted-foreground">
+                  <Label htmlFor={`${formId}-field`} className="text-xs text-muted-foreground">
                     字段名
                   </Label>
                   <Input
@@ -347,7 +347,7 @@ function ParsingExtractForm({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-kind`} className="text-[11px] text-muted-foreground">
+                  <Label htmlFor={`${formId}-kind`} className="text-xs text-muted-foreground">
                     来源类型
                   </Label>
                   <Select
@@ -371,7 +371,7 @@ function ParsingExtractForm({
               </div>
               {showVisualKindField ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-visual-kind`} className="text-[11px] text-muted-foreground">
+                  <Label htmlFor={`${formId}-visual-kind`} className="text-xs text-muted-foreground">
                     图片子类
                   </Label>
                   <Select
@@ -394,7 +394,7 @@ function ParsingExtractForm({
                 </div>
               ) : null}
               <div className="space-y-1.5">
-                <Label htmlFor={`${formId}-aliases`} className="text-[11px] text-muted-foreground">
+                <Label htmlFor={`${formId}-aliases`} className="text-xs text-muted-foreground">
                   别名
                 </Label>
                 <Input
@@ -407,7 +407,7 @@ function ParsingExtractForm({
               </div>
               {mode === 'prompt' ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-prompt`} className="text-[11px] text-muted-foreground">
+                  <Label htmlFor={`${formId}-prompt`} className="text-xs text-muted-foreground">
                     提示词（可选）
                   </Label>
                   <Textarea
@@ -422,7 +422,7 @@ function ParsingExtractForm({
               ) : null}
             </fieldset>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] text-muted-foreground/80">
+              <p className="text-xs text-muted-foreground/80">
                 {hasDocument ? '抽取基于已保存的结果。' : '请先解析并保存当前文件。'}
               </p>
               <LoadingButton type="submit" loading={isRunning} disabled={!hasDocument} className="gap-2">
@@ -442,8 +442,8 @@ function ParsingExtractForm({
 
           <div className="rounded-xl border border-border/60 bg-card p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">抽取结果</div>
-              {hasPreviousResult ? <span className="text-[11px] text-muted-foreground">上次成功结果</span> : null}
+              <div className="text-xs font-medium uppercase text-muted-foreground">抽取结果</div>
+              {hasPreviousResult ? <span className="text-xs text-muted-foreground">上次成功结果</span> : null}
             </div>
             {result === null ? (
               <p className="mt-3 text-sm text-muted-foreground">
@@ -459,9 +459,9 @@ function ParsingExtractForm({
                       <span className={styles.resultIcon} aria-hidden="true">
                         <FileSearch className="size-3.5" />
                       </span>
-                      <span className="text-[11px] font-medium text-foreground">{fieldName}</span>
+                      <span className="text-xs font-medium text-foreground">{fieldName}</span>
                       {field.strategy ? (
-                        <span className="rounded-full border border-border/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+                        <span className="rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground">
                           {field.strategy}
                         </span>
                       ) : null}
@@ -484,7 +484,7 @@ function ParsingExtractForm({
                             type="button"
                             onClick={() => onSelectEvidence({ fieldName, evidence })}
                             data-testid="extract-evidence-button"
-                            className="w-full rounded-md border border-border/60 bg-card px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5"
+                            className="w-full rounded-md border border-border/60 bg-card px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5"
                           >
                             <span className="flex flex-wrap items-center gap-2">
                               <span>{formatParsingPages(getParsingPages(evidence))}</span>
@@ -493,7 +493,7 @@ function ParsingExtractForm({
                               {evidence.element_id ? <span>{evidence.element_id}</span> : null}
                             </span>
                             {evidence.bbox ? (
-                              <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground/85">
+                              <span className="mt-0.5 block font-mono text-xs text-muted-foreground/85">
                                 bbox {formatBbox(evidence.bbox)}
                               </span>
                             ) : null}

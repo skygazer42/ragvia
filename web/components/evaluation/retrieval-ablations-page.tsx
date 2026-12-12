@@ -316,7 +316,7 @@ function AblationInfoTooltip({
             <Info className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side={side} align="center" className="max-w-[280px] text-[11px] leading-5">
+        <TooltipContent side={side} align="center" className="max-w-[280px] text-xs leading-5">
           {children}
         </TooltipContent>
       </Tooltip>
@@ -572,7 +572,7 @@ function AblationOverviewTab({
           <WorkspaceTableScroll label="运行指标差异">
             <table className="w-full min-w-[560px] text-xs">
               <caption className="sr-only">基线与候选运行的实际指标值及差值</caption>
-              <thead className="bg-background text-[11px] tracking-[0.08em] text-muted-foreground">
+              <thead className="bg-background text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-medium">
                     指标
@@ -591,18 +591,18 @@ function AblationOverviewTab({
               <tbody>
                 {metricDiffRows.map((row) => (
                   <tr key={row.key} className="border-t border-border/60">
-                    <th scope="row" className="px-3 py-2 text-left font-mono text-[11px] font-normal text-foreground">
+                    <th scope="row" className="px-3 py-2 text-left font-mono text-xs font-normal text-foreground">
                       {row.key}
                     </th>
-                    <td className="px-3 py-2 text-right font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 text-right font-mono text-xs text-muted-foreground">
                       {typeof row.before === 'number' ? formatMetric(row.before) : serializeDiffValue(row.before)}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 text-right font-mono text-xs text-muted-foreground">
                       {typeof row.after === 'number' ? formatMetric(row.after) : serializeDiffValue(row.after)}
                     </td>
                     <td
                       className={cn(
-                        'px-3 py-2 text-right font-mono text-[11px] tabular-nums',
+                        'px-3 py-2 text-right font-mono text-xs tabular-nums',
                         ablationDeltaClass(row.delta),
                       )}
                     >
@@ -641,7 +641,7 @@ function AblationConfigTab({
         <WorkspaceTableScroll label="运行参数差异">
           <table className="w-full min-w-[620px] text-xs">
             <caption className="sr-only">基线与候选的完整 JSON 参数，变化按完整类型和值比较</caption>
-            <thead className="bg-background text-[11px] tracking-[0.08em] text-muted-foreground">
+            <thead className="bg-background text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">
                   参数
@@ -660,19 +660,19 @@ function AblationConfigTab({
                   <th
                     scope="row"
                     className={cn(
-                      'px-3 py-2 text-left align-top font-mono text-[11px] text-foreground',
+                      'px-3 py-2 text-left align-top font-mono text-xs text-foreground',
                       row.changed ? 'font-semibold' : 'font-normal',
                     )}
                   >
                     {row.key}
-                    {row.changed ? <span className="mt-1 block text-[10px]">已变化</span> : null}
+                    {row.changed ? <span className="mt-1 block text-xs">已变化</span> : null}
                   </th>
-                  <td className="px-3 py-2 align-top font-mono text-[11px] text-muted-foreground">
+                  <td className="px-3 py-2 align-top font-mono text-xs text-muted-foreground">
                     <pre className="max-w-[440px] whitespace-pre-wrap [overflow-wrap:anywhere]">{row.before}</pre>
                   </td>
                   <td
                     className={cn(
-                      'px-3 py-2 align-top font-mono text-[11px]',
+                      'px-3 py-2 align-top font-mono text-xs',
                       row.changed ? 'text-foreground' : 'text-muted-foreground',
                     )}
                   >
@@ -807,7 +807,7 @@ function AblationRawTab({ diffJson }: Readonly<{ diffJson: string }>) {
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center justify-between border-b border-border/70 px-5 py-2.5">
-        <div className="text-[11px] tracking-[0.12em] text-muted-foreground">对比数据</div>
+        <div className="text-xs text-muted-foreground">对比数据</div>
         <Database className="h-4 w-4 text-primary" />
       </div>
       <JsonCodeViewer code={diffJson} />
@@ -1845,7 +1845,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
               </Button>
             </div>
           </div>
-          <p className="mb-3 text-[11px] text-muted-foreground">
+          <p className="mb-3 text-xs text-muted-foreground">
             最近运行最多显示 80 条；排行从最近 500 条已完成运行中取前 50 条。
           </p>
           {runTableQuery.isFetching && !runTableQuery.isPending ? (
@@ -1989,7 +1989,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-foreground">仅检索评测</div>
-                        <div className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                        <div className="mt-1 text-xs leading-5 text-muted-foreground">
                           关闭生成质量指标，只保留召回率、平均倒数排名与归一化增益等检索指标。
                         </div>
                       </div>
@@ -2019,7 +2019,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                             />
                             <span className="space-y-1">
                               <span className="block text-sm font-medium text-foreground">{option.label}</span>
-                              <span className="block text-[11px] leading-5 text-muted-foreground">{option.hint}</span>
+                              <span className="block text-xs leading-5 text-muted-foreground">{option.hint}</span>
                             </span>
                           </label>
                         )
@@ -2033,7 +2033,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-max-cases"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         样本上限
                       </Label>
@@ -2050,7 +2050,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ablation-top-k" className="text-[11px] tracking-[0.08em] text-muted-foreground">
+                      <Label htmlFor="ablation-top-k" className="text-xs text-muted-foreground">
                         召回数量
                       </Label>
                       <Input
@@ -2068,7 +2068,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-retrieval-mode"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         检索模式
                       </Label>
@@ -2088,7 +2088,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-score-threshold"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         分数阈值
                       </Label>
@@ -2106,7 +2106,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ablation-alpha" className="text-[11px] tracking-[0.08em] text-muted-foreground">
+                      <Label htmlFor="ablation-alpha" className="text-xs text-muted-foreground">
                         混合权重
                       </Label>
                       <Input
@@ -2125,7 +2125,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-mmr-lambda"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         多样性系数
                       </Label>
@@ -2145,7 +2145,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-vector-weight"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         向量权重
                       </Label>
@@ -2165,7 +2165,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                     <div className="space-y-1.5">
                       <Label
                         htmlFor="ablation-keyword-weight"
-                        className="text-[11px] tracking-[0.08em] text-muted-foreground"
+                        className="text-xs text-muted-foreground"
                       >
                         关键词权重
                       </Label>
@@ -2194,7 +2194,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                       />
                       <span className="space-y-1">
                         <span className="block text-sm font-medium text-foreground">跳过空上下文样本</span>
-                        <span className="block text-[11px] leading-5 text-muted-foreground">
+                        <span className="block text-xs leading-5 text-muted-foreground">
                           过滤掉没有引用上下文的样本，减少空样本对分数的扰动。
                         </span>
                       </span>
@@ -2207,7 +2207,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                       />
                       <span className="space-y-1">
                         <span className="block text-sm font-medium text-foreground">启用权重重排</span>
-                        <span className="block text-[11px] leading-5 text-muted-foreground">
+                        <span className="block text-xs leading-5 text-muted-foreground">
                           对混合检索结果做二次权重整合，观察向量与关键词配比的影响。
                         </span>
                       </span>
@@ -2232,13 +2232,13 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                         </Select>
                       </div>
                       {rerankerMode === 'system' ? (
-                        <p className="mt-2 text-[11px] text-muted-foreground">
+                        <p className="mt-2 text-xs text-muted-foreground">
                           本轮不覆盖重排选项，服务端使用实际全局配置。
                         </p>
                       ) : rerankerMode === 'enabled' ? (
                         <div className="mt-3 grid gap-3 sm:grid-cols-2">
                           <div className="space-y-1.5">
-                            <Label htmlFor="ablation-reranker-provider" className="text-[11px] text-muted-foreground">
+                            <Label htmlFor="ablation-reranker-provider" className="text-xs text-muted-foreground">
                               重排服务
                             </Label>
                             <Select value={rerankerProvider} onValueChange={setRerankerProvider}>
@@ -2258,7 +2258,7 @@ function RetrievalAblationWorkspace({ sessionKey }: Readonly<{ sessionKey: strin
                               </SelectContent>
                             </Select>
                           </div>
-                          <label className="block space-y-1.5 text-[11px] text-muted-foreground">
+                          <label className="block space-y-1.5 text-xs text-muted-foreground">
                             重排数量
                             <Input
                               type="number"

@@ -29,7 +29,7 @@ Ragvia 的 `POST /api/v1/chat/stream` 使用 AG-UI 1.0。Python 使用 `ag-ui-pr
 
 `messages` 由既有 `user`、`assistant` 纯文本历史和末尾的本次 `user` 消息组成，保留原有消息 ID。RAG 配置、文档范围、提示词和记忆开关通过 `forwardedProps` 传递；不能在那里覆盖消息、会话、租户、账户身份或旧的 `stream` 开关。`document_ids` 仍可独立指定有权限的文档范围。
 
-当前支持文本聊天及服务端已经注册的工具。非文本内容、其它消息角色、客户端提供的工具、非空共享状态／上下文及中断恢复输入会明确返回 422，避免将尚未实现的能力当作执行成功。非流式 `/api/v1/chat` 的请求格式保持原有合同。
+当前支持文本聊天及服务端已经注册的工具。非文本内容、其它消息角色、客户端提供的工具、非空共享状态／上下文及中断恢复输入会明确返回 422，避免将尚未实现的能力当作执行成功。非流式 `/api/v1/chat` 的请求格式沿用原有契约。
 
 ## 响应
 
@@ -39,9 +39,9 @@ Ragvia 的 `POST /api/v1/chat/stream` 使用 AG-UI 1.0。Python 使用 `ag-ui-pr
 
 引用和既有进度通过 `CUSTOM` 保留：`name` 为 `ragvia.citations`、`ragvia.event`、`ragvia.route` 等领域名称，`value` 为对应数据。`metadata` 携带 `requestId`、`threadId`、`runId` 和 `assistantMessageId`；HTTP 请求追踪 ID 与 Agent 运行 ID 分开使用。
 
-完成事件等待实际流收尾，包括已定义的持久化步骤。发生错误、未完成断流或取消时不会补造成功。客户端按标准事件及运行／消息身份消费数据，旧的 `token`／`done` 网络事件格式退出。
+只有实际流收尾（包括已定义的持久化步骤）完成后，才会发送完成事件。发生错误、未完成断流或取消时不会伪造成功事件。客户端按标准事件及运行／消息身份处理数据，旧的 `token`／`done` 网络事件格式不再使用。
 
-`RUN_FINISHED` 的 `outcome` 缺省或为 `success` 才表示完成回答；`cancelled` 保留为停止状态，`interrupt` 明确提示当前聊天不支持继续该中断，二者都不会提交普通成功回答。标准可选的 `metadata` 和 `result` 可以省略，项目扩展不成为消费合法标准流的前提。
+`RUN_FINISHED` 的 `outcome` 缺省或为 `success` 才表示完成回答；`cancelled` 保留为停止状态，`interrupt` 明确提示当前聊天不支持继续该中断，二者都不会提交普通成功回答。标准可选的 `metadata` 和 `result` 可以省略，处理合法的标准流不以项目扩展为前提。
 
 ## 验证
 

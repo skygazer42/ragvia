@@ -43,7 +43,7 @@ KG 抽取支持 3 种选项（按优先级从高到低）：
 - `async=false`：直接执行抽取（兼容旧行为）。
 
 ### pipeline_hash 版本化（重要）
-当同一份文档被不同 pipeline（解析/切块/治理等配置）重复处理时，系统会同时存在多套 chunks/KG 数据。
+同一份文档经过不同 pipeline（解析/切块/治理等配置）重复处理后，系统中会同时存在多套 chunks/KG 数据。
 
 - KG 抽取默认只作用于 **active pipeline**（`doc_metadata.active_pipeline_hash`，fallback `pipeline_hash`），避免把多个版本的 chunks 混在一起抽取。
 - 如需对比不同版本（A/B）抽取漂移，可在抽取 API 里显式指定：
@@ -133,7 +133,7 @@ Wave15 引入一套 **tenant-scoped** 的实体消歧（Entity Resolution）机�
 - `POST /kg/entities/split`：按 event_ids 从原实体拆出新实体（只移动选中的事件边/对应关系边）。
 - `POST /kg/entities/resolution/actions/{action_id}/undo`：撤销 merge/split（best-effort，确定性）。
 
-> 备注：split undo 会在新实体变为“孤立（无边/无关系/无 alias/无 redirect）”时 best-effort 删除该实体，以尽量恢复到拆分前的图形态。
+> 备注：split undo 会在新实体变为“孤立（无边/无关系/无 alias/无 redirect）”时，以 best-effort 方式删除该实体，尽量将图恢复到拆分前的状态。
 
 ### 向量一致性（可选）
 实体 merge/split 默认 **不会**触发 Milvus 侧向量维护（避免测试/最小部署强依赖 Milvus）。
@@ -206,7 +206,7 @@ API：
 
 ## 存储与数据模型（如何落库）
 
-Ragvia 的 KG 默认不依赖图数据库，核心数据直接落在 PostgreSQL，并为向量召回额外写入 Milvus。
+Ragvia 的 KG 默认不依赖图数据库，核心数据直接存入 PostgreSQL，并为向量召回额外写入 Milvus。
 
 ### PostgreSQL（事实存储 + provenance）
 - `kg_source_events`：从 chunk 抽取的事件（chunk-scoped）。
@@ -224,7 +224,7 @@ Ragvia 的 KG 默认不依赖图数据库，核心数据直接落在 PostgreSQL�
 - `kg_events`：事件内容向量（用于 KG search 的事件 recall）。
 - `kg_entities`：实体向量（用于 KG search 的实体 recall；包含 Skill/Tag/Category 等类型）。
 
-> 这意味着“KG 的存储”本质上就是：Postgres 做结构化事实与证据，Milvus 做相似度召回加速。
+> KG 存储中，Postgres 保存结构化事实与证据，Milvus 加速相似度召回。
 
 ## KG 如何增强 RAG（面向集成）
 
@@ -239,9 +239,9 @@ KG 的目标不是替代 RAG，而是让 RAG 在“多跳关联 / 术语对齐 /
   - `RAG_KG_QUERY_EXPANSION_EXCLUDE_ENTITY_TYPES=Skill,SkillTag,SkillCategory`：默认排除 SkillNet taxonomy 节点，避免 query 漂移（可按需调整）。
 - KG chunk injection（可选）：把 KG recall 的事件 chunk 作为额外 evidence 注入检索结果，提升召回覆盖。
   - `RAG_KG_CHUNK_INJECTION_ENABLED=true`
-  - `RAG_KG_CHUNK_INJECTION_MAX_CHUNKS=5`：最多注入的 KG evidence chunks 数量上限。
+  - `RAG_KG_CHUNK_INJECTION_MAX_CHUNKS=5`：最多注入的 KG evidence chunks 数量。
 
-- KG ranking features（可选）：把 KG 从 “召回扩展” 提升为 “排序信号来源”。
+- KG ranking features（可选）：让 KG 在“召回扩展”之外提供“排序信号”。
   - 当候选 chunk 带有 `retrieval_role="kg"`（来自 KG chunk injection）时，系统会在候选元数据里附加一组 **稳定、低基数** 的 KG 特征，用于检索诊断与受支持的排序。
   - 这些特征只包含数值/布尔信号，不包含 tenant/dataset/event/entity 等 scope identifier，便于下游稳定解析与离线训练。
 
@@ -270,7 +270,7 @@ KG API 默认按 tenant + 文档权限进行过滤：
 
 ## KG Diagnostics（评测 / 诊断）
 
-Ragvia 提供一个 **Dynamic OneEval 风格**的 KG search 诊断接口，用于提升抽取/搜索质量并可回归：
+Ragvia 提供一个 **Dynamic OneEval 风格**的 KG search 诊断接口，用于改进抽取/搜索质量，并支持回归验证：
 
 - API：`POST /api/v1/evaluations/kg/search/diagnostics`
 - Seed：使用 RAGAS regression cases（`reference_sources.chunk_id` 作为 evidence ground truth）

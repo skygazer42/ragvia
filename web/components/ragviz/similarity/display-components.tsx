@@ -57,7 +57,7 @@ export function Panel({
     <div className="h-full flex flex-col">
       <div className="relative mb-2.5 min-h-8 pr-9">
         <div>
-          <div className="text-[14px] font-medium leading-5 tracking-[-0.012em] text-foreground">{title}</div>
+          <div className="text-[14px] font-medium leading-5 text-foreground">{title}</div>
           {subtitle ? <div className="mt-0.5 text-xs leading-4 text-muted-foreground">{subtitle}</div> : null}
         </div>
         {rightSlot ? <div className="absolute right-0 top-0">{rightSlot}</div> : null}

@@ -18,8 +18,8 @@ export function SettingsSwitchIndicator({ checked, className }: Readonly<Setting
     >
       <span
         className={cn(
-          'block size-4 rounded-full bg-card dark:bg-primary shadow-[0_1px_2px_rgba(24,20,16,0.22),0_0_0_0.5px_rgba(24,20,16,0.08)] transition-transform duration-200 ease-[var(--ease-snappy)] motion-reduce:transition-none',
-          checked ? 'translate-x-4' : 'translate-x-0',
+          'block size-4 rounded-full dark:bg-primary shadow-[var(--shadow-switch-thumb)] transition-transform duration-200 ease-[var(--ease-snappy)] motion-reduce:transition-none',
+          checked ? 'translate-x-4 bg-card' : 'translate-x-0 bg-muted-foreground',
         )}
       />
     </span>

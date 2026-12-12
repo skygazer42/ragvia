@@ -285,7 +285,7 @@
 }
 .queueMeta time {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -311,7 +311,7 @@
   height: 13.5px;
 }
 .rating > span {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .rating[data-kind='negative'] {
   --rating-ink: var(--feedback-negative);
@@ -501,7 +501,7 @@
   corner-shape: round;
   background: color-mix(in srgb, hsl(var(--icon-process)) 8%, hsl(var(--card)));
   color: hsl(var(--icon-process));
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 .section {

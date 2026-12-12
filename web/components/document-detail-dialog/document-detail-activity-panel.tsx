@@ -255,7 +255,7 @@ function TimelineEventCard({ event, onCopyText }: TimelineEventCardProps) {
             return (
               <div
                 key={key}
-                className="min-w-0 max-w-full rounded-md border border-border/60 bg-muted/40 px-2 py-1 font-mono text-[11px] text-muted-foreground"
+                className="min-w-0 max-w-full rounded-md border border-border/60 bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground"
               >
                 <dt className="[overflow-wrap:anywhere] font-medium">{key}</dt>
                 <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</dd>

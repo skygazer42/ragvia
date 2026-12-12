@@ -66,7 +66,7 @@ sequenceDiagram
 | `url` | URL Input + 验证 |
 
 :::tip
-保存前建议先点"测试连接"按钮（调用 `validateConfig`），确认配置正确后再保存。
+建议先点击“测试连接”按钮（调用 `validateConfig`），确认配置正确后再保存。
 :::
 
 :::warning

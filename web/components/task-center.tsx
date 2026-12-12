@@ -266,7 +266,7 @@ export function TaskCenter() {
               {totalActive > 0 && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase text-muted-foreground">
                       {t('sectionActive')}
                     </span>
                     <span className="text-xs tabular-nums text-muted-foreground">{totalActive}</span>
@@ -324,7 +324,7 @@ export function TaskCenter() {
                   group.total > 0 && (
                     <section key={group.label} aria-label={t(group.label)} className="space-y-2">
                       <div className="flex items-center justify-between px-1">
-                        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        <span className="text-xs font-semibold uppercase text-muted-foreground">
                           {t(group.label)}
                         </span>
                         <span className="text-xs tabular-nums text-muted-foreground">{group.total}</span>
@@ -415,7 +415,7 @@ export function TaskCenter() {
         <Settings2 className="h-6 w-6 text-primary transition-transform duration-200 motion-reduce:transition-none group-hover:rotate-90" />
         <span
           className={cn(
-            'absolute -right-2 -top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-md border px-1 text-[11px] tabular-nums',
+            'absolute -right-2 -top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-md border px-1 text-xs tabular-nums',
             totalFailed > 0
               ? 'border-destructive/20 bg-destructive text-destructive-foreground'
               : totalQuarantined > 0

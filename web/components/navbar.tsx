@@ -532,7 +532,7 @@ export function Navbar({
           type="button"
           tabIndex={-1}
           aria-label={t('toolbar.sidebarClose')}
-          className="fixed inset-0 z-40 bg-black/50 transition-opacity md:hidden border-0 p-0 focus:outline-none"
+          className="fixed inset-0 z-40 bg-[var(--dialog-scrim)] transition-opacity md:hidden border-0 p-0 focus:outline-none"
           onClick={handleSidebarToggle}
         />
       ) : null}
@@ -543,10 +543,8 @@ export function Navbar({
         inert={!isSidebarOpen}
         className={cn(
           'peer flex-shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground flex flex-col transition-transform duration-200 ease-out motion-reduce:transition-none z-50',
-          'fixed inset-y-0 left-0 md:relative', // Mobile: fixed, Desktop: relative
-          isSidebarOpen
-            ? 'w-[208px] translate-x-0'
-            : 'w-[208px] -translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden',
+          'fixed inset-y-0 left-0 w-[min(18rem,calc(100vw-3rem))] md:relative md:w-[208px]',
+          isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden',
         )}
       >
         {/* Logo 区域 */}
@@ -591,9 +589,7 @@ export function Navbar({
               closeSidebarOnMobile()
             }}
           >
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-accent/12 text-accent">
-              <Plus className="size-3.5" aria-hidden="true" />
-            </span>
+            <Plus className="size-4 shrink-0 text-accent" aria-hidden="true" />
             <span>{t('actions.newConversation')}</span>
           </Button>
         </div>
@@ -618,7 +614,7 @@ export function Navbar({
                 <p className="truncate text-[13px] font-normal">{t('command.triggerLabel')}</p>
               </div>
             </div>
-            <kbd className="shrink-0 rounded-[5px] border border-border/90 bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]">
+            <kbd className="shrink-0 font-mono text-xs leading-none text-muted-foreground max-md:hidden">
               {commandShortcut}
             </kbd>
           </button>
@@ -630,7 +626,7 @@ export function Navbar({
           <Suspense fallback={<p className="px-3 py-2 text-xs text-muted-foreground">{t('recent.loading')}</p>}>
             <RecentConversations enabled={isSidebarOpen} onNavigate={closeSidebarOnMobile} />
           </Suspense>
-          <div className="space-y-4">
+          <div className="space-y-2">
             {visibleMenuSections
               .filter((section) => section.id !== 'core')
               .map((section) => {
@@ -649,19 +645,13 @@ export function Navbar({
                         'flex max-md:min-h-11 w-full items-center justify-between gap-3 rounded-md px-3 py-1.5 text-left transition-[background-color,color,border-color,transform,scale] duration-150 ease-[var(--ease-snappy)] active:scale-[0.99] focus-ring motion-reduce:transition-none motion-reduce:active:scale-100',
                         hasActiveItem
                           ? 'text-foreground/80'
-                          : 'text-muted-foreground/85 hover:bg-muted hover:text-foreground',
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                       onClick={() => toggleSection(section.id)}
                       aria-expanded={isOpen}
                       aria-controls={`sidebar-section-${section.id}`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className="size-1.5 shrink-0 rounded-full bg-[hsl(var(--section-ink))]"
-                          aria-hidden="true"
-                        />
-                        <p className="text-[11.5px] font-semibold">{t(section.titleKey)}</p>
-                      </div>
+                      <span className="min-w-0 truncate text-xs font-medium">{t(section.titleKey)}</span>
                       <div className="flex items-center gap-2">
                         {!isOpen && hasActiveItem ? (
                           <span
@@ -703,21 +693,15 @@ export function Navbar({
                                   className={cn(
                                     'relative flex h-8.5 max-md:h-11 items-center gap-2.5 border-l-[2.5px] border-transparent px-2.5 py-1.5 rounded-md transition-[background-color,color,border-color,transform,scale] duration-150 ease-[var(--ease-snappy)] active:scale-[0.99] group focus-ring motion-reduce:transition-none motion-reduce:active:scale-100',
                                     isActive
-                                      ? 'border-l-[hsl(var(--section-ink))] bg-card text-sidebar-foreground shadow-subtle ring-1 ring-sidebar-border'
+                                      ? 'border-l-accent bg-card text-sidebar-foreground font-medium'
                                       : 'font-normal text-sidebar-foreground/80 hover:bg-muted hover:text-sidebar-foreground',
                                   )}
                                 >
-                                  <span
-                                    className={cn(
-                                      'inline-flex size-[22px] shrink-0 items-center justify-center rounded-[5px] transition-colors duration-150',
-                                      isActive
-                                        ? 'bg-[hsl(var(--surface-2))] ring-1 ring-sidebar-border'
-                                        : 'text-muted-foreground group-hover:text-[hsl(var(--section-ink))]',
-                                    )}
-                                  >
-                                    <Icon appearance={isActive ? 'color' : 'monochrome'} className="size-4" />
-                                  </span>
-                                  <span className="text-[13px]">{t(item.labelKey)}</span>
+                                  <Icon
+                                    appearance={isActive ? 'color' : 'monochrome'}
+                                    className={cn('size-4 shrink-0', !isActive && 'text-muted-foreground group-hover:text-foreground')}
+                                  />
+                                  <span className="min-w-0 truncate text-[13px]">{t(item.labelKey)}</span>
                                 </Link>
                               </div>
                             )
@@ -737,7 +721,7 @@ export function Navbar({
               <button
                 type="button"
                 aria-label={t('user.menu')}
-                className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-sidebar-border/80 bg-card/75 px-2.5 py-2 text-left shadow-subtle transition-colors hover:bg-card hover:border-sidebar-border focus-ring"
+                className="flex min-h-14 w-full items-center gap-3 rounded-[var(--radius-control)] px-2.5 py-2 text-left transition-colors hover:bg-card aria-expanded:bg-card focus-ring"
               >
                 <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-card text-sm font-medium text-sidebar-foreground ring-1 ring-sidebar-border shadow-[0_1px_2px_hsl(var(--foreground)/0.05)]">
                   {isAuthenticated && userInitial ? userInitial : <User className="size-4" aria-hidden="true" />}

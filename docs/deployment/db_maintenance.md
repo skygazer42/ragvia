@@ -1,15 +1,15 @@
 # DB Maintenance 指南（VACUUM/ANALYZE + Retention）
 
-本指南面向运维自动化：提供一个 **统一入口** 来跑数据库维护（Postgres VACUUM/ANALYZE）与现有的 retention jobs（审计日志 / regression runs）。
+本指南面向运维自动化：提供一个 **统一入口**，用于执行数据库维护（Postgres VACUUM/ANALYZE）与现有的 retention jobs（审计日志 / regression runs）。
 
 说明：
 - 知识资产 retention（documents/chunks/KG/vector/object assets）使用单独的 `scripts/run_retention_jobs.py --knowledge-assets ...`
 - 语义缓存 retention（Milvus 索引 + Redis payload）使用同一 runner 的 `--semantic-cache`；它不属于纯 DB maintenance
-- 原因：这些任务会操作数据库以外的存储，不适合混进纯 DB maintenance runner
+- 原因：这些任务会操作数据库以外的存储，不适合并入纯 DB maintenance runner
 
 目标：
 
-- **可重复执行（idempotent）**：脚本可安全重复跑
+- **可重复执行（idempotent）**：脚本可安全重复执行
 - **默认安全（safe-by-default）**：支持 dry-run；可选 table allowlist（防误操作 / 防注入）
 - **日志清晰**：统一输出 JSON（适合 CronJob / 采集）
 

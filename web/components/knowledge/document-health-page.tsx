@@ -270,7 +270,7 @@ function DocumentHealthReport({ health }: Readonly<{ health: DocumentHealthCard 
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[12px] font-medium text-foreground">语义质量抽样</h3>
                 {semanticQuality.note ? (
-                  <p className="text-[10px] text-muted-foreground">{semanticQuality.note}</p>
+                  <p className="text-xs text-muted-foreground">{semanticQuality.note}</p>
                 ) : null}
               </div>
               <DenseGrid>

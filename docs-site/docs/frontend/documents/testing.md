@@ -50,7 +50,7 @@ pnpm test -- knowledge-documents-panel.source.test.ts
 ```
 
 :::info
-文档模块测试密度较高，单文件如 `knowledge-documents-panel` 有多个独立测试文件分别覆盖不同功能维度。
+文档模块的测试较多。例如，`knowledge-documents-panel` 由多个独立测试文件分别覆盖不同功能。
 :::
 
 :::tip

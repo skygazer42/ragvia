@@ -1060,7 +1060,7 @@ function DatasetPrecheckWorkspace({ datasetId }: Readonly<{ datasetId: string }>
                                       {advisory.recommendedModelIds.length > 0 ? (
                                         <div className="mt-2 flex flex-wrap gap-1.5">
                                           {advisory.recommendedModelIds.map((modelId) => (
-                                            <Badge key={modelId} variant="outline" className="font-mono text-[11px]">
+                                            <Badge key={modelId} variant="outline" className="font-mono text-xs">
                                               {modelId}
                                             </Badge>
                                           ))}
@@ -1384,7 +1384,7 @@ function DatasetPrecheckWorkspace({ datasetId }: Readonly<{ datasetId: string }>
                               </div>
                             </div>
                           ) : !samplesQuery.isError ? (
-                            <div className="mt-4 text-[11px] text-muted-foreground/65">尚未读取样本</div>
+                            <div className="mt-4 text-xs text-muted-foreground">尚未读取样本</div>
                           ) : null}
                         </Panel>
                         <Panel variant="seamless" className={styles.section}>
@@ -1436,12 +1436,12 @@ function DatasetPrecheckWorkspace({ datasetId }: Readonly<{ datasetId: string }>
                             </WorkspaceNotice>
                           )}
                           {nearDupRes ? (
-                            <div className="mt-4 text-[11px] text-muted-foreground/65">
+                            <div className="mt-4 text-xs text-muted-foreground">
                               候选分组 {nearDupRes.clusters_returned} · 相似对 {nearDupRes.pairs_returned} · 阈值{' '}
                               {nearDupRes.threshold}
                             </div>
                           ) : !nearDupQuery.isError ? (
-                            <div className="mt-4 text-[11px] text-muted-foreground/65">
+                            <div className="mt-4 text-xs text-muted-foreground">
                               尚未读取候选，扫描时需要启用近重复检测。
                             </div>
                           ) : null}

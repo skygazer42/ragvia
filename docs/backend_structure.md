@@ -82,7 +82,7 @@ from app.api.schemas.knowledge_graph import KGSnapshotDiffRequest
 from app.models.documents.records import Document, DocumentChunk
 ```
 
-应用、Alembic 和拥有数据库查询的命令/worker 在自己的启动边界导入 `app.models.registry`，完整注册表和字符串关系。模型包入口只保留说明，消费实体不需要经过第二套根导出清单。
+应用、Alembic 和执行数据库查询的命令/worker 在各自的启动边界导入 `app.models.registry`，完成表和字符串关系的注册。模型包入口只保留说明，使用实体时不需要经过第二套根导出清单。
 
 `models` 根层只保留 `__init__.py`、`registry.py` 与跨领域的 `audit_log.py`。其余按实际领域组织：
 
@@ -99,7 +99,7 @@ models/
 └── knowledge_graph/   # entities（实体、关系、事件与本体）
 ```
 
-实际实体模块从27份合并为19份，53张表和类分别保留。文档与索引通道、会话与摘要等同一聚合集中维护；ACL、连接器配置/运行与目录画像等独立职责继续分开。领域包标记不注册或转发全部模型。
+实际实体模块从27份合并为19份，53张表及各自的类都保留。文档与索引通道、会话与摘要等属于同一聚合的内容集中维护；ACL、连接器配置/运行与目录画像等独立职责继续分开。领域包标记不注册或转发全部模型。
 
 ```python
 from app.models.documents.records import Document, DocumentChunk
@@ -111,7 +111,7 @@ from app.models.datasets.access import DatasetPermissionEnum
 
 ## Infrastructure 的边界
 
-`infrastructure` 直接表达应用配置和共同基础设施，按用户要求替代原来的 `core` 包名。九个根模块和七个职责包保持，导入从 `app.infrastructure` 下的实际定义模块使用。
+`infrastructure` 存放应用配置和共用基础设施，按用户要求替代原来的 `core` 包名。仍保留九个根模块和七个职责包，代码从 `app.infrastructure` 下的实际定义模块导入。
 
 ```text
 infrastructure/
@@ -145,7 +145,7 @@ infrastructure/
 
 业务代码直接使用标准库 `logging.getLogger`。日志配置和日志字段上下文由 `infrastructure/observability/logging.py` 持有；迁移前的日志分类作为稳定遥测标识保留。API 限流中间件与 `infrastructure/runtime/rate_limit.py` 的计数算法职责不同。JWT 签发和未验证诊断、有界正则执行和纯规则校验、Redis 客户端和租约操作也保留各自边界。
 
-原 `constants.py` 不再集中无关协议：角色归 `security/roles.py`，Embedding 提供方归 `model_policy.py`，Milvus 索引参数归唯一使用它的 `storage/vector/milvus.py`，默认 OpenAI 地址归 `http/openai.py`，共用日志消息归日志模块。八组无生产调用的常量类退出；活跃的五个对象保持原定义和值。
+原 `constants.py` 不再集中存放无关协议：角色归 `security/roles.py`，Embedding 提供方归 `model_policy.py`，Milvus 索引参数归唯一使用它的 `storage/vector/milvus.py`，默认 OpenAI 地址归 `http/openai.py`，共用日志消息归日志模块。已移除八组无生产调用的常量类；仍在使用的五个对象保留原定义和值。
 
 ## RAG 的边界
 
@@ -163,9 +163,9 @@ RAG 领域不再维护第二套 `core`，也不通过它转发通用日志、HTT
 | 提示词 bundle、历史格式化 | `rag/llm/prompts/templates.py` |
 | trace 契约及 SLI 指标 | `rag/tracing/schemas.py`、`metrics.py` |
 
-原文件解析/分块代码已吸收进上述 RAG 所有者：`rag/chunking/factory.py` 的 `chunk_file` 是唯一文件入口，四种格式策略位于 `strategies/naive.py`、`book.py`、`laws.py`、`email.py`；章节层级、文本/图片合并与切块记录分别由 `utils/section_structure.py`、`section_merging.py`、`chunk_records.py` 持有。四份文档记录构造和四份相同默认配置各只留一个维护点。
+原文件解析/分块代码已整合到上述 RAG 模块：`rag/chunking/factory.py` 的 `chunk_file` 是唯一文件入口，四种格式策略位于 `strategies/naive.py`、`book.py`、`laws.py`、`email.py`；章节层级、文本/图片合并与切块记录分别由 `utils/section_structure.py`、`section_merging.py`、`chunk_records.py` 持有。四份文档记录构造和四份相同默认配置各只留一个维护点。
 
-`integrated_naive`、`integrated_book`、`integrated_laws`、`integrated_email` 继续作为已有配置值；它们接收原始文件，与预解析文本的 `book_structured`、`laws_structured`、`email_thread` 等策略保持不同输入职责。原 bridge、包聚合、Token 转出、空文件工具和未用常量退出，不保留第二套集成包。
+`integrated_naive`、`integrated_book`、`integrated_laws`、`integrated_email` 继续作为已有配置值；它们接收原始文件，与处理预解析文本的 `book_structured`、`laws_structured`、`email_thread` 等策略区分输入职责。原 bridge、包聚合、Token 转出、空文件工具和未用常量已移除，不保留第二套集成包。
 
 文件解析的可选视觉描述由 `rag/llm/vision_client.py` 持有实际同步客户端；它与 VisionReader 共用图片 MIME/data URL 构造，独立的异步传输/URL/响应策略保持。来源与维护位置分别记录：吸收的 InfiniFlow 算法保留 Apache 头与 NOTICE，进入项目 RAG 检查。
 
@@ -175,7 +175,7 @@ RAG 领域不再维护第二套 `core`，也不通过它转发通用日志、HTT
 
 ## 服务领域
 
-领域入口是普通包，不统一导出所有函数。域名已经说明业务，叶模块使用具体职责，例如 `services.documents.ingestion` 和 `services.chat.stream_orchestrator`。
+领域入口是普通包，不统一导出所有函数。领域名称已经说明业务，叶模块按具体职责命名，例如 `services.documents.ingestion` 和 `services.chat.stream_orchestrator`。
 
 | 领域 | 职责 |
 | --- | --- |
@@ -203,7 +203,7 @@ RAG 领域不再维护第二套 `core`，也不通过它转发通用日志、HTT
 
 `connectors` 顶层目录持有底层数据库协议，`services/connectors` 持有业务运行和事务；`parsing` 顶层持有算法，`services/parsing` 持有远端部署和缓存适配。这些是不同资源边界。
 
-清理文档的DOCX下载由 `services/documents/docx_export.py` 持有，API直接传入Markdown和文件名标题。格式生成、首H1去重由一个服务函数顺序完成；原 `parsing/output` 只服务该下载能力，其块转换、字节渲染和无消费包装已收敛。
+清理后文档的 DOCX 下载由 `services/documents/docx_export.py` 负责，API 直接传入 Markdown 和文件名标题。格式生成与首个 H1 去重由同一个服务函数依次完成；原 `parsing/output` 只用于该下载能力，其中的块转换、字节渲染和无调用方的包装已完成整合。
 
 ## 验证与维护
 

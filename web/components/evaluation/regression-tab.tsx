@@ -261,7 +261,7 @@ function RegressionMetricOption({
             >
               <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-foreground">
                 <span className="truncate">{metric.label}</span>
-                <span className="rounded-full border border-border bg-muted/50 px-1.5 py-0.5 text-[12px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <span className="rounded-full border border-border bg-muted/50 px-1.5 py-0.5 text-[12px] font-medium uppercase text-muted-foreground">
                   {metric.kind}
                 </span>
               </span>
@@ -314,7 +314,7 @@ function RegressionMetricGuideCard() {
 
   return (
     <div className="shrink-0 rounded-lg border border-border/60 bg-card p-2">
-      <div className="text-[13px] uppercase tracking-[0.12em] text-muted-foreground">Metric Guide</div>
+      <div className="text-[13px] uppercase text-muted-foreground">Metric Guide</div>
       <div className="mt-1 text-sm font-semibold text-foreground">评测维度速览</div>
       <div className="mt-2 space-y-1.5">
         {REGRESSION_METRIC_GUIDE.map(([label, description], index) => (
@@ -679,7 +679,7 @@ function RegressionWorkspace({ sessionKey }: Readonly<{ sessionKey: string }>) {
             <div className="shrink-0 border-b border-border bg-info/[0.025] px-3 py-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[13px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  <div className="text-[13px] font-medium uppercase text-muted-foreground">
                     运行参数
                   </div>
                   <div className="mt-1 text-sm font-semibold text-foreground">Golden 评测配置</div>
@@ -760,7 +760,7 @@ function RegressionWorkspace({ sessionKey }: Readonly<{ sessionKey: string }>) {
 
             <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-2.5 pb-6 custom-scrollbar">
               <section className="border-t border-border bg-success/[0.04] py-4">
-                <h3 className="text-[13px] font-medium uppercase tracking-[0.12em] text-muted-foreground">运行方式</h3>
+                <h3 className="text-[13px] font-medium uppercase text-muted-foreground">运行方式</h3>
                 <div className="mt-3 max-w-xs space-y-1.5">
                   <Label htmlFor="golden-answer-mode" className="text-[13px]">
                     问答模式
@@ -802,7 +802,7 @@ function RegressionWorkspace({ sessionKey }: Readonly<{ sessionKey: string }>) {
               <details className="group overflow-hidden border-t border-border bg-info/[0.025]">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2.5 [&::-webkit-details-marker]:hidden">
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                    <div className="text-[13px] font-medium uppercase text-muted-foreground">
                       评分维度
                     </div>
                     <p className="mt-1 line-clamp-2 text-[13px] leading-4 text-muted-foreground">

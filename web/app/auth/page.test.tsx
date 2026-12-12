@@ -152,7 +152,7 @@ describe('auth page registration', () => {
     const contact = Array.from(container.querySelectorAll<HTMLAnchorElement>('a')).find((link) =>
       link.textContent?.includes('联系管理员'),
     )
-    expect(contact?.href).toBe('https://github.com/skygazer42/MimirQ/issues')
+    expect(contact?.href).toBe('https://github.com/skygazer42/ragvia/issues')
 
     act(() => root.unmount())
   })

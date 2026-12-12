@@ -121,7 +121,7 @@ export function ChunkStrategyDropdown({
               <span className={cn('text-xs font-medium', isExperimental ? 'text-warning' : 'text-muted-foreground')}>
                 {getChunkStrategyRecommendationLabel(section.recommendation)}
               </span>
-              <span className="text-[10px] text-muted-foreground">{section.items.length}</span>
+              <span className="text-xs text-muted-foreground">{section.items.length}</span>
             </div>
             {section.items.map((option) => {
               const Icon = ICON_MAP[option.icon]
@@ -164,7 +164,7 @@ export function ChunkStrategyDropdown({
                       {option.badge ? (
                         <span
                           className={cn(
-                            'shrink-0 rounded-[var(--radius-chip)] px-1.5 py-px text-[10px] font-medium leading-4',
+                            'shrink-0 rounded-[var(--radius-chip)] px-1.5 py-px text-xs font-medium leading-4',
                             isExperimental ? 'bg-warning/10 text-warning' : pipelinePickerTokens.badge,
                           )}
                         >
@@ -175,7 +175,7 @@ export function ChunkStrategyDropdown({
                     <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{option.description}</span>
                   </span>
                   {isDisabled ? (
-                    <span className="shrink-0 text-[11px] leading-5 text-muted-foreground">未启用</span>
+                    <span className="shrink-0 text-xs leading-5 text-muted-foreground">未启用</span>
                   ) : null}
                   {isSelected ? <Check className="size-4 flex-shrink-0 text-foreground" /> : null}
                 </button>

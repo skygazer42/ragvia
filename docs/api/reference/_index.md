@@ -1,7 +1,7 @@
 # API 文档拆分索引
 
 > 由 `scripts/docs/split_api_md.py` 从 `docs/api/source/legacy-api-narrative.md`（或 `docs/API.md`）自动切分（忽略代码围栏内的 `#` 行）。
-> 更新长文：编辑 legacy 文件后重新运行本脚本，或直接改 `reference/` 下分片。
+> 修改正文时，请编辑源稿再运行脚本。直接修改 `reference/` 中的文件，下次生成时会被覆盖。
 
 ## 分片列表
 
@@ -41,9 +41,9 @@
 - [Docusaurus 手册（GitHub Pages）](https://skygazer42.github.io/ragvia/handbook/)
 - [OpenAPI / Redoc](https://skygazer42.github.io/ragvia/)
 
-### 联调与业务剧本
+### 联调指南
 
 - [集成总览](https://skygazer42.github.io/ragvia/handbook/docs/integration/welcome)
-- [业务剧本：新租户首日上线](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/go-live-tenant)
-- [业务剧本：知识库可对用户问答](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/knowledge-base-qa)
-- [业务剧本：文档卡在解析或索引](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/document-stuck)
+- [新租户首次上线](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/go-live-tenant)
+- [验证知识库问答](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/knowledge-base-qa)
+- [排查文档解析或索引停滞](https://skygazer42.github.io/ragvia/handbook/docs/integration/tasks/document-stuck)

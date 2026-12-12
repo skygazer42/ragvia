@@ -129,13 +129,13 @@ export function TextTabPanel({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     score <span className="font-mono">{citation.relevance_score.toFixed(4)}</span>
                     {typeof citation.page_number === 'number' ? (
                       <span className="ml-2">P.{citation.page_number}</span>
                     ) : null}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">{hasChunk ? '点击定位' : '无 chunk_id'}</div>
+                  <div className="text-xs text-muted-foreground">{hasChunk ? '点击定位' : '无 chunk_id'}</div>
                 </div>
                 <div className="mt-1 line-clamp-3 whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/90">
                   {citation.chunk_content}
@@ -233,7 +233,7 @@ export function TextTabPanel({
               </Button>
 
               {highlightChunkId && !loadAllChunks && !chunksLoaded ? (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   仅加载引用切片位置；如需展示全部切片位置，请点右侧「加载全部切片」。
                 </span>
               ) : null}
@@ -291,7 +291,7 @@ export function TextTabPanel({
           {retrieveError !== null ? (
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertDescription className="text-[11px]">
+              <AlertDescription className="text-xs">
                 <p className="break-words">失败查询：{retrieveFailedQuery}</p>
                 <p className="break-words">{retrieveError}</p>
               </AlertDescription>
@@ -305,12 +305,12 @@ export function TextTabPanel({
           ) : null}
 
           {textMode === 'original' ? (
-            <p className="text-[11px] text-muted-foreground">切换到「清洗后」可定位切片。</p>
+            <p className="text-xs text-muted-foreground">切换到「清洗后」可定位切片。</p>
           ) : null}
 
           {parsedContent !== null &&
           (textMode === 'original' ? parsedContent.original_markdown_truncated : parsedContent.markdown_truncated) ? (
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               文本已按上限（{parsedContent.max_chars} 字符）截断显示。
             </div>
           ) : null}
@@ -318,7 +318,7 @@ export function TextTabPanel({
           {parsedContentError !== null ? (
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-[11px]">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="min-w-0 flex-1 break-words">{parsedContentError}</span>
                 <Button size="sm" variant="ghost" disabled={parsedContentLoading} onClick={onRetryParsedContent}>
                   重试读取文本

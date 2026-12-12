@@ -18,11 +18,11 @@
 
 ### 1.1 allowlist（仅在 `partial_members` 生效）
 
-当 `permission=partial_members` 时，访问被允许当且仅当：
+当 `permission=partial_members` 时，满足以下任一条件即可访问，否则拒绝：
 
 - `account_id == dataset.owner_id`（owner 永远允许）
 - 或 `account_id ∈ partial_member_list`
-- 或 `account_id` 属于任意 `partial_group_list` 中的 tenant group（组成员命中）
+- 或 `account_id` 属于 `partial_group_list` 中的任一 tenant group（组成员命中）
 
 其中：
 - `partial_member_list`：账号列表（字符串，通常为 JWT `sub`）

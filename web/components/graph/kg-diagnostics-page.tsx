@@ -1215,7 +1215,7 @@ function KGDiagnosticsWorkspace({ sessionKey }: Readonly<{ sessionKey: string }>
                             {diff.changed_cases.map((item) => (
                               <tr key={item.case_id}>
                                 <td>
-                                  <span className="block [overflow-wrap:anywhere] font-mono text-[11px] text-muted-foreground">
+                                  <span className="block [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
                                     {item.case_id}
                                   </span>
                                   {item.question}

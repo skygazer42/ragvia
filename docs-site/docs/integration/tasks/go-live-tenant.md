@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # 新租户首日上线
 
-在第一个工作日内达成可演示状态：**有人能登录、至少一个数据集、能上传并看到文档处理进度**。
+在第一个工作日内达到可演示的状态：**有人能登录、有至少一个数据集、能上传并看到文档处理进度**。
 
 ## 前置条件
 
@@ -67,7 +67,7 @@ curl -s "$BASE_URL/api/v1/documents/$DOCUMENT_ID/status" \
 
 ### Step 5 — Web 验收（可选）
 
-在浏览器打开数据集与文档页面，确认列表与状态与 API 一致。
+在浏览器打开数据集与文档页面，确认列表和状态与 API 一致。
 
 ## 验收标准
 
@@ -93,6 +93,6 @@ curl -s "$BASE_URL/api/v1/documents/$DOCUMENT_ID/status" \
 
 ## 相关链接
 
-- [知识库问答](./knowledge-base-qa.md) — 从"能传"到"能答"
+- [知识库问答](./knowledge-base-qa.md) — 从“能传”到“能答”
 - [文档卡住排障](./document-stuck.md) — 处理进度异常时的诊断路径
 - [Redoc — API 完整参考](https://skygazer42.github.io/ragvia/)

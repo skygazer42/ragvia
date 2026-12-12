@@ -127,7 +127,7 @@ function DocumentVersionsContent({
                       {version.pipeline_hash}
                     </span>
                     {version.active ? (
-                      <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                         {t('activeBadge')}
                       </span>
                     ) : null}

@@ -22,7 +22,7 @@ make api-ping
 说明：
 
 - `up-retrieval-dev` 启动 PostgreSQL、Redis、Milvus 及 API，默认 `LLM_MOCK_ENABLED=true`。
-- 这样可以把问题范围收敛到“检索与排序逻辑”，避免外部模型依赖噪音。
+- 这样可以把排查范围缩小到“检索与排序逻辑”，避免外部模型依赖带来的干扰。
 
 ---
 
@@ -70,11 +70,11 @@ curl -sS -X POST "http://localhost:8000/api/v1/rag/retrieve" \
 - `metrics.retrieval_per_query[*].retriever_debug.channels`
 - `metrics.evidence_post_rerank_*`
 
-这些字段足够定位“召回没进来”还是“进来了但被重排压下去”。
+这些字段足以区分“未召回”和“已召回但被重排降位”两种情况。
 
 ### 2.1 Retrieval Contract 与 Claim Verifier 快速定位
 
-Wave B 增加了 retrieval contract 与 claim verifier 的显式调试面，排查“为什么拒答/为什么被删句”时优先看这组字段。
+Wave B 为 retrieval contract 与 claim verifier 增加了显式的调试字段，排查“为什么拒答/为什么被删句”时优先看这组字段。
 
 请求侧可控参数：
 
@@ -143,7 +143,7 @@ Claim verifier 模式选择建议：
 
 ## 2.2 Hierarchy Recall Overlay（层级召回）快速定位
 
-当你遇到“chunk 命中不稳定，但其实命中的是同一段落/同一章节附近”的问题时，可以用 hierarchy recall overlay 做结构化的 recall 稳定性增强（不改变解析/索引存储模型，属于 retrieval overlay）。
+如果命中的 chunk 不稳定，但都在同一段落/同一章节附近，可以用 hierarchy recall overlay 提升 recall 稳定性（不改变解析/索引存储模型，属于 retrieval overlay）。
 
 ### 如何开启
 
@@ -232,7 +232,7 @@ Claim verifier 模式选择建议：
 
 ## 4) 回归与门禁（避免“修了又回退”）
 
-日常建议最小组合：
+日常使用时，建议至少运行以下组合：
 
 ```bash
 pytest -q tests/test_retrieval_trace_schema_v1.py tests/test_retrieval_ablation.py
@@ -260,7 +260,7 @@ python scripts/run_nightly_ablations.py --help
 
 ## 6) Index Consistency / Drift 排障
 
-当 chunk patch / disable / delete 后出现“DB 改了但召回面没同步”的问题，优先确认索引一致性严格度：
+当 chunk patch / disable / delete 后出现“DB 已更新，但检索结果未同步”的问题时，优先确认索引一致性严格度：
 
 - `INDEX_CONSISTENCY_STRICTNESS=off`
   - 只做 best-effort index 操作，不因为失败阻塞请求。
@@ -288,7 +288,7 @@ python scripts/replay_index_drift.py \
   --out runs/index_drift_replay.json
 ```
 
-手动 resolve 只适用于“你已经通过别的运维动作修好，并确认不需要再重放”的情况；否则优先保留 open 状态。
+手动 resolve 只适用于“已通过其他运维操作修复问题，并确认无需重放”的情况；否则优先保留 open 状态。
 
 ---
 
@@ -328,7 +328,7 @@ Iterative pass rollout/回滚开关（默认安全）：
 
 - `RETRIEVAL_CONTEXTUAL_FOLLOWUP_MAX_HOPS`（默认 `1`）
 - `RETRIEVAL_CONTEXTUAL_FOLLOWUP_LATENCY_BUDGET_MS`（默认 `500`）
-- 需要快速回滚时，保留 `RETRIEVAL_CONTEXTUAL_FOLLOWUP_ENABLED=true` 也可仅把 `MAX_HOPS=1` 与较小 budget，避免多跳放大延迟。
+- 需要快速回滚时，可以保留 `RETRIEVAL_CONTEXTUAL_FOLLOWUP_ENABLED=true`，只把 `MAX_HOPS` 降到 `1` 并收紧 budget，避免多跳放大延迟。
 
 ---
 

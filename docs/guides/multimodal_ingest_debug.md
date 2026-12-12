@@ -1,6 +1,6 @@
 # 多模态（图片/表格）Ingest 与 Debug 指南
 
-本指南覆盖 Wave19 多模态 RAG 的常见运维/调试路径：如何让系统产生 **image/table evidence**，以及当引用/渲染异常时应该看哪里。
+本指南介绍 Wave19 多模态 RAG 的常见运维/调试流程：如何让系统产生 **image/table evidence**，以及引用/渲染异常时应检查哪些环节。
 
 目标：
 - 更快定位“为什么没召回图片/表格证据”
@@ -17,10 +17,10 @@
 
 - **citations 里根本没有 image/table 相关字段**
   - 大概率是检索链路问题（开关没开、索引缺失、权限裁剪、融合预算太小）
-  - 走第 3 节（检索链路）优先
+  - 优先按第 3 节（检索链路）排查
 - **citations 里有 `img_url` / `img_id`，但前端没有图片**
   - 大概率是资产服务问题（鉴权、404、Range、Content-Type、安全 URL allowlist）
-  - 走第 4 节（资产服务）优先
+  - 优先按第 4 节（资产服务）排查
 
 ### B) 再看浏览器 Network：`/api/v1/documents/image-url/...` 返回什么？
 
@@ -68,13 +68,13 @@ Ragvia 的多模态证据大体分两类：
   - 图片引用（`/api/v1/documents/image-url/{img_id}`）依赖 MinIO
   - 如果未启用 MinIO，多模态引用的 `img_id` 仍可能存在，但 `img_url` 无法加载
 - `MINIO_DOCUMENTS_ENABLED`
-  - 影响文档源文件是否走 MinIO；与图片是否可用是两条独立开关
+  - 控制文档源文件是否使用 MinIO；与控制图片可用性的开关相互独立
 - 资产响应缓存
   - 当前文档/图片资产接口统一返回 `Cache-Control: private, no-store`（`app/api/v1/documents.py` 的 `_asset_cache_control`），不随 URL 是否带 token 变化
   - `ASSET_CACHE_MAX_AGE_SEC` 仍存在于配置中，但当前不影响资产 `Cache-Control`
 - `MINIO_METRICS_LOG_PATH`（默认：`./logs/minio_metrics.jsonl`）
   - MinIO 相关操作的 best-effort 指标日志（presign/upload/download 等）
-  - 当你怀疑“图片/文档其实没从 MinIO 成功拉下来”时，可以用它做旁路确认
+  - 怀疑图片/文档未能从 MinIO 成功获取时，可以用这些日志辅助核对
 
 ---
 
@@ -158,7 +158,7 @@ Ragvia 的多模态证据大体分两类：
 ### Q3: 为什么 Network 里图片接口一直是 200，没有 304（好像没缓存）？
 
 说明：
-- 当前文档/图片资产接口统一返回 `Cache-Control: private, no-store`，这是**刻意的安全行为**（受保护资产不进浏览器/共享缓存，也避免缓存曾带 token 的 URL）。
+- 当前文档/图片资产接口统一返回 `Cache-Control: private, no-store`，这是**有意采用的安全策略**（受保护资产不进浏览器/共享缓存，也避免缓存曾带 token 的 URL）。
 - 不要依赖 HTTP 304 做资产缓存调优；前端图片加载统一走 `AuthImage`（带凭证请求，见 `web/components/auth-image.tsx`）。
 
 ### Q4: TAG 表格证据怎么确认“通道真的跑了”？

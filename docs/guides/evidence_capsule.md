@@ -2,7 +2,7 @@
 
 ## 目标
 
-Evidence capsule 用于把一次 retrieval 结果固化为可回放、可审计、可比较的证据对象，重点解决“有据可查”：
+Evidence capsule 用于把一次 retrieval 结果固化为可回放、可审计、可比较的证据对象，便于核查以下问题：
 
 - 回答对应了哪些证据锚点
 - must-recall 合同是否满足

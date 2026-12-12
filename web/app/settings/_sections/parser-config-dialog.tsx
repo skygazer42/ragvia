@@ -57,7 +57,7 @@ function ParserSwitchTile({
     <div className={styles.parserSwitchCard} data-enabled={checked} title={hint}>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] font-medium leading-[18px] text-foreground">{label}</div>
-        <div className="mt-0.5 truncate text-[11.5px] leading-4 text-muted-foreground">{hint}</div>
+        <div className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">{hint}</div>
       </div>
       <SettingsSwitch checked={checked} onCheckedChange={onChange} aria-label={ariaLabel} className="shrink-0" />
     </div>

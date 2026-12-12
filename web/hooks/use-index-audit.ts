@@ -192,7 +192,7 @@ export function useIndexAudit({ selectedDatasetId, selectedDocumentIds = [] }: U
 
   const runIndexAudit = useCallback(async () => {
     if (!selectedDatasetId) {
-      toast.error('请先选择数据集再运行 Index Audit')
+      toast.error('请先选择数据集再检查索引')
       return
     }
 
@@ -201,12 +201,12 @@ export function useIndexAudit({ selectedDatasetId, selectedDocumentIds = [] }: U
     if (activeReconcileScopeRef.current?.datasetId !== selectedDatasetId || getAuthSessionKey() !== sessionKey) return
     if (result.error) {
       reportClientError('Index audit failed', result.error)
-      toast.error(formatApiError(result.error, 'Index Audit 失败'))
+      toast.error(formatApiError(result.error, '索引检查失败'))
       return
     }
 
     if (result.data) {
-      toast.success('Index Audit 完成')
+      toast.success('索引检查完成')
     }
   }, [refetch, selectedDatasetId])
 
@@ -323,7 +323,7 @@ export function useIndexAudit({ selectedDatasetId, selectedDocumentIds = [] }: U
   return {
     indexAudit: data ?? null,
     indexAuditLoading: isFetching,
-    indexAuditError: error ? formatApiError(error, 'Index Audit 失败') : null,
+    indexAuditError: error ? formatApiError(error, '索引检查失败') : null,
     indexAuditHasDocumentScope: reconcileDocumentId !== null,
     indexAuditReconcileState: reconcileState,
     reconcileIndexAudit,

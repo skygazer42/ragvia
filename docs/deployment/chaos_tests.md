@@ -3,7 +3,7 @@
 本指南提供一组 **可控、安全边界明确** 的 chaos 场景，用于在 staging/DR 环境持续验证：
 
 - 故障发生时系统是否能 **正确降级/报错**（不“假成功”）
-- 告警/观测是否能 **及时暴露**（readiness / metrics / dashboard）
+- 告警/观测是否能 **及时暴露故障**（readiness / metrics / dashboard）
 - 故障恢复后系统是否能 **回到健康状态**（readiness + smoke + index-audit）
 
 > 强制原则：**不要在生产演练破坏性 chaos**。先在 staging/DR 演练，形成稳定流程后再讨论生产级混沌工程。
@@ -137,7 +137,7 @@ python scripts/dr_verify_restore.py --base-url "$BASE_URL" --tenant-id "$TENANT_
 
 ## 5) 演练后产出（必须）
 
-每次 chaos 演练必须沉淀：
+每次 chaos 演练必须记录：
 
 - 演练日期/环境/场景（Redis/MinIO/Milvus）
 - 故障窗口（down-seconds）

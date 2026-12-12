@@ -1,6 +1,6 @@
 # Operations Runbook（Ragvia）
 
-本 runbook 面向运维/平台团队，目标是用最短路径定位问题层级：ingest → index → retrieval/rerank → LLM。
+本 runbook 面向运维/平台团队，目标是以最短路径判断问题出在哪一层：ingest → index → retrieval/rerank → LLM。
 
 > 原则：**默认 PII-safe**。诊断优先使用计数/哈希/指标，避免直接打印用户 query / 文档原文。
 
@@ -30,7 +30,7 @@ K8s readiness 建议用 `/api/v1/health/ready`。
 <a id="rb-alert-map"></a>
 ### 2.0 告警 → 定位路径 → 止血手段（映射表）
 
-本节提供一份“**告警 → 定位路径 → 止血手段**”的快速映射，便于 oncall 直接从 alert 跳到最短排障路径。
+oncall 可根据 alert 直接找到最短排障路径。
 
 配套模板（默认阈值与本表一致）：
 
@@ -40,7 +40,7 @@ K8s readiness 建议用 `/api/v1/health/ready`。
   - `prometheus.prometheusRule.enabled=true`
   - `grafana.dashboard.enabled=true`（需要 Grafana sidecar 或手动导入）
 
-> 注意：这些阈值是 **baseline 默认值**，不保证适配所有负载；生产请结合你的 SLO、实例数、峰值 QPS 做调参。
+> 注意：这些阈值是 **baseline 默认值**，不保证适配所有负载；生产环境请根据 SLO、实例数和峰值 QPS 调整。
 
 | Alert（PrometheusRule） | 默认阈值（模板） | 典型影响面 | 优先定位（最短路径） | 止血手段（先救火） | Runbook |
 | --- | --- | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ K8s readiness 建议用 `/api/v1/health/ready`。
 
 #### 调参建议（快速）
 
-- **先对齐 SLO，再定阈值**：例如检索延迟 p95/p99 的阈值建议与业务 SLO 绑定（留足抖动余量）。
+- **先对齐 SLO，再定阈值**：例如，建议根据业务 SLO 设置检索延迟 p95/p99 的阈值，并留足抖动余量。
 - **多实例/多副本**：模板中的 `sum(rate(...))` 是全局聚合；如果你希望定位到某个实例/路由，请在 Grafana 用 label 维度拆分。
 - **告警噪声控制**：对“有失败就告警”的规则（如 ingestion failures）建议结合 `for`、`increase()` 或更高阈值，避免单点偶发触发。
 
@@ -235,7 +235,7 @@ Labels（低基数、默认安全）：
 - 可按 dataset 缩小范围：追加 `--dataset-id <uuid>`
 - 可只清某一类生命周期状态：追加 `--lifecycle-state archived|disabled|either`
 - 若结果里的 `conflicts` 或 `errors` 非 0，先排查该租户是否仍有扫描/队列任务、对象存储异常或向量库删除失败，再重试；不要直接放大 `max-delete`
-- 若启用了 `TASK_QUEUE_ENABLED=true`，document delete lifecycle 会先 best-effort 终止关联 document 任务，再删除资产；因此 CronJob/脚本是推荐入口，不建议手工直接删底表
+- 若启用了 `TASK_QUEUE_ENABLED=true`，document delete lifecycle 会先以 best-effort 方式终止关联的 document 任务，再删除资产；因此推荐通过 CronJob/脚本执行，不建议手工直接删除底表
 
 审计日志检索（用于 SIEM / 巡检）：
 - Index audit daily action：`observability.index_audit.daily`
@@ -295,7 +295,7 @@ Incident Response Cookbook（可执行命令集）：`docs/deployment/incident_r
    - `rate_limit:*`：调 `RATE_LIMIT_*`，必要时启用 Redis 分布式限流（避免多副本下“各自放水/各自限流”）。
    - `tenant_qps:*`：调 `TENANT_QPS_QUOTA_*`，同时观察 p95/p99 与后端依赖瓶颈；必要时扩容。
    - `chat_tokens`：从“用量与成本”页或聚合指标确认是否异常；必要时提升 quota 或切换为 warn 模式。
-3. **回看告警/趋势**：429 往往是“更大问题的先兆”（依赖抖动、队列堆积、成本爆炸）。
+3. **回看告警/趋势**：429 往往预示着更大的问题，例如依赖抖动、队列堆积或成本激增。
 
 配置项汇总：`docs/deployment/quota_rate_limit.md`
 
@@ -359,7 +359,7 @@ Incident Response Cookbook（可执行命令集）：`docs/deployment/incident_r
 <a id="rb-access-review"></a>
 ## 7) Access Review（访问审查）工作流（cadence + diff + troubleshooting）
 
-本节给 oncall/安全/平台团队一套 **可执行** 的访问审查流程，目标是：
+本节为 oncall/安全/平台团队提供一套 **可执行** 的访问审查流程，用于：
 
 - 发现“目录/组/allowlist”层面的异常变更（权限漂移）
 - 发现权限配置导致的拒绝/越权风险（默认 fail-closed）
@@ -416,7 +416,7 @@ Incident Response Cookbook（可执行命令集）：`docs/deployment/incident_r
 
 #### Step 2：导出 access graph snapshot（默认 PII-safe）
 
-建议每次导出生成一个带时间戳的文件名，存放到受控的审计工件位置。
+建议每次导出时使用带时间戳的文件名，并将文件存放到受控的审计工件位置。
 
 推荐方式：
 

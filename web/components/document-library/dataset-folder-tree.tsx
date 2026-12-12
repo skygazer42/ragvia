@@ -93,7 +93,7 @@ function DatasetFolderTreeView({ root, selectedPath, onSelect, labels }: Readonl
             </span>
             <span
               className={cn(
-                'font-mono text-[11px] transition-all tabular-nums',
+                'font-mono text-xs transition-all tabular-nums',
                 isSelected ? 'font-semibold' : 'text-muted-foreground/30 font-bold',
               )}
             >

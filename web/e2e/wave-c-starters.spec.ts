@@ -248,12 +248,12 @@ for (const viewport of [
     await expect(card.getByRole('link', { name: '前往知识问答', exact: true })).toHaveAttribute('href', '/')
     await expect(page.locator('[data-feedback-queue], [data-feedback-reader]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: '下一页反馈', exact: true })).toHaveCount(0)
-    await expect(card.getByRole('button', { name: '反哺候选', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(card.getByRole('button', { name: '样本与规则', exact: true })).toBeInViewport({ ratio: 1 })
     await shot(page, 'feedback-empty')
-    await card.getByRole('button', { name: '反哺候选', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: '反哺候选', exact: true })).toContainText('暂无困难负样本')
+    await card.getByRole('button', { name: '样本与规则', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: '样本与规则', exact: true })).toContainText('暂无困难负样本')
     await page.keyboard.press('Escape')
-    await expect(card.getByRole('button', { name: '反哺候选', exact: true })).toBeFocused()
+    await expect(card.getByRole('button', { name: '样本与规则', exact: true })).toBeFocused()
   })
 
   test(`graph empty canvas omits duplicate and inapplicable controls at ${viewport.width}`, async ({ page }) => {

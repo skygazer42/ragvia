@@ -68,7 +68,7 @@ classDiagram
 
 ## DocumentPipelineOptions
 
-每文档级别的 pipeline 配置覆盖，字段众多，核心分组如下：
+用于为单个文档覆盖 pipeline 配置。字段较多，核心分组如下：
 
 | 分组 | 代表字段 | 说明 |
 |------|----------|------|

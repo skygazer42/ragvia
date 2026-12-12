@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # 可观测性
 
-Ragvia 基于可观测性三支柱（Metrics、Logs、Traces）构建完整的生产监控体系，帮助运维团队快速定位性能瓶颈和异常根因。
+Ragvia 通过指标、日志和追踪（Metrics、Logs、Traces）监控生产环境，帮助运维团队定位性能瓶颈和异常根因。
 
 ## 三支柱概览
 

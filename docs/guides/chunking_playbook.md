@@ -1,6 +1,6 @@
 # Chunking Playbook（切块调参与反模式）
 
-本文是 Ragvia 的「工业化切块」操作手册：如何在不破坏 citations/溯源的前提下，把 chunking 调到可检索、可解释、可回归。
+本文说明如何调整 Ragvia 的 chunking，在不破坏 citations/溯源的前提下，让切块结果可检索、可解释、可回归。
 
 相关参考：
 - Chunk Preview 页面与 API：[docs/guides/chunk_preview.md](./chunk_preview.md)
@@ -10,18 +10,18 @@
 
 ## 0. 你在调什么？
 
-切块（chunking）在 Ragvia 里不是“把文本切小点”这么简单，它直接影响：
+切块（chunking）在 Ragvia 中直接影响：
 - **召回**：chunk 太大/太碎都会降 recall 或造成冗余候选。
 - **重排/融合**：重复 chunk 会稀释 TopK；过度 overlap 会浪费预算。
 - **引用（citations）**：chunk 变动会导致引用粒度变化，影响回归稳定性。
 - **可解释性**：能否定位回原文（start/end offsets、coverage、gaps）。
 - **多模态**：图片/OCR、表格、版面解析的结构能否保留并可控（chunk_role）。
 
-你需要的不是“看起来不错”，而是可量化、可回滚、可审计的配置。
+配置应当可量化、可回滚、可审计，不能只凭“看起来不错”判断。
 
 ### Hierarchy Overlay（本波新增）
 
-这一波的 hierarchy 不是新的存储模型，也不是要求把所有文档重建成固定树数据库。
+本次新增的 hierarchy 不是新的存储模型，也不要求把所有文档重建成固定树数据库。
 Ragvia 当前做的是 retrieval-time overlay：
 - 继续复用现有 chunk / vector / BM25 / trace 体系
 - 在 chunk metadata 上补稳定的 hierarchy 键，供 recall-first profile、family collapse、tree dedup、parent/sibling expansion 复用
@@ -52,7 +52,7 @@ family collapse key 的解析优先级：
 在一个 dataset 上确定“可用”的 chunking preset 时，建议至少满足：
 - Chunk Preview 的 `coverage_ratio` 足够高（典型目标：`>= 0.98`，视策略而定）
 - `gap_count` 接近 0（或明确解释：例如某些解析器会丢掉装饰性噪声行）
-- `overlap_waste_ratio` 不离谱（经验：不要长期 > 30%）
+- `overlap_waste_ratio` 不宜过高（经验：不要长期 > 30%）
 - chunk 长度分布合理：`p10/p90/p95` 不要过分极端
 - 生成质量上：检索结果不“跳文/跳段”，引用不重复
 - 能被 **A/B 对比** 与 **回归测试** 复现（同样输入得到同样输出）
@@ -139,11 +139,11 @@ Ragvia 提供 deterministic chunking regression fixtures（golden fixtures）：
    - PDF 两列错乱、页眉页脚混入正文：优先修 parsing/governance。
 
 4) **parent-child 的 parent_id 不稳定**
-   - 结果：回归难做、对比难做、缓存难做。
+   - 结果：回归、对比和缓存都更难实现。
    - 正确：parent/child 关系应可复现（至少在同输入同版本下稳定）。
 
 4.1) **把 hierarchy overlay 当成新主索引**
-   - 结果：工程面会不必要膨胀，parser / index / retrieval / UI 一起重构，收益不成比例。
+   - 结果：不必要地扩大改动范围，parser / index / retrieval / UI 一起重构，收益不成比例。
    - 正确：优先把 hierarchy 当作 metadata contract，用于 recall control、trace 和 explain。
 
 5) **把 OCR 噪声当正文**

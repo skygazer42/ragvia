@@ -2,7 +2,7 @@
 
 ## 目标
 
-把“已有 RAGAS 回归能力”变成企业级可复现/可回归：
+让已有的 RAGAS 回归能力支持企业环境中的复现与持续回归：
 
 - 用例集可 **导入/导出**（跨环境复用）
 - CI 可跑 **regression gate**，指标退化直接失败
@@ -63,7 +63,7 @@ python scripts/regression_gate.py \
 - `--enable-reranker` / `--disable-reranker`：覆盖 `enable_reranker`
 - `--reranker-provider` / `--reranker-top-n`：覆盖 reranker provider/top_n
 
-如果你需要 sweep 更深/更多的 knobs：
+如果需要 sweep 更多 knobs，或进一步细化参数：
 
 - 推荐用 `scripts/retrieval_ablation.py` 的矩阵模式
 - 或用 `--run-overrides-json path.json` 直接传一份 JSON 覆盖（键名对齐 `RagasRegressionRunCreateRequest`；CLI flags 优先生效）
@@ -110,7 +110,7 @@ python scripts/regression_gate.py \
 
 > 说明：回归 run 的默认 top_k/threshold 等参数会跟随 **regression run 的默认值**（可在 run 请求里显式覆盖）。
 >
-> 另外，`enable_reranker` / `reranker_provider` / `reranker_top_n` 现在默认跟随服务端运行时 settings；这让 CI / staging 可以直接用环境变量切换到真实 rerank 路径，而不必为每个 gate 单独拼 payload。
+> 另外，`enable_reranker` / `reranker_provider` / `reranker_top_n` 现在默认跟随服务端运行时 settings；这让 CI / staging 可以直接用环境变量切换到真实 rerank 路径，而不必为每个 gate 单独组装 payload。
 >
 > 新增可选指标（run summary 里可见，也可写进 thresholds 里 gate）：
 > - `retrieval_recall`: [0,1]，证据召回率（人工标注 evidence chunk_id 与检索 citations.chunk_id 的重合比例，越高越好）
@@ -206,7 +206,7 @@ python scripts/regression_gate.py \
 
 ## Evidence Pack → 回归用例（证据闭环）
 
-如果你希望从“检索预览”直接沉淀可回归的 Ground Truth 证据，推荐使用 Evidence Pack 工作流：
+如果希望直接将“检索预览”中的 Ground Truth 证据保存下来用于回归，推荐使用 Evidence Pack 工作流：
 
 - UI：Knowledge 检索预览勾选证据 → 导出 Evidence Pack → 回归用例库导入创建用例
 - CLI：Evidence Pack JSON → 回归用例 bundle v1 → regression_gate 导入/运行/gate

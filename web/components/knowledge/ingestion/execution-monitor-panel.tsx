@@ -49,7 +49,7 @@ type ExecutionMonitorPanelProps = {
   executionTaskRows: Document[]
   isRefreshing?: boolean
   page: number
-  predictionOption: EChartsOption
+  predictionOption: EChartsOption | null
   query: string
   radarOption: EChartsOption
   selectedDatasetId: string | null
@@ -483,9 +483,13 @@ export function ExecutionMonitorPanel(props: Readonly<ExecutionMonitorPanelProps
                   ).map(([label, option]) => (
                     <section className={ws.section} key={label}>
                       <h2 className={ws.sectionTitle}>{label}</h2>
-                      <div className="h-72">
-                        <EChart option={option} />
-                      </div>
+                      {option ? (
+                        <div className="h-72">
+                          <EChart option={option} />
+                        </div>
+                      ) : (
+                        <p className="py-8 text-center text-sm text-muted-foreground">暂无吞吐记录</p>
+                      )}
                     </section>
                   ))}
                 </div>

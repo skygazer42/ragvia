@@ -1,14 +1,14 @@
 # 可解释性工作流（Explainability Workflows）
 
-本指南描述 Wave20 的“可视化 + explainability workbenches”应如何串起来使用：
-当你面对“为什么会这样？”的线上/离线问题时，应该先看哪个面板、再跑哪个对比、最后如何沉淀为可回归的证据与门禁。
+本指南介绍如何配合使用 Wave20 的“可视化 + explainability workbenches”：
+遇到线上/离线问题时，先看哪个面板、再做哪些对比，以及如何将排障结果保存为可用于回归和门禁的证据。
 
 典型问题包括：
 - **为什么这次没召回证据？**（检索 miss / 融合预算 / 权限裁剪 / 索引不一致）
 - **为什么引用变了？**（pipeline_hash 变更、切块漂移、rerank skip reason）
 - **为什么 KG 漂移了？**（抽取配置变更、提示词变更、版本混用）
 - **为什么入库吞吐下降/失败增多？**（解析器/队列/治理隔离、错误 taxonomy）
-- **如何把一次排障沉淀成“可分享 + 可回归 + 可 gate”？**
+- **如何让一次排障的结果“可分享 + 可回归 + 可 gate”？**
 
 > 说明：本文强调“流程与定位路径”，各单点能力的细节参数请参考对应专题文档。
 
@@ -45,7 +45,7 @@
 
 相关参考：
 - Evidence API：`docs/guides/evidence_api.md`
-- Evidence Pack 沉淀闭环：`docs/guides/evidence_pack_to_regression.md`
+- Evidence Pack 转为回归用例：`docs/guides/evidence_pack_to_regression.md`
 - Index Audit：`docs/guides/observability_dashboard.md`
 
 ### Step 2：打开 RAG Trace 看“每个 channel 发生了什么”
@@ -86,7 +86,7 @@ Evidence Pack 的意义：
 
 推荐流程：
 1) 选择 dataset（确保 scope 一致）
-2) 创建新的 regression run（建议先 `retrieval_only=true` 跑快）
+2) 创建新的 regression run（建议先用 `retrieval_only=true` 缩短运行时间）
 3) 在 runs 中选择 base/target，生成 diff
 4) 用 leaderboard 指标快速排序（例如 `retrieval_mrr` / `retrieval_recall`）
 
@@ -160,7 +160,7 @@ Graph UI 用于回答：
 你可以在这里看到：
 - 文档状态分布：pending/processing/completed/failed/quarantined/cancelled
 - 时间序列：窗口内 completed/failed/quarantined 的变化
-- `top_error_reasons`：错误 taxonomy（适合一眼看出“最近挂在哪”）
+- `top_error_reasons`：错误 taxonomy（便于快速查看最近失败的环节）
 
 推荐排查路径：
 1) 先看 `top_error_reasons` 是否集中在某个解析器/依赖（例如外部 parser 服务不可用）
@@ -198,7 +198,7 @@ Graph UI 用于回答：
 
 ## 6. Workflow F：从负反馈自动发现 hardcases（PII-safe）
 
-目标：把“点踩/低分反馈”自动聚类成 **hardcase 候选**，让 reviewer 快速把它们沉淀到 EvidenceSuite（draft -> reviewed -> approved），最终进入 regression gate。
+目标：把“点踩/低分反馈”自动聚类成 **hardcase 候选**，供 reviewer 快速纳入 EvidenceSuite（draft -> reviewed -> approved），最终进入 regression gate。
 
 前置条件：
 - `ENABLE_METRICS_LOG=true`（系统会从 metrics JSONL 的 `rag_trace` 记录里取 `question_hash` 等 PII-safe 指纹）
@@ -213,7 +213,7 @@ curl -X GET "http://localhost:8000/api/v1/evidence/suites/<suite_id>/hardcase-ca
   -H "Authorization: Bearer <TOKEN>"
 ```
 
-返回里你会拿到 `candidates[]`，每个候选簇包含：
+响应中的 `candidates[]` 包含以下候选簇信息：
 - `question_hash`（聚类/去重 key）
 - `cluster_size`（同类负反馈数量）
 - `feedback_ids[]` / `request_ids[]`（reviewer 用来定位与转化的指针）

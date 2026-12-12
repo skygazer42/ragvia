@@ -1,13 +1,13 @@
 # Qianfan-OCR（外部 OCR 服务）解析器集成
 
 Ragvia 支持将 **Qianfan-OCR** 作为可选 PDF OCR 解析后端，通过 **独立服务** 输出 Markdown。
-该模式将模型推理与主后端解耦，避免把 `vllm/torch/transformers` 等重依赖塞进 Ragvia 主镜像。
+该模式将模型推理与主后端解耦，避免将 `vllm/torch/transformers` 等重依赖引入 Ragvia 主镜像。
 
 > `docker/qianfanocr` 是一个轻量包装服务：负责 PDF 分页渲染、调用百度千帆在线 OCR 或上游 OpenAI-compatible 视觉接口并汇总 Markdown。实际模型推理在你配置的上游服务中完成。
 
 资源说明（当前仓库实测）：
 
-- 本地 `qianfanocr` 容器本身没有观测到本地 GPU 分配
+- 未观测到本地 `qianfanocr` 容器有 GPU 分配
 - 它主要承担 **PDF 分页 + 请求编排 + Markdown 汇总**
 - 真正的显存压力在你配置的**上游视觉推理服务**，请按上游模型单独评估
 
@@ -74,5 +74,5 @@ QIANFAN_OCR_PROMPT=
 
 ## 产物与清理
 
-- 后端会将本次解析结果 best-effort 落盘在上传文件同级目录：`.qianfan_ocr/<document_id>/result.md`（用于排障/复现）。
+- 后端会以 best-effort 方式将本次解析结果保存到上传文件同级目录：`.qianfan_ocr/<document_id>/result.md`（用于排障/复现）。
 - 入库流程会对解析器产物目录做 best-effort 清理；如需保留排查问题，可临时设置 `MAGIC_PDF_KEEP_ARTIFACTS=true`（全局开关）。

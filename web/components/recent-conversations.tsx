@@ -48,7 +48,7 @@ export function RecentConversations({ enabled, onNavigate }: Readonly<{ enabled:
         <h2
           id="recent-conversations-title"
           className={cn(
-            'min-w-0 flex-1 text-[11.5px] font-semibold',
+            'min-w-0 flex-1 text-xs font-semibold',
             isHistoryPage ? 'text-foreground/80' : 'text-muted-foreground/85',
           )}
         >

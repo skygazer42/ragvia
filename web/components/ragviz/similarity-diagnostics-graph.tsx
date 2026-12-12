@@ -153,7 +153,7 @@ export function SimilarityDiagnosticsGraph({ nodes, links }: SimilarityDiagnosti
 
         <div className="pointer-events-none absolute left-3 top-3 rounded-xl border border-border/70 bg-background/85 px-3 py-2 shadow-sm backdrop-blur">
           <div className="text-xs font-medium text-foreground">{t('previewLabel')}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">{t('previewHint')}</div>
+          <div className="mt-1 text-xs text-muted-foreground">{t('previewHint')}</div>
         </div>
       </div>
 
@@ -203,7 +203,7 @@ function DiagnosticsDetailCard({
         tone === 'warning' ? 'border-warning/30 bg-warning/5' : 'border-border/60 bg-background/70',
       )}
     >
-      <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium uppercase text-muted-foreground">{label}</div>
       <div className="mt-1 text-sm font-semibold text-foreground">{title}</div>
       <p className="mt-2 text-xs text-muted-foreground">{description}</p>
     </div>

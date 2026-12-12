@@ -1047,7 +1047,7 @@ export function DatasetsPage() {
             >
               <DialogHeader className="shrink-0 border-b border-border/75 bg-popover px-6 pt-6 pb-4 text-left">
                 <DialogTitle className="text-[15px] font-medium">新建数据集</DialogTitle>
-                <DialogDescription>为文档分组并设置访问权限</DialogDescription>
+                <DialogDescription className="sr-only">为文档分组并设置访问权限</DialogDescription>
               </DialogHeader>
               <form
                 id="dataset-create-form"
@@ -1292,53 +1292,32 @@ export function DatasetsPage() {
                     </svg>
                   }
                   title="暂无数据集"
-                  description="新建数据集以组织文档范围、访问权限与默认入库管线。"
+                  description="创建数据集，集中管理文档和访问权限。"
                   actions={
-                    <>
-                      <Button
-                        className="bg-accent text-accent-foreground hover:bg-accent/90"
-                        onClick={() => {
-                          resetForm()
-                          setCreateOpen(true)
-                        }}
-                      >
-                        <Plus aria-hidden="true" />
-                        新建数据集
-                      </Button>
-                      <Button variant="outline" onClick={() => setCategoryManagerOpen(true)}>
-                        <FolderTree aria-hidden="true" />
-                        管理分类
-                      </Button>
-                    </>
+                    <Button
+                      onClick={() => {
+                        resetForm()
+                        setCreateOpen(true)
+                      }}
+                    >
+                      <Plus aria-hidden="true" />
+                      新建数据集
+                    </Button>
                   }
-                  stepsHeading="数据集能力边界"
-                  steps={[
-                    {
-                      index: '01',
-                      title: '隔离文档与权限',
-                      description: '按全员、仅自己或指定成员 / 分组控制访问范围',
-                    },
-                    { index: '02', title: '绑定默认入库管线', description: '为数据集独立配置治理规则、向量与图谱开关' },
-                    {
-                      index: '03',
-                      title: '统一数据资产入口',
-                      description: '衔接文档预检、数据画像、表格资产与检索测试',
-                    },
-                  ]}
                   shortcutsHeading="常用入口"
                   shortcuts={[
                     {
                       key: 'ingestion',
                       icon: <Ingestion />,
                       title: '前往入库管理',
-                      description: '批量上传本地文件、网页或连接器文档',
+                      description: '导入文件、网页或连接器文档',
                       href: '/knowledge/ingestion',
                     },
                     {
                       key: 'profiles',
                       icon: <Settings2 />,
                       title: '查看治理配置',
-                      description: '管理数据集可复用的清洗与质量门禁规则',
+                      description: '设置清洗和质量检查规则',
                       href: '/data-governance/profiles',
                     },
                   ]}
@@ -2001,8 +1980,64 @@ function DatasetForm({
   nameInputRef?: Ref<HTMLInputElement>
   validateName: boolean
 }>) {
+  const pipelineFields = (
+    <div className={styles.processingSettings}>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="ds-pipeline-enabled"
+          aria-describedby="ds-pipeline-description"
+          checked={form.pipelineEnabled}
+          onCheckedChange={(value) => setForm({ ...form, pipelineEnabled: value === true })}
+          className="mt-1"
+        />
+        <div className="min-w-0">
+          <label htmlFor="ds-pipeline-enabled" className="cursor-pointer text-sm font-medium text-foreground">
+            自定义文档处理
+          </label>
+          <p id="ds-pipeline-description" className="mt-0.5 text-xs leading-5 text-muted-foreground">
+            {form.pipelineEnabled ? '用于此数据集后续导入的文档。' : '未启用时使用系统默认设置。'}
+          </p>
+        </div>
+      </div>
+      {form.pipelineEnabled && (
+        <div className="min-w-0 space-y-3">
+          <PipelineOptionsPanel
+            compact
+            layout="dataset"
+            hideEnabledToggle
+            enabled
+            value={form.pipelineOptions}
+            onOptionChange={(key, value) => {
+              setForm((prev) => ({
+                ...prev,
+                pipelineOptions: { ...prev.pipelineOptions, [key]: value },
+              }))
+            }}
+          />
+          <details className={styles.processingPreset}>
+            <summary className={styles.formDisclosure}>
+              <span>清洗预设</span>
+              <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+            </summary>
+            <div className="pb-2 pt-3">
+              <GovernanceProfileSelector
+                compact
+                onApplyPatch={(patch) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    pipelineOptions: mergePipelineOptions(prev.pipelineOptions, patch),
+                  }))
+                }}
+              />
+            </div>
+          </details>
+        </div>
+      )}
+    </div>
+  )
+
   return (
-    <div className="grid min-w-0 gap-5">
+    <div className={styles.datasetForm}>
       {section === 'all' || section === 'basics' ? (
         <>
           <FormField
@@ -2020,13 +2055,14 @@ function DatasetForm({
               className="bg-card"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="例如：产品文档 / 技术周报 / 合同资料"
+              placeholder="例如：产品文档"
             />
           </FormField>
 
           <FormField label="描述（可选）" htmlFor="ds-desc">
             <Textarea
               id="ds-desc"
+              rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="文档范围或用途"
@@ -2039,12 +2075,12 @@ function DatasetForm({
       {section === 'all' || section === 'access' ? (
         <>
           <div className="grid gap-2">
-            <Label>权限</Label>
+            <Label htmlFor="ds-permission">访问权限</Label>
             <Select
               value={form.permission}
               onValueChange={(v) => setForm({ ...form, permission: v as PermissionEnum })}
             >
-              <SelectTrigger>
+              <SelectTrigger id="ds-permission">
                 <SelectValue placeholder="选择权限" />
               </SelectTrigger>
               <SelectContent>
@@ -2064,7 +2100,7 @@ function DatasetForm({
                   onChange={(next) => setForm({ ...form, partialGroupIds: next })}
                   placeholder="选择组"
                 />
-                <div className="text-xs text-muted-foreground">所选组内的成员和下方指定的成员都可访问。</div>
+                <div className="text-xs text-muted-foreground">指定成员和所选组内成员均可访问。</div>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="ds-members">允许成员</Label>
@@ -2082,54 +2118,18 @@ function DatasetForm({
       ) : null}
 
       {section === 'all' || section === 'pipeline' ? (
-        <div className={cn('min-w-0 space-y-4', section === 'all' && 'border-t border-border/75 pt-5')}>
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="ds-pipeline-enabled"
-              aria-describedby="ds-pipeline-description"
-              checked={form.pipelineEnabled}
-              onCheckedChange={(v) => setForm({ ...form, pipelineEnabled: v === true })}
-              className="mt-1"
-            />
-            <div className="min-w-0">
-              <label htmlFor="ds-pipeline-enabled" className="cursor-pointer text-sm font-medium text-foreground">
-                数据集默认管线
-              </label>
-              <div id="ds-pipeline-description" className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                启用后，该数据集下的文档默认使用此治理/索引配置
-              </div>
-            </div>
-          </div>
-          {form.pipelineEnabled && (
-            <div className="space-y-5">
-              <div className="border-b border-border/75 pb-5">
-                <div className="mb-2 text-xs font-medium text-muted-foreground">治理预设</div>
-                <GovernanceProfileSelector
-                  compact={true}
-                  onApplyPatch={(patch) => {
-                    setForm({
-                      ...form,
-                      pipelineOptions: mergePipelineOptions(form.pipelineOptions, patch),
-                    })
-                  }}
-                />
-              </div>
-              <PipelineOptionsPanel
-                compact={true}
-                hideEnabledToggle={true}
-                enabled={true}
-                value={form.pipelineOptions}
-                onEnabledChange={() => {}}
-                onOptionChange={(key, value) => {
-                  setForm((prev) => ({
-                    ...prev,
-                    pipelineOptions: { ...prev.pipelineOptions, [key]: value },
-                  }))
-                }}
-              />
-            </div>
-          )}
-        </div>
+        section === 'all' ? (
+          <details className={styles.advancedSettings}>
+            <summary className={styles.formDisclosure}>
+              <span>高级设置</span>
+              {form.pipelineEnabled ? <span className={styles.formSummary}>已自定义文档处理</span> : null}
+              <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+            </summary>
+            <div className="pt-4">{pipelineFields}</div>
+          </details>
+        ) : (
+          pipelineFields
+        )
       ) : null}
     </div>
   )

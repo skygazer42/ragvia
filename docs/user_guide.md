@@ -1,6 +1,6 @@
 # Ragvia 全流程操作指南
 
-本文面向第一次使用 Ragvia 的管理员、知识库运营人员、研发和测试人员，覆盖从部署到生产运维的完整路径。目标不是罗列全部 API，而是回答四个问题：系统怎么启动、知识库怎么建、效果怎么验收、出现问题怎么定位。
+这份指南写给第一次使用 Ragvia 的管理员、知识库运营人员、开发和测试人员。你可以从部署开始，建一个知识库，用自己的文档检查检索和问答效果。后面的章节介绍上线前的检查和常见问题的排查方法。
 
 Ragvia 的主流程是：
 
@@ -36,7 +36,7 @@ Docker 一键启动需要 Git、Docker Engine 或 Docker Desktop、Docker Compos
 
 ```bash
 git clone --depth 1 --single-branch --branch feat/ragvia-ui https://github.com/skygazer42/ragvia.git
-cd MimirQ
+cd ragvia
 make init
 ```
 
@@ -92,7 +92,7 @@ make web
 ### 2.4 首次登录
 
 - 已配置 `INITIAL_ADMIN_*`：直接使用该账号登录。
-- 数据库确实为空且未配置管理员：在 Web 页面注册第一个账户，该账户成为首个 owner。
+- 全新部署未指定管理员时，API 会自动创建首个 owner。默认凭据保存在 API 容器的 `/data/admin/initial-admin.json`，本地源码运行时保存在 `./data/initial-admin.json`。
 - 页面提示“首次初始化已关闭”：说明数据库中已有租户或首次 owner 已被创建。应使用现有 owner，或在确认是可丢弃的本地环境后按[Docker 清理指南](./deployment/docker_compose.md#4-数据卷与清理)重建；不要在生产环境盲目删卷。
 
 ## 3. 跑通第一个知识库闭环
@@ -101,10 +101,11 @@ make web
 
 1. 打开 `/datasets`。
 2. 点击“新建数据集”。
-3. 填写名称和说明。
-4. 选择访问范围并保存。默认 `all_team_members` 允许租户成员读取；敏感知识应改用 `only_me` 或 `partial_members`。
+3. 填写名称，描述可以留空。访问权限默认为“全员可见”，敏感资料请选择“仅自己”或“部分成员”。
+4. 如需指定后续导入文档的处理方式，展开“高级设置”，勾选“自定义文档处理”。
+5. 点击“确认创建”。
 
-数据集是权限、索引、检索范围和评测基线的边界。不同部门、不同保密范围或不同 Embedding runtime 的资料应拆成独立数据集。
+每个数据集单独管理访问权限、索引、检索范围和评测基线。资料分属不同部门、保密范围不同，或使用不同的嵌入模型环境时，请分开建数据集。
 
 ![创建并选择数据集](./images/screenshots/guide-create-dataset.png)
 
@@ -114,20 +115,20 @@ make web
 
 正式批量入库前，可打开 `/datasets/{dataset_id}/precheck` 查看文件类型、文本密度、图片、表格和异常样本，再决定解析器、清洗规则和资源预算。操作细节见[数据集预检](./guides/dataset_precheck.md)。
 
-首次体验可以先用一份小型、无敏感信息、包含唯一测试短语的 PDF、Office 或文本文件。
+第一次试用时，选一份不含敏感信息的小文件，PDF、Office 文档或纯文本都可以。在文件里写一句容易辨认的测试短语，方便稍后核对检索结果。
 
 ### 3.3 上传并建立索引
 
 1. 打开 `/knowledge/ingestion?datasetId=<dataset_id>`。
-2. 在“执行阶段”选择“解析 + 索引”。
+2. 点击“导入文档”，在“处理方式”中选择“完整入库”（解析 + 索引）。
 3. 拖入文件或选择本地文件。
 4. 确认目标数据集和解析配置。
-5. 点击“解析并建索引”。
+5. 点击“开始完整入库”。
 6. 等待文档从 `pending`、`processing` 进入 `completed`。
 
 ![上传文档并建立索引](./images/screenshots/guide-ingestion.png)
 
-*入库工作台统一选择数据集、数据源和执行阶段，并显示任务进度与失败状态。*
+*在入库页选择数据集、数据源和处理方式。提交后可在这里查看进度和失败原因。*
 
 `failed` 表示处理失败，`quarantined` 表示治理规则将文档送入隔离区，`cancelled` 表示任务被取消。批量任务可在 `/knowledge/ingestion` 查看，不要反复上传同一文件来掩盖失败原因。
 
@@ -137,13 +138,13 @@ make web
 - `/knowledge`：选择数据集，在“文档列表”查看文档、状态、元数据和 Chunk。
 - `/chunk-preview`：上传样本并比较切块策略，确认标题、段落、表格或父子块没有被错误拆开。
 
-Chunk Preview 用于试验参数；正式资产仍应从入库页面进入目标数据集。默认解析器是内置 DeepDoc，复杂文档的选型见第 5 节。
+切片预览用于比较参数。要把文档存入指定数据集，请回到入库页面。默认解析器是内置的 DeepDoc，复杂文档如何选择解析器见第 5 节。
 
 ### 3.5 验证检索
 
-1. 打开 `/knowledge`。
+1. 打开评测页 `/evaluations`，切换到“检索测试”。
 2. 选择刚创建的数据集。
-3. 切换到“检索测试”。
+3. 确认检索范围只包含要测试的数据集。
 4. 输入文件中可唯一命中的短语或业务问题。
 5. 检查返回 Chunk、文档来源、分数、检索通道和 Trace。
 
@@ -163,7 +164,7 @@ Chunk Preview 用于试验参数；正式资产仍应从入库页面进入目标
 
 ![回答中的来源与证据](./images/screenshots/guide-source-evidence.png)
 
-*生成答案必须能回到具体文件、页码与证据片段；只有回答文本而没有可核对引用，不算完成闭环。*
+*验收时，请打开引用，核对文件、页码和原文片段是否支持回答。没有可核对的引用，这一步就没有通过。*
 
 最小验收标准：
 
@@ -232,7 +233,7 @@ Ragvia 将检索证据和 LLM 生成分开看待：
 - 首页问答验证 LLM 能否基于证据生成正确答案。
 - 检索正确但回答错误时，重点检查 Prompt、上下文裁剪和上游 LLM；不要为单个业务问题硬编码检索特判。
 
-常见检索问题按[检索排障指南](./guides/retrieval_debugging.md)定位。需要直接消费证据而不生成答案时，使用 [Evidence API](./guides/evidence_api.md)。
+遇到检索问题，参照[检索排障指南](./guides/retrieval_debugging.md)逐项排查。只需要原文证据、不需要生成答案时，使用 [Evidence API](./guides/evidence_api.md)。
 
 Dify 有两种接入方式：
 
@@ -262,7 +263,7 @@ Dify 有两种接入方式：
 - `/reports`：导出数据集报告和 RAG Audit。
 - `/diagnostics`、`/observability`：按 request ID / Trace 定位运行问题。
 
-把确认过的 hardcase 加入 Golden 题集，形成“线上反馈 → 证据复核 → 修复 → 回归”的闭环。
+收到线上反馈后，先核对引用和原文。把确认有问题的样例加入 Golden 题集，修复后用同一道题复测。
 
 ### 7.3 可选知识图谱
 
@@ -297,7 +298,7 @@ Dify 有两种接入方式：
 | 现象 | 首先检查 | 继续阅读 |
 |:---|:---|:---|
 | 无法打开页面 | Docker Desktop/Engine、`make ps`、Web/API 日志 | [Docker 部署](./deployment/docker_compose.md) |
-| 首次管理员无法注册 | 是否已有租户/owner，`INITIAL_ADMIN_*` 是否一致 | [管理员配置](./guides/model_services.md) |
+| 找不到管理员账号 | 检查初始凭据文件、已有成员和 `INITIAL_ADMIN_*` 配置 | [管理员配置](./guides/model_services.md) |
 | 文档长期 processing | Worker、Redis、解析器、失败详情 | [任务队列运维](./guides/task_queue_ops.md) |
 | completed 但检索为空 | Chunk、索引、dataset scope、ACL、Embedding runtime | [检索排障](./guides/retrieval_debugging.md) |
 | 检索正确但答案错误 | Prompt、上下文裁剪、LLM 输出与引用 | [RAG 优化](./guides/rag_optimization.md) |

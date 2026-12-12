@@ -5,7 +5,7 @@
     padding: 10px 0;
   }
   .summary.summary dt {
-    font-size: 11px;
+    font-size: var(--text-xs);
     line-height: 18px;
   }
   .summary.summary dd {

@@ -125,7 +125,7 @@ python scripts/retrieval_ablation.py \
 说明：
 
 - `fusion_budgets` / `fusion_min_scores` / `fusion_weights` 允许使用 `vector|bm25|lexical|sparse` 这些 channel key。
-- `enable_query_rewrite` / `query_rewrite_*` 与 `sparse_retrieval_*` 现在都支持 per-run override，适合直接进 ablation matrix。
+- `enable_query_rewrite` / `query_rewrite_*` 与 `sparse_retrieval_*` 现在都支持 per-run override，可直接纳入 ablation matrix。
 - 更底层的进程级开关（例如 sparse index persistence、query rewrite 的全局 rollout）仍然建议按环境快照管理。
 
 ## 输出物（CI 友好）
@@ -145,7 +145,7 @@ python scripts/retrieval_ablation.py \
 
 - 先用较小矩阵跑通流程（例如只改 `top_k`），再逐步扩大 grid。
 - 每次只改变 1-2 个维度，避免笛卡尔积爆炸。
-- Nightly 默认组合已经包含一个受限的 `hybrid_rerank` 变体，适合作为“真实 runtime 路径”的基线烟雾测试。
+- Nightly 默认组合已经包含一个受限的 `hybrid_rerank` 变体，适合作为“真实 runtime 路径”的基线冒烟测试。
 - 如果你需要对比 KG/lexical/fusion 等更复杂的策略，建议先确认这些参数在回归 run API 中已支持（否则会被脚本提示为 ignored）。
 
 ## 从消融产物生成 Adaptive Router 策略（G4）
@@ -164,4 +164,4 @@ python scripts/generate_adaptive_router_policy.py \
 
 1. 先在测试环境用 `adaptive_router_policy` 请求级注入验证规则命中。
 2. 再切到 `RAG_ADAPTIVE_ROUTER_ENABLED=true` + `RAG_ADAPTIVE_ROUTER_POLICY_PATH=...`。
-3. 如果线上指标恶化，优先关开关回滚，再排查具体 `matched_rule_ids`。
+3. 如果线上指标恶化，优先关闭开关回滚，再排查具体 `matched_rule_ids`。

@@ -124,7 +124,7 @@ export function TagInput({
           {message}
         </p>
       ))}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {value.length} / {maxTags === 0 ? t('tagInput.unlimited') : maxTags}
       </p>
     </div>

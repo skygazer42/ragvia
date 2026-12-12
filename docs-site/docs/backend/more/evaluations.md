@@ -5,7 +5,7 @@ sidebar_position: 7
 
 # 评测与反馈
 
-Ragvia 集成 RAGAS 评测框架，支持对 RAG 对话质量进行自动化评估，并提供回归测试门禁能力。
+Ragvia 集成 RAGAS 评测框架，支持自动评估 RAG 对话质量，并提供回归测试门禁能力。
 
 ## RAGAS 评测框架
 

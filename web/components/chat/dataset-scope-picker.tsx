@@ -80,7 +80,7 @@ export function DatasetScopePicker({
               <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 truncate font-sans">{datasetLabel.title}</span>
               {datasetLabel.hash !== null && (
-                <span className="hidden max-w-20 shrink-0 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground @min-[30rem]:inline">
+                <span className="hidden max-w-20 shrink-0 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground @min-[30rem]:inline">
                   {datasetLabel.hash}
                 </span>
               )}
@@ -157,7 +157,7 @@ export function DatasetScopePicker({
                     <span className="block break-words font-sans text-sm font-medium leading-5">
                       {datasetName.title}
                       {datasetName.hash !== null && (
-                        <span className="ml-1.5 [overflow-wrap:anywhere] rounded bg-muted px-1.5 font-mono text-[11px] font-normal text-muted-foreground">
+                        <span className="ml-1.5 [overflow-wrap:anywhere] rounded bg-muted px-1.5 font-mono text-xs font-normal text-muted-foreground">
                           {datasetName.hash}
                         </span>
                       )}
@@ -167,7 +167,7 @@ export function DatasetScopePicker({
                         {description}
                       </span>
                     )}
-                    <span className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-muted-foreground">
+                    <span className="mt-1.5 flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
                       <span>
                         {t('datasetDocuments')} <span className="font-mono">{summary?.total_documents ?? '—'}</span>
                       </span>

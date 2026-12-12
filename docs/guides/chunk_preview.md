@@ -1,6 +1,6 @@
 # 切块预览（Chunk Preview）
 
-切块预览页面用于在「入库前」快速验证切块质量：是否过碎/过长、overlap 是否合理、章节/问答结构是否被破坏，以及是否能正确定位回原文。
+切块预览页面用于在「入库前」快速验证切块质量：是否过碎/过长、overlap 是否合理、章节/问答结构是否被破坏，以及是否能准确定位到原文。
 
 页面地址：`/chunk-preview`
 
@@ -46,7 +46,7 @@
 
 ## Hierarchy Overlay Signals
 
-Chunk Preview 会把 hierarchy overlay 的轻量信号一起返回，目的是让你在入库前确认“结构有没有保住”，而不是只看 chunk 长度。
+Chunk Preview 会一并返回 hierarchy overlay 的轻量信号，便于在入库前确认文档结构是否完整保留，而不只看 chunk 长度。
 
 当前约定：
 - `chunks[].hierarchy_basis`
@@ -63,7 +63,7 @@ Chunk Preview 会把 hierarchy overlay 的轻量信号一起返回，目的是�
 - 如果某个策略没有天然层级，后端会退化成 `chunk_sequence`，至少保证稳定 adjacency
 
 - `parser_backend`
-  - 不同解析器会影响原文结构（尤其是 PDF/Office），建议先在「文档解析」页验证解析质量，再进行切块调参。
+  - 不同解析器会影响原文结构（尤其是 PDF/Office），建议先在「文档解析」页验证解析质量，再调切块参数。
 
 ## 页面操作与快捷键
 
@@ -99,10 +99,10 @@ Chunk Preview 会把 hierarchy overlay 的轻量信号一起返回，目的是�
   - 空白/红色区域通常表示存在 gaps（覆盖空洞）
   - 颜色越深通常表示 overlap 越多（重复覆盖更密集）
 - 编辑器模式：右侧滚动条显示 chunk 标记；点击原文可自动选中最细粒度 chunk（child 优先）。
-- 若后端未返回原文（原文过大时会省略返回以避免传输过大）：
+- 若后端未返回原文（原文过大时会省略，避免传输量过大）：
   - 前端会提示是否因超过阈值而省略（`original_text_max_chars`）。
   - 对于文本类文件（md/txt/json/csv 等），可尝试从本地文件读取原文用于定位。
-  - 对于二进制文档（pdf/docx 等），建议在「解析/治理」阶段先缩短或清洗，再来做精确定位。
+  - 对于二进制文档（pdf/docx 等），建议在「解析/治理」阶段先缩短或清洗，再精确定位。
 
 ### 顶部栏
 
@@ -135,7 +135,7 @@ Chunk Preview 会把 hierarchy overlay 的轻量信号一起返回，目的是�
   - Form: `file`, `parser_backend`, `chunk_strategy`, `pipeline`（可选，JSON string）
 
 - `POST /api/v1/documents/chunk-preview/by-sha`
-  - 免上传复用解析缓存（企业级调参体验：只要解析缓存还在，就可以快速 A/B）。
+  - 无需再次上传，可复用解析缓存（只要解析缓存还在，就可以快速 A/B）。
   - 用法：先调用一次 `/chunk-preview` 让后端缓存解析结果；拿到响应里的 `file_sha256`，再用它调用该接口。
   - Query: 同 `/chunk-preview`
   - Form: `file_sha256`, `file_type`, `filename`, `parser_backend`, `chunk_strategy`（其余同 `/chunk-preview`）
@@ -194,4 +194,4 @@ curl -X POST "http://localhost:8000/api/v1/documents/chunk-preview?chunk_size=10
   - `Δchunk_count`、`Δavg`、`Δp95`（前端基于 chunks 计算；若缺失会回退展示 `p90`）
   - `Δcoverage_ratio` / `Δoverlap_waste_ratio` / `Δgap_count`
   - 内容重合度（multiset overlap）以及 added/removed 示例（用于快速定位“切坏了/切漏了/重复了”）
-  - 导出 `diff.json`（包含 baseline/current 的简化快照 + diff 摘要，便于评审附件与回归对比）
+  - 导出 `diff.json`（包含 baseline/current 的简化快照 + diff 摘要，可作为评审附件，也便于回归对比）

@@ -97,7 +97,7 @@ function EvidenceHighlightsPanel(
             key={`${tone}:${item.index}:${item.example.slice(0, 24)}`}
             className="rounded-xl border border-border/60 bg-background/80 p-3"
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{t('compareDialog.evidence.itemLabel', { index: item.index })}</span>
               <span className="font-mono">{t('compareDialog.evidence.countLabel', { count: item.count })}</span>
             </div>
@@ -119,7 +119,7 @@ function EvidenceHighlightsPanel(
             </div>
             {item.referenceExample ? (
               <div className="mt-3 border-t border-border/50 pt-3">
-                <div className="text-[11px] font-medium uppercase text-muted-foreground">
+                <div className="text-xs font-medium uppercase text-muted-foreground">
                   {t('compareDialog.evidence.referenceLabel')}
                 </div>
                 <div className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">
@@ -137,7 +137,7 @@ function EvidenceHighlightsPanel(
     <div className="rounded-2xl border border-border/60 bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-semibold text-foreground">{title}</div>
-        <div className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium uppercase', toneClass)}>
+        <div className={cn('rounded-full border px-2 py-0.5 text-xs font-medium uppercase', toneClass)}>
           {items.length}
         </div>
       </div>
@@ -216,7 +216,7 @@ export function ChunkCompareDialog(
       <div className="space-y-3">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
           <div className="bg-card border border-border/60 rounded-xl p-4">
-            <div className="text-[11px] text-muted-foreground uppercase font-medium">
+            <div className="text-xs text-muted-foreground uppercase font-medium">
               {t('compareDialog.cards.chunkCount')}
             </div>
             <div className="mt-2 flex items-end justify-between">
@@ -225,7 +225,7 @@ export function ChunkCompareDialog(
                 {formatDelta(diff.deltaCount)}
               </div>
             </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
+            <div className="mt-2 text-xs text-muted-foreground">
               {t('compareDialog.cards.countSummary', { aCount: diff.aCount, bCount: diff.bCount })}
             </div>
           </div>
@@ -234,10 +234,10 @@ export function ChunkCompareDialog(
             className="bg-card border border-border/60 rounded-xl p-4"
             aria-label={t('compareDialog.cards.lengthDistribution', { unit: lengthUnit })}
           >
-            <div className="text-[11px] text-muted-foreground uppercase font-medium">
+            <div className="text-xs text-muted-foreground uppercase font-medium">
               {t('compareDialog.cards.lengthDistribution', { unit: lengthUnit })}
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+            <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div className="text-muted-foreground">
                 {t('compareDialog.cards.metrics.p10')}
                 <br />
@@ -270,21 +270,21 @@ export function ChunkCompareDialog(
               </div>
             </div>
             {!sameLengthUnit && (
-              <p className="mt-2 text-[11px] text-muted-foreground">{t('compareDialog.incompatibleLengthUnits')}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t('compareDialog.incompatibleLengthUnits')}</p>
             )}
           </section>
 
           <div className="bg-card border border-border/60 rounded-xl p-4">
-            <div className="text-[11px] text-muted-foreground uppercase font-medium">
+            <div className="text-xs text-muted-foreground uppercase font-medium">
               {t('compareDialog.cards.contentOverlap')}
             </div>
             <div className="mt-2 flex items-end justify-between">
               <div className="text-sm font-mono text-foreground/90">{formatPct(diff.overlap)}</div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 {t('compareDialog.cards.addedRemoved', { added: diff.added, removed: diff.removed })}
               </div>
             </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
+            <div className="mt-2 text-xs text-muted-foreground">
               {t('compareDialog.cards.contentOverlapDescription')}
             </div>
           </div>
@@ -293,10 +293,10 @@ export function ChunkCompareDialog(
             className="bg-card border border-border/60 rounded-xl p-4"
             aria-label={t('compareDialog.cards.qualityOverview')}
           >
-            <div className="text-[11px] text-muted-foreground uppercase font-medium">
+            <div className="text-xs text-muted-foreground uppercase font-medium">
               {t('compareDialog.cards.qualityOverview')}
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+            <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div className="text-muted-foreground">
                 {t('compareDialog.cards.metrics.coverage')}
                 <br />
@@ -322,7 +322,7 @@ export function ChunkCompareDialog(
                 )}
               </div>
             </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
+            <div className="mt-2 text-xs text-muted-foreground">
               {t('compareDialog.cards.qualitySummary', {
                 baseline: baseline.quality_gate?.grade ?? '-',
                 current: current.quality_gate?.grade ?? '-',
@@ -344,7 +344,7 @@ export function ChunkCompareDialog(
       : ''
 
     baselineMetaContent = (
-      <div className="text-[11px] text-muted-foreground">
+      <div className="text-xs text-muted-foreground">
         {t('compareDialog.baselineSource', {
           strategy: baselineMeta.strategy,
           chunkSize: baselineMeta.chunkSize,

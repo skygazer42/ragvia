@@ -121,7 +121,7 @@ test('explain failure preserves the successful preview and changing datasets res
   expect(state.requests.filter((r) => r.path.endsWith('/prompt-preview'))).toHaveLength(1)
   await expect(page.getByRole('textbox', { name: '诊断问题', exact: true })).toHaveValue('服务升级失败后如何回滚？')
   await page.getByRole('button', { name: '运行预览', exact: true }).click()
-  await expect(page.getByRole('region', { name: '检索链路' })).toContainText('数据集未配置检索参数')
+  await expect(page.getByRole('region', { name: '检索链路' })).toContainText('这个数据集还没有设置检索参数')
   expect(state.requests.filter((r) => r.path.endsWith('/explain'))).toHaveLength(1)
   expect(state.requests.filter((r) => r.path.endsWith('/config-hash'))).toHaveLength(1)
   expect(state.errors).toEqual([])

@@ -140,12 +140,12 @@ const GRAPH_EMPTY_STEPS = [
   {
     index: '01',
     title: '数据集抽取',
-    description: '入库开启图谱后自动沉淀实体与关系',
+    description: '启用图谱后，入库时自动提取实体和关系',
   },
   {
     index: '02',
     title: '路径与网络分析',
-    description: '支持多跳展开、最短路径与社区洞察',
+    description: '展开多层关系，查看最短路径和节点分组',
   },
   {
     index: '03',

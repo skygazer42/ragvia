@@ -28,7 +28,7 @@ sidebar_position: 1
 
 ## 首日清单
 
-完成以下步骤即可达到"有人能登录、有数据集、能试传文档"的最小验收状态。
+完成以下步骤，即可满足“有人能登录、有数据集、能试传文档”的最低验收要求。
 
 - [ ] **获取管理员凭证** — 登录或注册，确认 `access_token` 有效
 - [ ] **创建租户**（如为多租户部署）— 调用租户管理 API 或在 Web 控制台操作
@@ -42,7 +42,7 @@ curl -X POST "$BASE_URL/api/v1/tenants" \
 
 - [ ] **配置 RBAC** — 为团队成员分配 admin / editor / viewer 等角色
 - [ ] **导入用户** — 手动添加或通过 SCIM 同步（参见[场景: SCIM 同步](../scenarios/s10-scim-sync.md)）
-- [ ] **创建首个数据集** — 作为文档上传的挂载点
+- [ ] **创建首个数据集** — 作为文档上传的目标数据集
 
 ```bash
 curl -X POST "$BASE_URL/api/v1/datasets/" \
@@ -69,7 +69,7 @@ curl -X POST "$BASE_URL/api/v1/datasets/" \
 | 系统健康 | `GET /api/v1/health` | 存活探针 |
 
 :::info 以 OpenAPI 为准
-具体字段名、参数与响应结构以 [Redoc](https://skygazer42.github.io/ragvia/) 中最新定义为权威依据。
+具体字段名、参数与响应结构以 [Redoc](https://skygazer42.github.io/ragvia/) 中的最新定义为准。
 :::
 
 ## 与其他角色的协作

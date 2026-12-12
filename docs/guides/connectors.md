@@ -60,7 +60,7 @@
 - `source_manifest`
 - `total_urls` / `total_objects`
 
-这让执行器不需要解析深层 envelope，同时运维侧仍然可以审计 state 演进。
+执行器无需解析深层 envelope，运维人员也能审计 state 的变化。
 
 ### 2.2 校验配置（预检）
 
@@ -251,10 +251,10 @@ curl -X POST "http://localhost:8000/api/v1/connectors/runs" \
 
 用途：从 Jira Cloud 项目按 issue 粒度同步工单，并把 issue 描述、关键字段、评论渲染成结构化 HTML 文档入库。
 
-为什么优先补 Jira：
+优先实现 Jira 的原因：
 
 - 在企业知识库场景里，Jira 通常比 Notion/Slack/SharePoint 更直接承载“需求、缺陷、决策、交付状态”等高价值知识
-- 当前系统已经内置 `jira_ticket` chunker，因此首个企业 SaaS connector 做 Jira 的实现成本和检索质量都更优
+- 当前系统已经内置 `jira_ticket` chunker，因此首个企业 SaaS connector 选择 Jira，在实现成本和检索质量上更有优势
 
 当前范围与边界：
 

@@ -407,7 +407,7 @@ export function QuerysetHealthTab() {
                         <span className="font-mono tabular-nums text-foreground/90">
                           {value === null ? '—' : formatSignedDelta(value, metric.kind)}
                         </span>
-                        <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', state.className)}>
+                        <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', state.className)}>
                           {state.label}
                         </span>
                       </span>

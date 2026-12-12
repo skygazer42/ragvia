@@ -83,7 +83,7 @@ export function ParserDropdown({
             <span className="flex items-center gap-2">
               <span className={cn('font-medium text-foreground truncate', 'text-[13px]')}>{selectedOption.label}</span>
               {selectedOption.value === 'paddle_vl' && paddleVlVersionBadge ? (
-                <span className="rounded-[var(--radius-chip)] bg-success/10 px-1.5 py-px text-[9px] font-medium leading-4 text-success">
+                <span className="rounded-[var(--radius-chip)] bg-success/10 px-1.5 py-px text-xs font-medium leading-4 text-success">
                   {paddleVlVersionBadge}
                 </span>
               ) : null}
@@ -142,7 +142,7 @@ export function ParserDropdown({
               ) : null}
             </div>
             {error ? (
-              <div className="mt-1 truncate text-[11px] text-destructive/80" title={error}>
+              <div className="mt-1 truncate text-xs text-destructive/80" title={error}>
                 {error}
               </div>
             ) : null}
@@ -199,7 +199,7 @@ export function ParserDropdown({
                     {option.badge && (
                       <span
                         className={cn(
-                          'rounded-[var(--radius-chip)] px-1.5 py-px text-[10px] font-medium leading-4',
+                          'rounded-[var(--radius-chip)] px-1.5 py-px text-xs font-medium leading-4',
                           pipelinePickerTokens.badge,
                         )}
                       >
@@ -209,7 +209,7 @@ export function ParserDropdown({
                     {option.value === 'paddle_vl' && availability === true && paddleVlVersionBadge ? (
                       <span
                         className={cn(
-                          'text-[11px] font-medium px-1.5 py-0.5 rounded-[var(--radius-chip)]',
+                          'text-xs font-medium px-1.5 py-0.5 rounded-[var(--radius-chip)]',
                           isSelected ? 'bg-success/10 text-success' : 'bg-success/8 text-success',
                         )}
                       >
@@ -220,7 +220,7 @@ export function ParserDropdown({
                   <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{option.description}</span>
                 </span>
                 {isDisabled && (
-                  <span className="shrink-0 text-[11px] leading-5 text-muted-foreground">{disabledLabel}</span>
+                  <span className="shrink-0 text-xs leading-5 text-muted-foreground">{disabledLabel}</span>
                 )}
                 {isSelected && <Check className="size-4 flex-shrink-0 text-foreground" />}
               </button>

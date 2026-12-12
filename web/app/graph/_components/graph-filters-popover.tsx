@@ -43,11 +43,11 @@ function GraphFilterOptions({
   return (
     <section aria-label={label} className={styles.filterGroup}>
       <div className="flex items-center justify-between">
-        <h3 className="text-[11px] font-medium text-muted-foreground">{label}</h3>
+        <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
         {selected.length === 0 ? (
-          <span className="text-[11px] text-muted-foreground">不限</span>
+          <span className="text-xs text-muted-foreground">不限</span>
         ) : (
-          <button type="button" className="text-[11px] text-foreground hover:underline" onClick={onReset}>
+          <button type="button" className="text-xs text-foreground hover:underline" onClick={onReset}>
             清除{label}筛选
           </button>
         )}
@@ -145,7 +145,7 @@ export function GraphFiltersPopover({
           <SlidersHorizontal className="w-4 h-4" />
           筛选
           {activeGraphFilterCount > 0 ? (
-            <Badge variant="soft" className="px-2 py-0.5 text-[11px]">
+            <Badge variant="soft" className="px-2 py-0.5 text-xs">
               {activeGraphFilterCount}
             </Badge>
           ) : null}
@@ -164,11 +164,11 @@ export function GraphFiltersPopover({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <SlidersHorizontal className="w-4 h-4 text-muted-foreground" />
               <h2 className="text-sm font-medium text-foreground">图谱筛选</h2>
-              <div className="text-[11px] text-muted-foreground font-mono">
+              <div className="text-xs text-muted-foreground font-mono">
                 {graphNodeCount} 个节点 · {graphLinkCount} 条连线
               </div>
             </div>
-            <div className="mt-1 text-[11px] text-muted-foreground">
+            <div className="mt-1 text-xs text-muted-foreground">
               实体类型筛选用于实体节点，关系谓词筛选用于关系连线。
             </div>
           </div>
@@ -207,7 +207,7 @@ export function GraphFiltersPopover({
             onReset={onResetPredicateFilters}
           />
           <section aria-label="置信度">
-            <h3 className="text-[11px] font-medium text-muted-foreground">置信度</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">置信度</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 type="button"

@@ -118,7 +118,7 @@ stateDiagram-v2
 | Run 重放 | `POST /ingestion-runs/runs/{id}/replay` |
 
 :::info 设计理念
-IngestionRun 是轻量级的 "best-effort" 追踪，提供企业级可观测性而不增加入库关键路径延迟。Run 创建和更新均为异步操作。
+IngestionRun 是轻量级的 "best-effort" 追踪，在不增加入库关键路径延迟的前提下提供可观测性。Run 创建和更新均为异步操作。
 :::
 
 ## 相关链接

@@ -43,13 +43,13 @@ flowchart TD
 | `500+` | Toast 错误 | "服务端异常，请稍后重试" |
 
 :::warning
-未知错误码会显示通用 "操作失败" 消息。调试时打开浏览器 Network 面板查看完整响应体。
+未知错误码会显示通用的“操作失败”消息。调试时打开浏览器 Network 面板查看完整响应体。
 :::
 
 ## Error Boundary 行为
 
 路由级 Error Boundary 捕获渲染阶段的未处理异常：
-- 显示 fallback UI（含"重试"按钮）
+- 显示 fallback UI（含“重试”按钮）
 - 调用 `router.refresh()` 重新加载页面数据
 - 错误信息输出到 Console 便于开发者排查
 

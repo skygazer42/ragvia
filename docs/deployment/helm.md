@@ -5,7 +5,7 @@
 - `mimirq-api`（FastAPI 服务）
 - `mimirq-worker`（Arq 后台 worker）
 
-本 Chart **默认不安装数据库/向量库/Redis/MinIO**，而是以“企业常见做法”对齐：依赖外部基础设施（自建或云托管）。
+本 Chart **默认不安装数据库/向量库/Redis/MinIO**，而是按企业常见做法依赖外部基础设施（自建或云托管）。
 
 Chart 目录：`deploy/helm/mimirq`
 
@@ -204,7 +204,7 @@ migrations:
 
 - `runtimeGuards.*` 只用于 Helm 渲染期校验。使用 `existingSecretName` 时，Chart 读不到外部 Secret，必须靠这些提示值判断多副本部署边界。
 - 生产基线默认显式开启 `UPLOAD_DEDUP_ENABLED=true` 与 `RAG_RETRIEVAL_DISTRIBUTED_ADMISSION_ENABLED=true`，并把 `RAG_RETRIEVAL_DISTRIBUTED_ADMISSION_MAX_CONCURRENCY` 设为保守的 `3`；如需更高吞吐，再按实例 CPU、上游模型延迟与 Redis 观测结果上调。
-- 多副本 API / worker 会 fail-fast 要求：
+- 多副本 API / worker 会以 fail-fast 方式检查以下要求：
   - `ENV=production`
   - `DB_CREATE_ALL_ON_STARTUP=false`
   - `DB_RUNTIME_MIGRATIONS_ENABLED=false`
@@ -308,13 +308,13 @@ grafana:
 - `worker`：默认拒绝 ingress
 - `egress`：只有 `networkPolicy.egress.restrict=true` 才会变成 allowlist 模式；生产建议开启并补全规则
 
-更多配方与注意事项见：`docs/deployment/security_baseline.md`。
+更多配置示例与注意事项见：`docs/deployment/security_baseline.md`。
 
 ---
 
 ### 4.4 周期巡检 CronJobs（Periodic Audits / Access Review，可选）
 
-Chart 内置了一组 **可选 CronJob**，用于把“健康巡检/合规审查”做成可复用的运维自动化：
+Chart 内置了一组 **可选 CronJob**，用于自动执行“健康巡检/合规审查”，可在运维中复用：
 
 - `cronjobs.indexAudit`：每日 index 一致性巡检汇总（写入审计日志：`observability.index_audit.daily`）
 - `cronjobs.evidenceDriftAudit`：每日 evidence reference drift 巡检汇总（写入审计日志：`evidence.drift_audit.daily`）
@@ -326,7 +326,7 @@ Chart 内置了一组 **可选 CronJob**，用于把“健康巡检/合规审查
 - **Bounded**：每次运行都有上限参数（如 `maxDatasets` / `maxCheckIds`），避免无限扫描。
 - **审计可追溯**：结果会进入 audit logs（可用于 SIEM 或合规导出）。
 
-推荐 values（示例，复制即用；建议先 `execute=false` 验证，再切换为 `true`）：
+推荐 values（示例；建议先 `execute=false` 验证，再切换为 `true`）：
 
 ```yaml
 cronjobs:
@@ -362,7 +362,7 @@ cronjobs:
 补充说明：
 
 - Cron schedule 由 K8s 控制面解释（通常是 UTC）；请结合你的时区调整。
-- Job 输出会体现在审计日志中；结合 `/api/v1/observability/periodic-jobs/freshness` 可做 “新鲜度” 监控。
+- Job 输出会体现在审计日志中；结合 `/api/v1/observability/periodic-jobs/freshness` 可做“新鲜度”监控。
 - 完整示例文件：`deploy/helm/mimirq/examples/values-periodic-audits.yaml`
 - `nightlyAblations.execute=true` 会同步读取每次评测的最终状态；输出的 `executed` 包含 `status`。任一次失败或仍未完成时，命令输出 `ok=false` 并以非零退出码结束，供 CronJob 告警使用；dry-run 和正常跳过不算失败。
 

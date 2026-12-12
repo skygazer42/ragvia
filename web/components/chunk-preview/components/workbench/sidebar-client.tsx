@@ -190,7 +190,7 @@ function SidebarChip({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-1.5 py-0.5 text-[13px] font-semibold tracking-[0.04em]',
+        'inline-flex items-center rounded-full border px-1.5 py-0.5 text-[13px] font-semibold',
         SIDEBAR_TONE_STYLES[tone].chip,
         className,
       )}

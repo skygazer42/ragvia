@@ -983,11 +983,11 @@ export function GovernanceCommonLinesPage() {
                               <span className="text-[13px] font-semibold text-foreground">{tpl.name}</span>
                               <Badge
                                 variant="secondary"
-                                className="h-5 rounded-md px-1.5 text-[10px] font-medium uppercase"
+                                className="h-5 rounded-md px-1.5 text-xs font-medium uppercase"
                               >
                                 {tpl.language}
                               </Badge>
-                              <Badge variant="outline" className="h-5 rounded-md px-1.5 text-[10px] font-medium">
+                              <Badge variant="outline" className="h-5 rounded-md px-1.5 text-xs font-medium">
                                 {tpl.stage === 'post_parse' ? '解析后' : '治理后'}
                               </Badge>
                             </div>
@@ -1000,7 +1000,7 @@ export function GovernanceCommonLinesPage() {
                                   .map((tag) => (
                                     <span
                                       key={tag}
-                                      className="rounded bg-muted/60 px-1.5 py-[1px] text-[10px] text-muted-foreground"
+                                      className="rounded bg-muted/60 px-1.5 py-[1px] text-xs text-muted-foreground"
                                     >
                                       {tag}
                                     </span>

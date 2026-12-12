@@ -1,6 +1,6 @@
 # MagicPDF（magic-pdf）解析器集成
 
-Ragvia 支持将 **MagicPDF（PyPI: `magic-pdf`）** 作为可选 PDF 高级解析后端，输出 Markdown，适用于扫描件、复杂排版等场景。
+Ragvia 支持将 **MagicPDF（PyPI: `magic-pdf`）** 作为可选的高级 PDF 解析后端，输出 Markdown，适用于扫描件、复杂排版等场景。
 
 > 生产部署使用独立 `mimirq-magicpdf` 服务。默认 API/worker 镜像不安装依赖版本与主运行时冲突的本地 CLI；本地 CLI 仅保留为宿主机或自定义镜像的开发调试路径。
 
@@ -29,7 +29,7 @@ MAGIC_PDF_KEEP_ARTIFACTS=false
 ```
 
 `mimirq-magicpdf` 镜像使用 CUDA PyTorch 运行时；如果服务器有 NVIDIA GPU，
-不要把 `MAGIC_PDF_DEVICE_MODE` 留在 `cpu`，否则会复现“服务起来了但解析很慢”的问题。
+不要把 `MAGIC_PDF_DEVICE_MODE` 留在 `cpu`，否则会复现“服务已启动但解析很慢”的问题。
 `/health` 会在 `cuda` 模式下检查 `torch.cuda.is_available()`，CUDA 不可用时服务不会被标记为 healthy。
 服务镜像当前固定到 `torch 2.6 + CUDA 12.4`，因为 MagicPDF 1.3.x 官方兼容区间是
 `torch 2.2~2.6`，并明确排除了 `2.5`。
@@ -95,7 +95,7 @@ make backend-no-reload
 docker compose -f docker/docker-compose.yml exec -T -w /app mimirq-api python scripts/check_parsers.py
 ```
 
-期望 MagicPDF 行为：
+MagicPDF 的预期诊断状态：
 
 - `disabled`：未开启 `MAGIC_PDF_ENABLED`
 - `configured (service)`：已配置 `MAGIC_PDF_API_URL`，API/worker 会调用独立服务

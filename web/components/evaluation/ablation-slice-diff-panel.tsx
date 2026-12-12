@@ -58,7 +58,7 @@ export function AblationSliceDiffPanel({
             </InlineHelp>
           </div>
         </div>
-        <div className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
+        <div className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
           Slice-based eval
         </div>
       </div>
@@ -70,7 +70,7 @@ export function AblationSliceDiffPanel({
               <div className="flex items-center justify-between gap-2">
                 <div className="font-mono text-xs font-semibold text-foreground">{entry.dimension}</div>
                 {entry.truncatedBefore || entry.truncatedAfter ? (
-                  <div className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning">
+                  <div className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
                     {entry.truncatedBefore ? '基线分组已截断' : null}
                     {entry.truncatedBefore && entry.truncatedAfter ? ' · ' : null}
                     {entry.truncatedAfter ? '候选分组已截断' : null}
@@ -85,7 +85,7 @@ export function AblationSliceDiffPanel({
                       <div className="flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0">
                           <div className="break-words font-medium text-foreground">{bucket.key}</div>
-                          <div className="mt-1 text-[11px] text-muted-foreground">
+                          <div className="mt-1 text-xs text-muted-foreground">
                             基线 {bucket.items_before} · 候选 {bucket.items_after}
                           </div>
                         </div>
@@ -99,7 +99,7 @@ export function AblationSliceDiffPanel({
                           {formatDelta(delta)}
                         </div>
                       </div>
-                      <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] text-muted-foreground md:grid-cols-4">
+                      <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs text-muted-foreground md:grid-cols-4">
                         {metricKeys.map((metric) => {
                           const metricValue = metricDelta(bucket.metrics, metric)
                           return (

@@ -67,10 +67,10 @@ export function AblationGridPanel({
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             每批最多 {MAX_GRID_COMBINATIONS} 组。
           </p>
-          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">支持字段：{ABLATION_GRID_KEYS.join(' / ')}</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">支持字段：{ABLATION_GRID_KEYS.join(' / ')}</p>
         </div>
         <div className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-right">
-          <div className="text-[10px] text-muted-foreground">组合数</div>
+          <div className="text-xs text-muted-foreground">组合数</div>
           <div className="font-mono text-lg font-semibold text-foreground">{combinationCount}</div>
         </div>
       </div>

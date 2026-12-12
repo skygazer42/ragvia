@@ -167,7 +167,7 @@ export function KgNetworkAnalysisPanel({ nodes, links, selectedNodeId }: KgNetwo
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-foreground">统计信息</div>
-              <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">数据概览与交互信息</p>
+              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">数据概览与交互信息</p>
             </div>
           </div>
         </div>
@@ -185,7 +185,7 @@ export function KgNetworkAnalysisPanel({ nodes, links, selectedNodeId }: KgNetwo
               >
                 {selectedNode.label || selectedNode.id}
               </div>
-              <div className="text-[11px] text-muted-foreground">{getNodeType(selectedNode)}</div>
+              <div className="text-xs text-muted-foreground">{getNodeType(selectedNode)}</div>
             </div>
           ) : (
             <div className="flex min-h-[92px] items-center justify-center rounded-md bg-info/[0.035] px-3 text-center text-xs leading-5 text-muted-foreground">
@@ -201,7 +201,7 @@ export function KgNetworkAnalysisPanel({ nodes, links, selectedNodeId }: KgNetwo
             <Filter className="h-4 w-4 text-muted-foreground" />
             <div className="text-sm font-semibold text-foreground">筛选器控制</div>
           </div>
-          <div className="rounded-full bg-info/[0.06] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <div className="rounded-full bg-info/[0.06] px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {nodes.length} / {links.length}
           </div>
         </div>
@@ -230,7 +230,7 @@ export function KgNetworkAnalysisPanel({ nodes, links, selectedNodeId }: KgNetwo
           >
             <Network className="h-4 w-4" />
             网络分析
-            <span className="font-mono text-[11px] text-muted-foreground">{edges.length}</span>
+            <span className="font-mono text-xs text-muted-foreground">{edges.length}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent side="left" align="start" className="w-[420px] p-3">
@@ -389,7 +389,7 @@ export function KgNetworkAnalysisPanel({ nodes, links, selectedNodeId }: KgNetwo
 function MetricGroup({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <div>
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</div>
+      <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">{title}</div>
       <div className="space-y-1.5">{children}</div>
     </div>
   )
@@ -404,7 +404,7 @@ function MetricRow({ color, label, count }: Readonly<{ color: string; label: str
           {label}
         </span>
       </div>
-      <span className="font-mono text-[11px] text-muted-foreground">{count}</span>
+      <span className="font-mono text-xs text-muted-foreground">{count}</span>
     </div>
   )
 }
@@ -412,7 +412,7 @@ function MetricRow({ color, label, count }: Readonly<{ color: string; label: str
 function Field({ id, label, children }: Readonly<{ id: string; label: string; children: ReactNode }>) {
   return (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-[11px] font-medium text-muted-foreground">
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
         {label}
       </Label>
       {children}

@@ -1,7 +1,7 @@
 # PaddleOCR-VL (外部服务) 集成指南
 
 Ragvia 支持把 **PaddleOCR-VL** 作为可选的 PDF OCR/版面解析后端，通过 **独立服务** 输出 Markdown（建议返回 ZIP：markdown + images + json）。
-这样可以避免把 `paddlepaddle/paddleocr` 这类重依赖塞进 Ragvia 主后端镜像。
+这样可以避免将 `paddlepaddle/paddleocr` 这类重依赖引入 Ragvia 主后端镜像。
 
 ## 1) 启动 PaddleOCR-VL 服务（本仓库自带 Docker 服务）
 
@@ -33,7 +33,7 @@ PADDLEOCR_DEVICE=gpu:0
 
 显存说明（当前仓库实测）：
 
-- 当前验证流在 RTX A6000 上观测到 **约 8.2 GiB** 本地 GPU 峰值
+- 当前验证流程在 RTX A6000 上观测到 **约 8.2 GiB** 本地 GPU 峰值
 - 实际部署建议至少预留 **10 GiB** 可用显存
 - 如果同卡还有别的常驻进程，请按“现有占用 + 8.2 GiB + 安全余量”估算
 
@@ -69,4 +69,4 @@ PADDLE_VL_TIMEOUT_SEC=600
 ## 5) 排障建议
 
 - `系统 → 设置 → 连接状态（/api/v1/settings/status）` 可以看到 `paddle_vl` 的可用性与 `/health` 探测结果（包含 pipeline_version）。
-- 当前推荐让 PaddleOCR-VL 容器跑在 共享后端网络命名空间；后端容器通过 `http://127.0.0.1:9030/convert` 访问它。
+- 当前推荐让 PaddleOCR-VL 容器运行在与后端共享的网络命名空间中；后端容器通过 `http://127.0.0.1:9030/convert` 访问它。

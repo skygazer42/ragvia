@@ -947,7 +947,7 @@ function ConversationEvaluationWorkspace({
                     key: 'start-chat',
                     icon: <FileText />,
                     title: '前往知识问答',
-                    description: '发起新的带引用问答并沉淀评测样本',
+                    description: '从带引用的问答中选取评测样本',
                     href: '/',
                   },
                   {

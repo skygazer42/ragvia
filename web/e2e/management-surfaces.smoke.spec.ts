@@ -576,7 +576,7 @@ test.describe('management surfaces smoke', () => {
       {
         route: '/knowledge/feedback',
         heading: '反馈质检',
-        action: '反哺候选',
+        action: '样本与规则',
       },
     ]) {
       await page.goto(surface.route)

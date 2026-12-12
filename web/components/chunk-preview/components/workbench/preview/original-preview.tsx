@@ -96,7 +96,7 @@ function DeferredMarkdownToc({ headings }: Readonly<{ headings: readonly Markdow
   }, [headings])
 
   if (!ready) {
-    return <div className="text-[11px] text-muted-foreground">{t('originalPreview.tocLoading')}</div>
+    return <div className="text-xs text-muted-foreground">{t('originalPreview.tocLoading')}</div>
   }
 
   return <MarkdownToc headings={headings} />
@@ -457,7 +457,7 @@ export function OriginalPreview() {
                           chunkOverrides={chunkOverrides}
                           onSelectChunkIndex={selectDisplayChunk}
                         />
-                        <p className="mt-3 text-[11px] text-muted-foreground">
+                        <p className="mt-3 text-xs text-muted-foreground">
                           {t('originalPreview.hints.editorMode')}
                         </p>
                       </div>
@@ -554,7 +554,7 @@ export function OriginalPreview() {
                   {currentRead?.status === 'failed' ? (
                     <Alert variant="destructive" className="max-w-[480px]">
                       <AlertCircle className="size-4" />
-                      <AlertDescription className="text-[11px] break-words">
+                      <AlertDescription className="text-xs break-words">
                         {currentRead.message}
                       </AlertDescription>
                     </Alert>
@@ -565,7 +565,7 @@ export function OriginalPreview() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 px-3 text-[11px] mt-2"
+                      className="h-8 px-3 text-xs mt-2"
                       disabled={currentRead?.status === 'loading'}
                       onClick={readLocalOriginal}
                     >
@@ -574,7 +574,7 @@ export function OriginalPreview() {
                         : t('originalPreview.empty.readLocal')}
                     </Button>
                   ) : (
-                    <p className="text-[11px] text-muted-foreground">{t('originalPreview.empty.unsupportedFile')}</p>
+                    <p className="text-xs text-muted-foreground">{t('originalPreview.empty.unsupportedFile')}</p>
                   )}
                 </div>
               )

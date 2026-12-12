@@ -10,7 +10,6 @@ type GraphMinimapProps = {
   readonly nodes: readonly GraphMinimapNode[]
   readonly graphWidth: number
   readonly graphHeight: number
-  readonly isDark?: boolean
   readonly className?: string
   readonly width?: number
   readonly height?: number
@@ -41,7 +40,6 @@ export function GraphMinimap({
   nodes,
   graphWidth,
   graphHeight,
-  isDark = false,
   className,
   width = 140,
   height = 100,
@@ -63,9 +61,7 @@ export function GraphMinimap({
     const h = canvas.height
     ctx.clearRect(0, 0, w, h)
 
-    // Background
-    ctx.fillStyle = isDark ? 'rgba(2, 6, 23, 0.6)' : 'rgba(255, 255, 255, 0.8)'
-    ctx.fillRect(0, 0, w, h)
+    const palette = getComputedStyle(canvas)
 
     // The force simulation updates coordinates on the existing nodes.
     const nodePositions: Array<{ x: number; y: number }> = []
@@ -116,7 +112,7 @@ export function GraphMinimap({
     const sy = (y: number) => ((y - ymin) / (ymax - ymin)) * h
 
     // Nodes
-    ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.65)' : 'rgba(71, 85, 105, 0.55)'
+    ctx.fillStyle = palette.color
     for (const p of nodePositions) {
       ctx.fillRect(sx(p.x), sy(p.y), 1.5, 1.5)
     }
@@ -148,10 +144,10 @@ export function GraphMinimap({
     const vw = Math.min(w, Math.max(0, sx(right))) - vx
     const vh = Math.min(h, Math.max(0, sy(bottom))) - vy
 
-    ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.9)' : 'rgba(2, 132, 199, 0.9)'
+    ctx.strokeStyle = `hsl(${palette.getPropertyValue('--accent')})`
     ctx.lineWidth = 1
     ctx.strokeRect(vx, vy, Math.max(0, vw), Math.max(0, vh))
-  }, [graphRef, graphWidth, graphHeight, isDark, nodes])
+  }, [graphRef, graphWidth, graphHeight, nodes])
 
   useEffect(() => {
     let frameId: number
@@ -209,7 +205,7 @@ export function GraphMinimap({
       onKeyDown={handleKeyDown}
       aria-label="图谱小地图，按 Enter 居中，方向键平移"
     >
-      <canvas ref={canvasRef} width={width} height={height} className="block rounded-xl" aria-hidden="true" />
+      <canvas ref={canvasRef} width={width} height={height} className="block rounded-[inherit] text-muted-foreground/70" aria-hidden="true" />
     </button>
   )
 }

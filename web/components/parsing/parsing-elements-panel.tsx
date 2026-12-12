@@ -88,11 +88,11 @@ export function ParsingElementsPanel({ elements, onSelectElement, className }: R
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <div className="text-xs font-medium uppercase text-muted-foreground">
               结构元素列表
               <InlineHelp label="结构元素列表说明">直接筛选并审阅印章、公式、表格、图片等结构元素。</InlineHelp>
             </div>
-            <span className="rounded-full border border-border/60 bg-card px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+            <span className="rounded-full border border-border/60 bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground">
               {elements.length} items
             </span>
           </div>
@@ -110,7 +110,7 @@ export function ParsingElementsPanel({ elements, onSelectElement, className }: R
                     if (kind !== 'image') setSelectedVisualKind(null)
                   }}
                   className={cn(
-                    'rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+                    'rounded-full border px-2.5 py-1 text-xs transition-colors',
                     filterKind === kind
                       ? 'border-primary/40 bg-primary/10 text-foreground'
                       : 'border-border/60 bg-card text-muted-foreground hover:text-foreground/80',
@@ -123,7 +123,7 @@ export function ParsingElementsPanel({ elements, onSelectElement, className }: R
             type="button"
             aria-expanded={!isCollapsed}
             onClick={() => setCollapsed(!isCollapsed)}
-            className="rounded-full border border-border/60 bg-card px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground/80"
+            className="rounded-full border border-border/60 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground/80"
           >
             {isCollapsed ? '展开' : '收起'}
           </button>
@@ -139,7 +139,7 @@ export function ParsingElementsPanel({ elements, onSelectElement, className }: R
               aria-pressed={filterVisualKind === option.value}
               onClick={() => setSelectedVisualKind(option.value)}
               className={cn(
-                'rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+                'rounded-full border px-2.5 py-1 text-xs transition-colors',
                 filterVisualKind === option.value
                   ? 'border-primary/40 bg-primary/10 text-foreground'
                   : 'border-border/60 bg-card text-muted-foreground hover:text-foreground/80',
@@ -184,31 +184,31 @@ export function ParsingElementsPanel({ elements, onSelectElement, className }: R
                   <span className={styles.resultIcon} aria-hidden="true">
                     <Blocks className="size-3.5" />
                   </span>
-                  <span className="text-[11px] font-medium text-foreground">{kindLabel(element.kind)}</span>
+                  <span className="text-xs font-medium text-foreground">{kindLabel(element.kind)}</span>
                   {pageLabel ? <span className={styles.countBadge}>{pageLabel}</span> : null}
-                  <span className="font-mono text-[11px] text-muted-foreground">{element.id}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{element.id}</span>
                   {typeof attributes?.source_content_type === 'string' ? (
-                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-xs text-muted-foreground">
                       {attributes.source_content_type}
                     </span>
                   ) : null}
                   {visualKind ? (
-                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-xs text-muted-foreground">
                       {visualKind}
                     </span>
                   ) : null}
                   {typeof element.confidence === 'number' ? (
-                    <span className="font-mono text-[11px] text-muted-foreground">{element.confidence.toFixed(2)}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{element.confidence.toFixed(2)}</span>
                   ) : null}
                   {crossPageLabel ? (
-                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="rounded-full border border-border/60 px-1.5 py-0.5 text-xs text-muted-foreground">
                       {crossPageLabel}
                     </span>
                   ) : null}
                 </div>
                 {element.text ? <div className="mt-1 truncate text-sm text-foreground/85">{element.text}</div> : null}
                 {element.bbox ? (
-                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  <div className="mt-1 font-mono text-xs text-muted-foreground">
                     bbox {formatBbox(element.bbox)}
                   </div>
                 ) : null}

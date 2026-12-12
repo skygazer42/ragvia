@@ -36,7 +36,7 @@ export function ModelProviderCard({ provider, onConfigure }: Readonly<ModelProvi
           <span className="sr-only">{provider.isConfigured ? '已配置' : '未配置'}</span>
         </span>
         {provider.isConfigured && modelName ? (
-          <span className="mt-0.5 block truncate font-mono text-[11.5px] leading-4 text-foreground/75">
+          <span className="mt-0.5 block truncate font-mono text-xs leading-4 text-foreground/75">
             {modelName}
           </span>
         ) : null}

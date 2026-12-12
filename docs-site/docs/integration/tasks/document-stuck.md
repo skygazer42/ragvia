@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # 文档卡住排障
 
-快速判断文档是**正常排队、可恢复失败、还是需要环境修复**，并输出可交给研发或运维的证据链。
+快速判断文档是**正常排队、可恢复失败、还是需要环境修复**，并整理诊断证据，供研发或运维排查。
 
 ## 前置条件
 
@@ -29,7 +29,7 @@ curl -s "$BASE_URL/api/v1/documents/$DOCUMENT_ID/status" \
 
 ### Step 2 — 检查解析/流水线阶段
 
-如果环境暴露 Pipeline 相关接口，查看当前处理阶段：
+如果环境提供 Pipeline 相关接口，查看当前处理阶段：
 
 ```bash
 # 查看文档处理详情（路径以 OpenAPI 为准）
@@ -95,7 +95,7 @@ flowchart TD
 
 ## 相关链接
 
-- [新租户首日上线](./go-live-tenant.md) — 确认基础路径无误
+- [新租户首日上线](./go-live-tenant.md) — 确认基本操作流程无误
 - [知识库问答](./knowledge-base-qa.md) — 处理完成后的检索验收
 - [错误码与响应体](../patterns/errors-4xx-5xx.md) — 理解返回的错误码
 - [Redoc — API 完整参考](https://skygazer42.github.io/ragvia/)

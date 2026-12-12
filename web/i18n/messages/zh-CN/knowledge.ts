@@ -257,35 +257,15 @@ const knowledgeMessages = {
     },
   },
   KnowledgeRetrievalPanel: {
-    header: {
-      badge: '索引审计',
-      title: '索引审计',
-      description: '数据集级索引一致性检查（Postgres ↔ 向量库；仅 owner/admin）',
-      currentDataset: '数据集',
-      noneSelected: '未选择',
-    },
     actions: {
-      run: '运行',
-      running: '审计中...',
-    },
-    metrics: {
-      vectorBackend: '向量后端',
-      activeDocuments: '有效文档',
-      activeChunks: '有效分块',
-      vectorIdMissing: '缺失 vector_id',
-      checkedIds: '已检查 ID',
-      missingInBackend: '后端缺失',
-      milvusSampled: 'Milvus 采样',
-      orphanSample: '孤儿样本',
+      run: '开始检查',
     },
     samples: {
       missingInBackend: '向量后端缺失样本',
       orphanIds: '孤儿向量 ID 样本',
     },
     empty: {
-      title: '初始化审计',
-      description: '运行审计以同步索引',
-      waitingForDataset: '等待选择数据集',
+      waitingForDataset: '选择单个数据集后可检查索引。',
     },
   },
   KnowledgeConnectorRunsPanel: {
@@ -301,7 +281,7 @@ const knowledgeMessages = {
       emptyValue: '—',
       title: '任务中心',
       description: '查看批量网址导入和同步记录。只显示有写权限的数据集。',
-      liveBadge: '实时',
+      liveBadge: '自动刷新',
       summary: {
         all: '全部',
         active: '进行中',

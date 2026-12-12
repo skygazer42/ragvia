@@ -207,7 +207,7 @@ test('feedback inbox preserves filters, persists archive and binds delayed regre
   await page.getByRole('button', { name: '上一条反馈' }).click()
   await expect(reader.getByRole('link', { name: '查看回归用例' })).toBeVisible()
   expect(state.writes.filter((item) => item.startsWith('case:'))).toHaveLength(1)
-  await page.getByRole('button', { name: '反哺候选', exact: true }).click()
+  await page.getByRole('button', { name: '样本与规则', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('困难负样本')
   await page
     .getByRole('dialog')

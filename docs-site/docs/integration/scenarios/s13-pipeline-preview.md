@@ -5,11 +5,11 @@ sidebar_position: 13
 
 # 场景: Pipeline 预览
 
-在文档正式落库前，预览切块与清洗效果，确认 Pipeline 配置符合预期。
+在文档正式写入数据库前，预览切块与清洗效果，确认 Pipeline 配置符合预期。
 
 ## 场景描述
 
-文档经过解析后需要经过切块（chunking）、清洗（cleaning）等 Pipeline 步骤。Pipeline 预览允许在不落库的情况下查看处理效果。
+文档解析后还要经过切块（chunking）、清洗（cleaning）等 Pipeline 步骤。Pipeline 预览可在不写入数据库的情况下查看处理效果。
 
 ## 调用时序
 

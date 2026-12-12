@@ -158,7 +158,7 @@ python scripts/regression_gate.py \
 python scripts/generate_retrieval_debt_audit.py --out runs/retrieval_debt_audit.md
 ```
 
-建议制度化节奏：
+建议按固定周期执行：
 
 - Cadence：每季度至少 1 次（建议季度首月第一周）。
 - Owner：检索负责人（主责）+ 当季 oncall（共评）。

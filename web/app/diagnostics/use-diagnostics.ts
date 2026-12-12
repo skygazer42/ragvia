@@ -137,7 +137,7 @@ export function useDiagnostics() {
     : activeDataset.isError
       ? '数据集检索配置获取失败。'
       : !hasDatasetRagContract(contract)
-        ? '数据集未配置检索参数，链路配置暂不可用。'
+        ? '这个数据集还没有设置检索参数。'
         : null
   const vectorBackend =
     text(record(health.data?.vector).backend) ??
@@ -249,7 +249,7 @@ export function useDiagnostics() {
           finishedAt: Date.now(),
         },
       })
-      if (partialErrors.length) toast.warning('预览已返回，部分链路信息未取得。')
+      if (partialErrors.length) toast.warning('预览已生成，部分检索详情加载失败。')
       else toast.success('检索预览已返回')
     } catch (error) {
       const message = formatApiError(error, '检索预览失败')

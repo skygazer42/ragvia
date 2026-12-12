@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # Ragvia 完整操作指南
 
-这是一条面向实际使用者的端到端路径：部署并登录、建立数据集、上传解析、切块索引、检索测试、带引用问答、评测回归和生产运维。模块实现与 API 字段不在这里展开，需要时沿链接进入专项文档。
+本指南按实际操作顺序介绍部署并登录、建立数据集、上传解析、切块索引、检索测试、带引用问答、评测回归和生产运维。模块实现与 API 字段不在这里展开，需要时可通过链接查看专项文档。
 
 ```mermaid
 flowchart LR
@@ -34,8 +34,8 @@ make api-ping
 
 打开 `http://localhost:3000`。默认栈运行 Web、API、Worker、PostgreSQL、Milvus、Etcd、MinIO 和 Redis 共 8 个容器。
 
-:::info 首个 owner
-已配置 `INITIAL_ADMIN_*` 时直接登录；全新空库也可在页面注册第一个 owner。若页面提示首次初始化已关闭，说明数据库已有租户或 owner，不要直接删除生产数据。完整规则见[快速开始](../ops/getting-started)。
+:::info 首次登录
+默认租户还没有成员时，API 会自动创建管理员。预设过账号就用该账号登录。否则，请在 API 容器的 `/data/admin/initial-admin.json` 或本机的 `./data/initial-admin.json` 中查看初始凭据。已有成员的租户请使用现有账号。详见[快速开始](../ops/getting-started)。
 :::
 
 源码开发使用 `make setup-host`，再分别运行 `make backend` 和 `make web`。模型地址、Windows 和独立 Worker 见[部署指南](../ops/deployment)。
@@ -46,10 +46,11 @@ make api-ping
 
 1. 打开 `/datasets`。
 2. 点击“新建数据集”。
-3. 填写名称和说明。
-4. 选择访问范围并保存。
+3. 填写名称，描述可以留空。访问权限默认为“全员可见”，敏感资料请选择“仅自己”或“部分成员”。
+4. 如需指定后续导入文档的处理方式，展开“高级设置”，勾选“自定义文档处理”。
+5. 点击“确认创建”。
 
-数据集是权限、索引、检索范围与评测的边界。敏感资料使用 `only_me` 或 `partial_members`，不要全部放入默认公开范围。
+每个数据集单独管理权限、索引、检索范围和评测。访问权限不同的资料请分开存放。
 
 ![创建并选择数据集](/screenshots/guide-create-dataset.png)
 
@@ -58,16 +59,16 @@ make api-ping
 ### Step 2：上传并建立索引
 
 1. 打开 `/knowledge/ingestion?datasetId=<dataset_id>`。
-2. 在“执行阶段”选择“解析 + 索引”。
+2. 点击“导入文档”，在“处理方式”中选择“完整入库”（解析 + 索引）。
 3. 拖入一份包含唯一测试短语的小文件。
-4. 点击“解析并建索引”。
+4. 确认目标数据集和解析配置，点击“开始完整入库”。
 5. 等待状态从 `pending`、`processing` 进入 `completed`。
 
 ![上传文档并建立索引](/screenshots/guide-ingestion.png)
 
-入库工作台统一选择数据集、数据源和执行阶段，并显示任务进度与失败状态。
+提交后可在入库页查看任务进度和失败原因。
 
-如果进入 `failed`，查看失败详情；进入 `quarantined`，到 `/knowledge/quarantine` 审核。文档长期不结束时使用[文档卡住排障](../integration/tasks/document-stuck)。
+如果进入 `failed`，查看失败详情；进入 `quarantined`，到 `/knowledge/quarantine` 审核。文档长时间未处理完成时，参见[文档卡住排障](../integration/tasks/document-stuck)。
 
 ### Step 3：检查解析与 Chunk
 
@@ -81,8 +82,8 @@ Chunk Preview 用于试验策略，正式资产仍从入库页面进入目标数
 
 ### Step 4：做检索测试
 
-1. 打开 `/knowledge` 并选择数据集。
-2. 切换到“检索测试”。
+1. 打开评测页 `/evaluations`，切换到“检索测试”。
+2. 选择数据集，确认检索范围只包含刚才上传文档的数据集。
 3. 输入文件中的唯一短语或已知答案问题。
 4. 检查命中 Chunk、来源、分数、通道和 Trace。
 
@@ -102,9 +103,9 @@ Chunk Preview 用于试验策略，正式资产仍从入库页面进入目标数
 
 ![回答中的来源与证据](/screenshots/guide-source-evidence.png)
 
-生成答案必须能回到具体文件、页码与证据片段。
+生成的答案必须能追溯到具体文件、页码与证据片段。
 
-完整闭环的验收标准：文档 `completed`、检索命中正确证据、答案与证据一致、引用可定位。API 方式见[上传后对话](../integration/scenarios/s01-upload-chat)和[知识库问答验收](../integration/tasks/knowledge-base-qa)。
+上述流程的验收标准：文档 `completed`、检索命中正确证据、答案与证据一致、引用可定位。API 方式见[上传后对话](../integration/scenarios/s01-upload-chat)和[知识库问答验收](../integration/tasks/knowledge-base-qa)。
 
 ## 3. 日常知识库运营
 
@@ -127,7 +128,7 @@ Ragvia 把“找到证据”和“生成答案”分开验收：
 
 - “检索测试”判断召回与重排是否正确。
 - 首页问答判断 LLM 是否基于证据作答。
-- 检索正确但答案错误时，检查 Prompt、上下文裁剪和 LLM，而不是为单题增加业务特判。
+- 检索正确但答案错误时，检查 Prompt、上下文裁剪和 LLM，不要为单个问题增加专门的业务判断逻辑。
 
 Dify 支持两种接入：
 
@@ -146,7 +147,7 @@ Dify 负责编排和生成，Ragvia 继续负责知识治理、检索、重排�
 4. 每次修改解析、切块、Embedding、重排或 Prompt 后重跑。
 5. 比较完成率、准确/部分准确/证据不足、证据覆盖和 P95。
 
-线上反馈在 `/knowledge/feedback` 处理，证据在 `/knowledge/evidence` 核对，报告从 `/reports` 导出。确认过的 hardcase 应回写 Golden 题集。
+在 `/knowledge/feedback` 查看用户反馈，到 `/knowledge/evidence` 核对证据。确认有误的问题可加入 Golden 题集，方便下次回归测试。报告从 `/reports` 导出。
 
 可选 KG 在 `/datasets/{dataset_id}/kg` 或 `/graph` 使用。KG 是增强通道，不替代基础检索。
 
@@ -179,7 +180,7 @@ Dify 负责编排和生成，Ragvia 继续负责知识治理、检索、重排�
 | 现象 | 首先检查 |
 |:---|:---|
 | 页面打不开 | Docker、`make ps`、Web/API 日志 |
-| 管理员无法注册 | 是否已有 owner，`INITIAL_ADMIN_*` 是否一致 |
+| 找不到管理员账号 | 检查预设账号、初始凭据文件和租户已有成员 |
 | 文档卡住 | Worker、Redis、解析器和失败详情 |
 | completed 但检索为空 | Chunk、索引、数据集范围、ACL、Embedding runtime |
 | 检索正确但回答错误 | Prompt、上下文裁剪、LLM 和引用 |

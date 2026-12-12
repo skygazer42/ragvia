@@ -233,7 +233,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
           <div className="border-b border-border/60 bg-card px-6 py-5">
             <div className="flex items-start justify-between gap-3 pr-10">
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-xs font-semibold uppercase text-muted-foreground">
                   {t('pipeline.title')}
                 </div>
                 <div className="mt-1 truncate text-lg font-bold text-foreground">
@@ -324,7 +324,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
                               </div>
                               <div
                                 className={cn(
-                                  'text-[11px] font-semibold',
+                                  'text-xs font-semibold',
                                   isActive || isDone ? 'text-foreground' : 'text-muted-foreground',
                                 )}
                               >
@@ -390,7 +390,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
                           key={item.k}
                           className="bg-card rounded-xl border border-border p-3 shadow-sm hover:shadow-md transition-shadow duration-200 motion-reduce:transition-none"
                         >
-                          <div className="mb-1 text-[11px] font-semibold text-muted-foreground">{item.k}</div>
+                          <div className="mb-1 text-xs font-semibold text-muted-foreground">{item.k}</div>
                           <div className="break-words text-xs font-mono font-medium text-foreground">{item.v}</div>
                         </div>
                       ))}
@@ -426,7 +426,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
 
                     <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                       <div className="space-y-1">
-                        <div className="text-[11px] font-semibold text-muted-foreground">{t('versions.fromLabel')}</div>
+                        <div className="text-xs font-semibold text-muted-foreground">{t('versions.fromLabel')}</div>
                         <Select
                           value={diffFrom ?? ''}
                           disabled={diffLoading}
@@ -449,7 +449,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
                       </div>
 
                       <div className="space-y-1">
-                        <div className="text-[11px] font-semibold text-muted-foreground">{t('versions.toLabel')}</div>
+                        <div className="text-xs font-semibold text-muted-foreground">{t('versions.toLabel')}</div>
                         <Select
                           value={diffTo ?? ''}
                           disabled={diffLoading}
@@ -502,7 +502,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
                           { k: t('versions.metrics.removed'), v: diff.removed_chunks },
                         ].map((x) => (
                           <div key={x.k} className="rounded-xl border border-border bg-muted/20 p-3">
-                            <div className="text-[11px] font-semibold text-muted-foreground">{x.k}</div>
+                            <div className="text-xs font-semibold text-muted-foreground">{x.k}</div>
                             <div className="mt-1 text-sm font-mono font-bold text-foreground tabular-nums">
                               {String(x.v)}
                             </div>
@@ -511,7 +511,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
 
                         {diff.changed_transforms?.length ? (
                           <div className="md:col-span-5 rounded-xl border border-border bg-background p-3">
-                            <div className="text-[11px] font-semibold text-muted-foreground">
+                            <div className="text-xs font-semibold text-muted-foreground">
                               {t('versions.metrics.changedTransforms')}
                             </div>
                             <div className="mt-2 text-xs font-mono text-foreground break-words">
@@ -521,7 +521,7 @@ function IngestionDetailContent({ open, onOpenChange, documentId }: Readonly<Ing
                         ) : null}
                       </div>
                     ) : (
-                      <div className="mt-3 text-[11px] text-muted-foreground">
+                      <div className="mt-3 text-xs text-muted-foreground">
                         {t('versions.diffHintPrefix')} <span className="font-mono">content_hash</span>{' '}
                         {t('versions.diffHintSuffix')}
                       </div>

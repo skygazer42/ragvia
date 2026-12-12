@@ -839,7 +839,7 @@ export function ChatArea({
                         {t(`retrievalModes.${retrievalMode}`)}
                         {graphEnabled && <> · {t('graphRetrieval')}</>}
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums">Top {effectiveTopK}</span>
+                      <span className="font-mono text-xs tabular-nums">Top {effectiveTopK}</span>
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
@@ -904,7 +904,7 @@ export function ChatArea({
                       />
                       <p
                         id="chat-retrieval-count-range"
-                        className="flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground"
+                        className="flex justify-between font-mono text-xs tabular-nums text-muted-foreground"
                       >
                         <span>1</span>
                         <span>{topKMaximum}</span>
@@ -1181,7 +1181,7 @@ export function ChatArea({
           ) : null}
 
           {!isWelcomeState ? (
-            <p className="hidden text-[11px] text-center text-muted-foreground/75 sm:block">
+            <p className="hidden text-xs text-center text-muted-foreground/75 sm:block">
               {t.rich('composerHelpText', {
                 slash: renderComposerSlash,
                 enter: renderComposerEnter,

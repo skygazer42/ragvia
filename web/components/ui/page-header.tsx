@@ -51,7 +51,7 @@ export function PageHeader({
   const paddingClass = compact ? 'px-1 py-2' : 'px-1 py-3'
   const gapClass = compact ? 'gap-2.5' : 'gap-3'
   const iconShellClass = compact ? 'size-7 rounded-md' : 'size-9 rounded-lg'
-  const titleClass = compact ? 'text-[19px] leading-6 tracking-[-0.02em]' : 'text-[22px] leading-7 tracking-[-0.025em]'
+  const titleClass = compact ? 'text-[19px] leading-6' : 'text-[22px] leading-7'
   const descriptionClass = compact ? 'text-[12px] leading-5' : 'text-[13px] leading-5'
   const headerIcon = renderPageHeaderIcon({
     iconImage,
@@ -91,7 +91,7 @@ export function PageHeader({
                 <div className="w-full">{title}</div>
               )}
               {badge ? (
-                <span className="inline-flex items-center rounded-md border border-foreground/10 bg-background/70 px-2.5 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-info tabular-nums">
+                <span className="inline-flex items-center rounded-md border border-foreground/10 bg-background/70 px-2.5 py-1 text-xs font-mono uppercase text-info tabular-nums">
                   {badge}
                 </span>
               ) : null}

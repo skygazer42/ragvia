@@ -783,7 +783,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             <time
               suppressHydrationWarning
               dateTime={message.created_at}
-              className="ml-auto text-[11.5px] font-normal tabular-nums text-muted-foreground"
+              className="ml-auto text-xs font-normal tabular-nums text-muted-foreground"
             >
               {new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(
                 new Date(message.created_at),
@@ -805,7 +805,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               className={
                 variant !== 'minimal'
                   ? 'text-sm font-medium text-foreground'
-                  : 'text-[11px] font-medium text-foreground/80'
+                  : 'text-xs font-medium text-foreground/80'
               }
             >
               {BRAND_NAME}
@@ -814,8 +814,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               suppressHydrationWarning
               className={
                 variant !== 'minimal'
-                  ? 'ml-auto text-[11.5px] text-muted-foreground tabular-nums'
-                  : 'text-[11px] font-medium text-muted-foreground tabular-nums'
+                  ? 'ml-auto text-xs text-muted-foreground tabular-nums'
+                  : 'text-xs font-medium text-muted-foreground tabular-nums'
               }
             >
               {new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(
@@ -850,15 +850,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-primary/75">
+                    <span className="text-xs font-bold text-primary/75">
                       {isStreaming ? '正在处理' : '处理记录'}
                     </span>
-                    <span className="rounded-full border border-primary/15 bg-background/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span className="rounded-full border border-primary/15 bg-background/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       {stepCount} 步
                     </span>
                   </div>
                   {!stepsOpen && isStreaming && latestStep ? (
-                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{latestStep}</div>
+                    <div className="mt-0.5 truncate text-xs text-muted-foreground">{latestStep}</div>
                   ) : null}
                 </div>
                 <ChevronDown
@@ -946,7 +946,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         </div>
                         <div className="p-4 space-y-4">
                           <div>
-                            <div className="text-[11px] text-muted-foreground mb-1">Message ID</div>
+                            <div className="text-xs text-muted-foreground mb-1">Message ID</div>
                             <div className="font-mono text-xs tabular-nums [overflow-wrap:anywhere] rounded-md border border-border bg-background/50 p-2 select-all">
                               {message.id}
                             </div>
@@ -973,7 +973,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         <div className="px-4 py-2.5 border-b border-border bg-muted/30">
                           <div className="text-xs font-semibold text-foreground">Raw payload</div>
                         </div>
-                        <pre className="p-4 text-[11px] font-mono tabular-nums text-muted-foreground overflow-auto max-h-56 custom-scrollbar">
+                        <pre className="p-4 text-xs font-mono tabular-nums text-muted-foreground overflow-auto max-h-56 custom-scrollbar">
                           {diagOpen ? JSON.stringify(diagnostics, null, 2) : null}
                         </pre>
                       </div>
@@ -1066,7 +1066,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                                     <div className="min-w-0 text-xs font-semibold text-foreground leading-relaxed line-clamp-3">
                                       {claim}
                                     </div>
-                                    <div className="flex-shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                                    <div className="flex-shrink-0 text-xs text-muted-foreground tabular-nums">
                                       {evidence.length} 证据
                                     </div>
                                   </div>
@@ -1100,12 +1100,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                                             <div className="flex items-start justify-between gap-3">
                                               <div className="min-w-0">
                                                 <div
-                                                  className="text-[11px] font-semibold text-foreground truncate"
+                                                  className="text-xs font-semibold text-foreground truncate"
                                                   title={documentName}
                                                 >
                                                   {documentName}
                                                 </div>
-                                                <div className="text-[11px] text-muted-foreground tabular-nums">
+                                                <div className="text-xs text-muted-foreground tabular-nums">
                                                   {citation?.page_number === undefined
                                                     ? '—'
                                                     : `P.${citation.page_number}`}
@@ -1114,7 +1114,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                                                     : null}
                                                 </div>
                                               </div>
-                                              <div className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                                              <div className="text-xs font-mono text-muted-foreground tabular-nums">
                                                 {reference.score.toFixed(3)}
                                               </div>
                                             </div>
@@ -1178,7 +1178,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <div className="flex flex-wrap items-center gap-2">
                 <div
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums',
+                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums',
                     confidenceMeta?.badgeClass,
                   )}
                 >
@@ -1191,7 +1191,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
             {!isHistory && citationPreviewRows.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground/80">
+                <div className="text-xs font-bold uppercase text-muted-foreground/80">
                   来源速览
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -1203,7 +1203,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         onClick={() => handleOpenCitation(citation)}
                         className="flex shrink-0 items-center gap-2 rounded-full border border-border/60 bg-background/70 px-3 py-1.5 text-xs text-foreground transition-colors hover:border-primary/25 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                       >
-                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
                           {idx + 1}
                         </span>
                         <span className="max-w-[180px] truncate font-medium">{citation.document_name}</span>
@@ -1278,7 +1278,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   </span>
                   <span className="min-w-0 break-words">{citation.document_name}</span>
                   {citation.page_number != null && (
-                    <span className="shrink-0 text-[11.5px] text-muted-foreground">第 {citation.page_number} 页</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">第 {citation.page_number} 页</span>
                   )}
                   <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" />
                 </button>
@@ -1301,7 +1301,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
         {!isUser && followupQuestions && followupQuestions.length > 0 && (
           <div className="mt-5 pt-3 border-t border-border/40 space-y-3">
-            <div className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground uppercase opacity-80">
+            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase opacity-80">
               继续追问
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1336,7 +1336,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               )}
             >
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground/80">
+                <div className="text-xs font-bold uppercase text-muted-foreground/80">
                   来源与证据
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
@@ -1344,12 +1344,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   {claimEvidenceCount > 0 ? ` · ${claimEvidenceCount} 条结论证据` : ''}
                 </div>
               </div>
-              <span className="text-[11px] text-muted-foreground">展开详情</span>
+              <span className="text-xs text-muted-foreground">展开详情</span>
             </summary>
             <div className="space-y-4 border-t border-border/50 px-4 py-4">
               {!isHistory && citationRows.length > 0 && (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground/80">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase text-muted-foreground/80">
                     <Database className="size-3" />
                     参考来源
                   </div>
@@ -1364,10 +1364,10 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               {claimEvidenceCount > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground/80">
+                    <div className="text-xs font-bold uppercase text-muted-foreground/80">
                       结论证据
                     </div>
-                    <div className="text-[11px] text-muted-foreground">{claimEvidenceCount} 条</div>
+                    <div className="text-xs text-muted-foreground">{claimEvidenceCount} 条</div>
                   </div>
                   <div className="space-y-3">
                     {claimEvidence?.slice(0, 6).map((item, idx) => {
@@ -1377,7 +1377,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         <div key={`${idx}:${claim}`} className="rounded-xl border border-border/60 bg-card/70 p-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 text-sm font-medium leading-6 text-foreground/90">{claim}</div>
-                            <div className="shrink-0 text-[11px] text-muted-foreground">{evidence.length} 证据</div>
+                            <div className="shrink-0 text-xs text-muted-foreground">{evidence.length} 证据</div>
                           </div>
 
                           {evidence.length ? (
@@ -1406,19 +1406,19 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                                     <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0">
                                         <div
-                                          className="truncate text-[11px] font-semibold text-foreground"
+                                          className="truncate text-xs font-semibold text-foreground"
                                           title={documentName}
                                         >
                                           {documentName}
                                         </div>
-                                        <div className="text-[11px] text-muted-foreground tabular-nums">
+                                        <div className="text-xs text-muted-foreground tabular-nums">
                                           {citation?.page_number === undefined ? '—' : `P.${citation.page_number}`}
                                           {reference.start_char !== null && reference.end_char !== null
                                             ? ` · ${reference.start_char}-${reference.end_char}`
                                             : null}
                                         </div>
                                       </div>
-                                      <div className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                                      <div className="text-xs font-mono text-muted-foreground tabular-nums">
                                         {reference.score.toFixed(3)}
                                       </div>
                                     </div>
@@ -1450,7 +1450,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               type="button"
               onClick={handleCopy}
               aria-label={copied ? 'Copied' : 'Copy message'}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-[11.5px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? '已复制' : '复制回答'}
@@ -1460,7 +1460,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <summary
                   className={cn(
                     'cursor-pointer list-none [&::-webkit-details-marker]:hidden',
-                    'inline-flex min-h-8 items-center gap-1.5 rounded-sm text-[11.5px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11',
+                    'inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11',
                   )}
                 >
                   <Star className="size-3.5" />
@@ -1497,7 +1497,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 </div>
                 {rating != null && rating <= 2 ? (
                   <div className="flex flex-wrap items-center gap-2 border-t border-border/50 px-4 py-3">
-                    <span className="mr-1 text-[11px] text-muted-foreground">主要问题</span>
+                    <span className="mr-1 text-xs text-muted-foreground">主要问题</span>
                     {(
                       [
                         ['retrieval_miss', '没找到'],
@@ -1510,7 +1510,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         type="button"
                         size="sm"
                         variant={feedbackRecord?.category === category ? 'default' : 'outline'}
-                        className="h-7 rounded-full px-3 text-[11px]"
+                        className="h-7 rounded-full px-3 text-xs"
                         disabled={ratingSending}
                         onClick={() => submitFeedbackCategory(category)}
                       >
@@ -1523,8 +1523,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   <div className="border-t border-border/50 px-4 py-3">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-foreground">已写入 expert loop</div>
-                        <div className="text-[11px] text-muted-foreground font-mono">
+                        <div className="text-xs font-medium text-foreground">已写入 expert loop</div>
+                        <div className="text-xs text-muted-foreground font-mono">
                           feedback_id={feedbackRecord.id}
                         </div>
                       </div>
@@ -1644,7 +1644,7 @@ const CitationCard = memo(function CitationCard({
           className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <div className="flex items-start gap-3">
-            <span className="flex-shrink-0 w-5 h-5 bg-secondary text-primary border border-border rounded flex items-center justify-center text-[11px] font-bold group-hover/card:bg-primary group-hover/card:text-primary-foreground transition-colors">
+            <span className="flex-shrink-0 w-5 h-5 bg-secondary text-primary border border-border rounded flex items-center justify-center text-xs font-bold group-hover/card:bg-primary group-hover/card:text-primary-foreground transition-colors">
               {index + 1}
             </span>
             <div className="flex-1 min-w-0 space-y-1">
@@ -1663,14 +1663,14 @@ const CitationCard = memo(function CitationCard({
 
         <div className="flex flex-wrap items-center gap-2 mt-2 pt-1">
           <span
-            className="bg-secondary/50 border border-border text-muted-foreground px-1.5 py-0.5 rounded text-[11px]"
+            className="bg-secondary/50 border border-border text-muted-foreground px-1.5 py-0.5 rounded text-xs"
             title={citationScoreTitle}
           >
             综合分 {relevanceScore}
           </span>
           {secondaryScore !== undefined ? (
             <span
-              className="bg-secondary/35 border border-border/70 text-muted-foreground px-1.5 py-0.5 rounded text-[11px]"
+              className="bg-secondary/35 border border-border/70 text-muted-foreground px-1.5 py-0.5 rounded text-xs"
               title={citationScoreTitle}
             >
               {secondaryScore.label} {secondaryScore.value}
@@ -1684,7 +1684,7 @@ const CitationCard = memo(function CitationCard({
                 setViewerOpen(true)
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium',
+                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
                 'border border-border bg-background/60 text-foreground/80',
                 'hover:bg-muted/40 hover:text-foreground transition-colors',
               )}

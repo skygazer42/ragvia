@@ -64,7 +64,7 @@ NEXT_PUBLIC_API_URL=http://<your-host-ip>:8000
 
 ## 5. CORS（跨域）说明
 
-后端通过 `CORS_ORIGINS` 控制允许的来源；开发环境会自动扩展 `localhost/127.0.0.1/0.0.0.0` 的同端口别名，减少本地联调摩擦。
+后端通过 `CORS_ORIGINS` 控制允许的来源；开发环境会自动扩展 `localhost/127.0.0.1/0.0.0.0` 的同端口别名，方便本地联调。
 
 如果遇到 CORS 报错，优先检查：
 
@@ -84,7 +84,7 @@ pnpm run verify
 
 ### 6.2 最快可达性检查：`api-ping`（推荐）
 
-当你怀疑「前端没打到正确的后端 / 后端没起来 / 反向代理返回了 HTML」时，优先跑这个：
+怀疑「前端未请求到正确的后端 / 后端未启动 / 反向代理返回了 HTML」时，优先运行：
 
 ```bash
 # 从“前端视角”检查（使用 NEXT_PUBLIC_API_URL 解析逻辑）
@@ -139,4 +139,4 @@ make openapi-check
 - Backend Meta
 - Frontend Env（API_BASE_URL 等）
 
-用于快速判断“前端是否在打到正确的后端”。
+用于快速判断“前端是否请求了正确的后端”。

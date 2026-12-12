@@ -101,7 +101,7 @@ export function AblationParameterImpactPanel({
           </div>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">本页已加载的完成运行 · 仅作关联观察</p>
         </div>
-        <div className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-medium text-warning">
+        <div className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
           观测相关 · {metricKey}
         </div>
       </div>
@@ -129,7 +129,7 @@ export function AblationParameterImpactPanel({
                     <div className="truncate font-mono font-semibold text-foreground" title={row.key}>
                       {row.key}
                     </div>
-                    <div className="mt-1 text-[11px] text-muted-foreground">
+                    <div className="mt-1 text-xs text-muted-foreground">
                       {row.values} 个取值 · {row.observations} 次运行观测
                     </div>
                   </div>
@@ -138,7 +138,7 @@ export function AblationParameterImpactPanel({
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-background">
                   <div className="h-full rounded-full bg-warning" style={{ width: `${width}%` }} />
                 </div>
-                <div className="mt-2 grid gap-2 text-[11px] text-muted-foreground sm:grid-cols-2">
+                <div className="mt-2 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                   <div className="rounded-lg bg-background px-2 py-1">
                     最高均值 <span className="[overflow-wrap:anywhere] font-mono text-foreground">{row.bestLabel}</span>{' '}
                     · {row.bestMetric.toFixed(4)}

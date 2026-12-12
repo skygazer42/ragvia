@@ -12,6 +12,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
+import { dialogOverlayClassName, dialogSurfaceClassName } from '@/components/ui/dialog'
 import type { RadixRef } from '@/lib/radix-utils'
 
 const AlertDialog = AlertDialogPrimitive.Root
@@ -24,10 +25,7 @@ const AlertDialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
     ref={ref}
-    className={cn(
-      'fixed inset-0 z-50 bg-black/45 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=closed]:duration-100 data-[state=open]:ease-[var(--ease-out-expo)] data-[state=closed]:ease-[var(--ease-exit)] data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none',
-      className,
-    )}
+    className={cn(dialogOverlayClassName, className)}
     {...props}
   />
 ))
@@ -41,10 +39,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
-      className={cn(
-        'fixed left-[50%] top-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-md translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-[var(--radius)] border border-foreground/15 bg-popover text-popover-foreground px-6 py-5 shadow-strong data-[state=open]:animate-popover-in data-[state=closed]:animate-popover-out data-[state=open]:motion-reduce:animate-none data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none',
-        className,
-      )}
+      className={cn(dialogSurfaceClassName, 'max-w-md', className)}
       {...props}
     />
   </AlertDialogPortal>
@@ -67,7 +62,7 @@ const AlertDialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Title
     ref={ref}
-    className={cn('text-base font-semibold leading-6 tracking-[-0.01em] text-balance', className)}
+    className={cn('min-w-0 text-base font-semibold leading-6 text-balance [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ))

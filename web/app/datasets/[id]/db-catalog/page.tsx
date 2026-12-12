@@ -503,12 +503,12 @@ function DatasetDbCatalogWorkspace({ datasetId }: Readonly<{ datasetId: string }
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-foreground dark:text-foreground">表资产</div>
-                      <div className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                      <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
                         最多显示 {DB_CATALOG_LIST_LIMIT} 张表，可搜索或按引擎筛选。
                       </div>
                     </div>
                     {catalogTablesQuery.data !== undefined && (
-                      <Badge variant="outline" className="shrink-0 rounded-lg font-mono text-[11px]">
+                      <Badge variant="outline" className="shrink-0 rounded-lg font-mono text-xs">
                         {items.length}/{catalogTablesQuery.data.total}
                       </Badge>
                     )}

@@ -214,7 +214,7 @@
 }
 .optionText small {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 15px;
   color: hsl(var(--muted-foreground) / 0.8);
   overflow: hidden;
@@ -228,10 +228,9 @@
   padding-top: 4px;
 }
 .optionGroupLabel {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;
-  letter-spacing: 0.02em;
   padding: 4px 8px 3px 28px;
   color: hsl(var(--muted-foreground));
 }
@@ -258,7 +257,7 @@
   padding-inline: 4px;
   border-radius: 4px;
   background: hsl(var(--muted));
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 .applied {
@@ -589,7 +588,7 @@
   border-radius: 4px;
   background: hsl(var(--surface-2) / 0.65);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 17px;
   color: hsl(var(--muted-foreground));
   white-space: nowrap;

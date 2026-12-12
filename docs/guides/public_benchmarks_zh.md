@@ -4,7 +4,7 @@
 
 更主流、也更可复现的做法是：
 - **统一评测格式**（`mimirq.regression_cases.v1`）
-- 提供 1～2 个 **可公开下载** 的 benchmark（用户自行下载，不把大语料塞进 repo）
+- 提供 1～2 个 **可公开下载** 的 benchmark（用户自行下载，不把大语料放入 repo）
 - 让 benchmark 跑通你们的真实检索栈：**Postgres + Milvus + Embeddings + Hybrid fusion**，并支持 nightly 回归与 ablations
 
 本指南给出一套中文主导的默认公开基准：**MIRACL-zh pool v1（主）**，并以 **Ollama/bge-m3** 作为最容易复现的 embedding 方案。
@@ -21,7 +21,7 @@
 
 为什么是 “pool-corpus”：
 - MIRACL 全量中文语料是百万级 passage；把全量语料当 nightly 基准会让“每天回归”变成“每天建库”
-- pool 的策略是：**保留每个 query 的正例 passage（qrels）** + **确定性采样一批负例**，把语料规模冻结到一个“小时级能回归”的范围
+- pool 的策略是：**保留每个 query 的正例 passage（qrels）** + **确定性采样一批负例**，将语料规模固定下来，使回归可在小时级完成
 
 ### 副跑：CFEVER dev evidence v1（覆盖 B）
 

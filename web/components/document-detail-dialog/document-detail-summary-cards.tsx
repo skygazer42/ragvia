@@ -126,7 +126,7 @@ export function DocumentDetailSummaryCards({
         iconSurface="icon-surface-governance"
         aside={
           rulePacks !== undefined && rulePacks.length > 0 ? (
-            <span className="shrink-0 rounded-full border border-border/60 bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">
+            <span className="shrink-0 rounded-full border border-border/60 bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
               {t('cards.governance.packsCount', { count: rulePacks.length })}
             </span>
           ) : null

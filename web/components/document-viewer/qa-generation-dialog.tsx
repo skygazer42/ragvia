@@ -96,7 +96,7 @@ export function QAGenerationDialog({
             />
           </label>
 
-          <div className="text-[11px] text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             生成的切片带有 <span className="font-mono">file_type=qa</span> 元数据，可通过{' '}
             <span className="font-mono">metadata_filter</span> 筛选。
           </div>
@@ -110,9 +110,9 @@ export function QAGenerationDialog({
                     key={`${preview.question}-${preview.answer}`}
                     className="rounded-lg border border-border/60 bg-muted/10 p-2"
                   >
-                    <div className="text-[11px] text-muted-foreground">问题</div>
+                    <div className="text-xs text-muted-foreground">问题</div>
                     <div className="whitespace-pre-wrap text-xs text-foreground">{preview.question}</div>
-                    <div className="mt-2 text-[11px] text-muted-foreground">回答</div>
+                    <div className="mt-2 text-xs text-muted-foreground">回答</div>
                     <div className="whitespace-pre-wrap text-xs text-foreground">{preview.answer}</div>
                   </div>
                 ))}

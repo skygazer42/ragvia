@@ -108,11 +108,11 @@ function SimilarityHeatmapPanel({
             <div className="truncate text-sm font-semibold text-foreground">
               {primaryEntry.xCollectionLabel}（X 轴）
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
+            <div className="mt-0.5 text-xs text-muted-foreground">
               {displayLabels.xLabels.length} 项 × {displayLabels.yLabels.length} 项
             </div>
           </div>
-          <div className="hidden text-[11px] text-muted-foreground sm:block">点击单元格查看详情</div>
+          <div className="hidden text-xs text-muted-foreground sm:block">点击单元格查看详情</div>
         </div>
 
         <div className="min-h-0 flex-1 p-3">

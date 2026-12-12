@@ -1,6 +1,6 @@
 # Marker（启发式服务）解析器集成
 
-Ragvia 支持将 **Marker** 作为可选 PDF 高级解析后端，通过 **独立服务** 输出 Markdown（可含图片引用）。这种方式不会把 `torch/ocr` 等重依赖塞进 Ragvia 主后端镜像。
+Ragvia 支持将 **Marker** 作为可选 PDF 高级解析后端，通过 **独立服务** 输出 Markdown（可含图片引用）。这种方式不会将 `torch/ocr` 等重依赖引入 Ragvia 主后端镜像。
 
 ## 启用方式
 
@@ -24,7 +24,7 @@ MARKER_TIMEOUT_SEC=600
 
 - `marker` 这条服务链路没有观测到本地 GPU 分配
 - 可按 **CPU-only parser** 部署
-- 仍建议独立容器运行，避免把 OCR / PDF 依赖塞进主后端镜像
+- 仍建议在独立容器中运行，避免将 OCR / PDF 依赖引入主后端镜像
 
 ## 使用方式
 

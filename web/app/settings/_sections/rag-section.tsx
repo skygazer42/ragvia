@@ -50,7 +50,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
               className={styles.rangeInput}
               style={{ '--range-pct': `${((rag.retrieval_top_k - 1) / 19) * 100}%` } as CSSProperties}
             />
-            <p className="mt-1 text-[11.5px] leading-4 text-muted-foreground">每次检索返回的最相关片段数</p>
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">每次检索返回的最相关片段数</p>
           </div>
 
           <div>
@@ -73,7 +73,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
               className={styles.rangeInput}
               style={{ '--range-pct': `${rag.similarity_threshold * 100}%` } as CSSProperties}
             />
-            <p className="mt-1 text-[11.5px] leading-4 text-muted-foreground">过滤相关性低于此值的片段</p>
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">过滤相关性低于此值的片段</p>
           </div>
         </div>
 
@@ -85,7 +85,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
                 对应 hybrid / keyword 模式；关闭后将不再构建或使用 BM25 索引，省内存但可能降低精确词召回质量
               </InlineHelp>
             </div>
-            <p className="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">
+            <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
               启用关键词通道，提升标题、编号与术语精确匹配
             </p>
           </div>
@@ -108,7 +108,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
                   对候选片段二次排序，通常可提升复杂问题质量，但会增加检索延迟和模型调用成本
                 </InlineHelp>
               </h3>
-              <p className="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">
+              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                 开启后将作为默认重排配置，并同步至实验页
               </p>
             </div>
@@ -200,7 +200,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
                 />
               ) : null}
             </div>
-            <p className="mt-1 text-[11.5px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">
               {contract.size_note ?? `目标${unit}数`}
             </p>
           </div>
@@ -235,7 +235,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
                 />
               ) : null}
             </div>
-            <p className="mt-1 text-[11.5px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">
               {contract.overlap_role === 'ignored'
                 ? '此策略不使用重叠'
                 : (contract.overlap_note ?? `相邻重叠${unit}数`)}
@@ -253,7 +253,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
               value={rag.chunk_min_chars}
               onValueChange={(value) => updateRag({ chunk_min_chars: value })}
             />
-            <p className="mt-1 text-[11.5px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">
               丢弃过短分块
               <InlineHelp label="最小分块长度说明">0 表示关闭；图片和表格分块会尽量保留，避免误删结构化内容</InlineHelp>
             </p>
@@ -271,7 +271,7 @@ export function RagSection({ rag, updateRag }: Readonly<RagSectionProps>) {
                   召回命中图片证据时在答案末尾附上图片引用，只影响展示，不改变解析或索引
                 </InlineHelp>
               </h3>
-              <p className="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">命中图片证据时在答案末尾附带引用</p>
+              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">命中图片证据时在答案末尾附带引用</p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <div className="flex items-center gap-2">

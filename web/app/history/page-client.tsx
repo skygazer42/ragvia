@@ -803,7 +803,7 @@ function HistoryPageContent() {
                             )}
                           </Button>
                         ) : isReadingConversations || isConversationPageError ? null : (
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {conversationSearchTerm.length > 0 ? '已加载全部匹配记录' : '已加载全部历史'}
                           </span>
                         )}
@@ -1152,7 +1152,7 @@ function HistoryMainEmptyState({
         steps={[
           { index: '01', title: '回看多轮对话', description: '按时间浏览记录，继续已有问答。' },
           { index: '02', title: '核对回答引用', description: '从回答下方打开原文，核对来源。' },
-          { index: '03', title: '按需查看追踪', description: '在对话操作菜单中查看检索与生成链路。' },
+          { index: '03', title: '查看回答依据', description: '在对话菜单中查看检索和生成记录。' },
         ]}
       />
     </section>

@@ -296,10 +296,10 @@ describe('feedback inbox', () => {
     })
     const container = renderPage()
     await ready(container)
-    await click(button(container, '反哺候选'))
+    await click(button(container, '样本与规则'))
     const dialog = document.querySelector('[role="dialog"]')!
     const description = document.getElementById(dialog.getAttribute('aria-describedby')!)!
-    expect(description.textContent).toContain('不高于 2 分，最多 200 条反馈')
+    expect(description.textContent).toContain('不高于 2 分的反馈，最多读取 200 条')
     expect(description.textContent).not.toContain('industrial_control')
     expect(dialog.querySelector('small')?.textContent).toContain('规则集标识：industrial_control')
   })

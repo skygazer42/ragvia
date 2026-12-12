@@ -42,9 +42,11 @@ LLM_API_KEY=<your-siliconflow-api-key>
 | `INITIAL_ADMIN_USERNAME` | 可选，首次自动创建 owner 的用户名 |
 | `INITIAL_ADMIN_PASSWORD` | 本地可用的密码来源 |
 | `INITIAL_ADMIN_PASSWORD_FILE` | 生产推荐的文件 / Secret 密码来源，与明文密码二选一 |
-| `INITIAL_REGISTRATION_TOKEN` | 不使用自动管理员时的可选手工首登保护 |
+| `INITIAL_ADMIN_CREDENTIALS_FILE` | 自动生成的管理员凭据保存路径，本机默认为 `./data/initial-admin.json` |
+| `INITIAL_ADMIN_CREDENTIALS_FILE_DOCKER` | Compose 中 API 容器内的凭据路径，默认为 `/data/admin/initial-admin.json` |
+| `INITIAL_REGISTRATION_TOKEN` | 仅用于允许首次注册时的令牌校验 |
 
-只要填写任意 `INITIAL_ADMIN_*`，就必须同时提供邮箱、用户名以及恰好一种密码来源。多实例首次启动必须使用相同值，成功后统一删除。
+默认租户还没有成员时，API 会自动创建管理员。只修改凭据保存路径，不需要另填账号和密码。要指定账号，请同时提供邮箱、用户名，并在明文密码和密码文件中选一种。多实例部署时，各实例的账号和密码配置必须一致。初始化成功后，统一移除这些登录信息，保留凭据路径配置。
 
 ## 数据与任务依赖
 

@@ -22,7 +22,7 @@ erDiagram
 
 ## 生命周期状态
 
-数据集本身没有显式 `status` 字段，但通过 API 操作存在逻辑生命周期：
+数据集本身没有显式 `status` 字段，但有逻辑上的生命周期，可通过以下 API 操作管理：
 
 ```mermaid
 stateDiagram-v2

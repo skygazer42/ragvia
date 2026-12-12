@@ -126,9 +126,9 @@ const FIELDS: Record<string, [string, string, string?]> = {
   governance_drop_low_density: ['过滤低密度内容', '过滤有效信息过少的文档'],
   governance_drop_low_density_threshold: ['内容密度阈值', '有效内容的最低占比'],
   governance_quarantine_on_drop: ['过滤后进入隔离队列', '保留被过滤的文档以便复核'],
-  parse_fallback_enabled: ['解析兜底', '解析失败或内容不足时尝试其他方式'],
-  parse_fallback_max_retries: ['兜底重试上限', '限制解析兜底的重试次数', '次'],
-  parse_fallback_min_content_chars: ['解析最短内容', '触发解析兜底的内容长度', '字符'],
+  parse_fallback_enabled: ['备用解析方式', '解析失败或正文过短时，尝试其他解析方式'],
+  parse_fallback_max_retries: ['最多重试次数', '使用备用解析方式的次数上限', '次'],
+  parse_fallback_min_content_chars: ['最少正文字数', '正文少于此长度时尝试备用解析方式', '字符'],
 }
 
 export function profileField(key: string) {

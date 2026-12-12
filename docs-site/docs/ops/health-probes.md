@@ -52,10 +52,10 @@ GET /api/v1/health/ready
 }
 ```
 
-公开 readiness 故意不暴露具体依赖错误，适合作为 `readinessProbe` 与 `startupProbe`。它会检查数据库、当前向量后端、Redis、启用的对象存储，以及被配置为 readiness 必需的运行时预热。
+公开 readiness 不返回具体依赖错误，适合作为 `readinessProbe` 与 `startupProbe`。它会检查数据库、当前向量后端、Redis、启用的对象存储，以及被配置为 readiness 必需的运行时预热。
 
 :::note 模型服务不在默认 readiness 中
-LLM、Embedding 与 Reranker 的外部调用不由该公开探针证明。部署验收仍需上传小文档并完成一次真实检索或问答。
+该公开探针不能证明 LLM、Embedding 与 Reranker 的外部调用可用。部署验收仍需上传小文档并完成一次真实检索或问答。
 :::
 
 ## 管理员明细

@@ -786,7 +786,7 @@ export function RetrievePreviewPanel({
               selectedDatasetId={selectedDatasetId ?? undefined}
               aggregateDocuments={aggregateDocuments}
               aggregateChunks={aggregateChunks}
-              compact
+              scopeLabel={scopeLabel}
             />
           ) : null}
         </div>

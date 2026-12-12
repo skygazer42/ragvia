@@ -268,7 +268,7 @@
   border-radius: 5px;
   background: color-mix(in srgb, hsl(var(--status-ink)) 8%, hsl(var(--card)));
   color: hsl(var(--status-ink));
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 19px;
   white-space: nowrap;
 }
@@ -299,7 +299,7 @@
   border: 1px solid hsl(var(--border));
   border-radius: 4px;
   background: color-mix(in srgb, hsl(var(--icon-code)) 8%, hsl(var(--card)));
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 19px;
 }
 .notice {

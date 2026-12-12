@@ -34,9 +34,9 @@ python scripts/backfill_milvus_bm25.py --tenant-id TENANT_UUID --dataset-id DATA
 
 省略 `--dataset-id` 会覆盖该租户的可检索发布语料。回填排除草稿、禁用、归档和已退出流水线版本的分块，并沿用 `RETRIEVAL_REBUILD_MAX_CHUNKS` 上限；超限时应缩小范围或在维护窗口显式调整有界上限。写入按稳定分块 ID 幂等 upsert，空语料的显式回填会初始化空全文集合。
 
-回填不删除或迁移已有语义向量，不调用模型服务，也不自动清理旧遗留全文记录。正常修改、禁用、删除、保留期和索引审计重放使用同一个原生全文所有者。跨 PostgreSQL/Milvus 的提交仍遵守既有索引一致性和失败重放政策。
+回填不删除或迁移已有语义向量，不调用模型服务，也不自动清理旧遗留全文记录。正常修改、禁用、删除、保留期和索引审计重放共用同一个负责原生全文的组件。跨 PostgreSQL/Milvus 的提交仍遵守既有索引一致性和失败重放政策。
 
-成功的 apply 会按既有缓存修订机制更新所涉文档和数据集的更新时间，并提交该工具拥有的事务，使 API worker 的候选、语义和回答缓存使用新修订。dry-run 不修改这些时间戳；原生批次失败不会发布成功修订。
+成功的 apply 会按既有缓存修订机制更新所涉文档和数据集的更新时间，并提交由该工具管理的事务，使 API worker 的候选、语义和回答缓存使用新修订。dry-run 不修改这些时间戳；原生批次失败不会发布成功修订。
 
 新上传可初始化原生集合，但不会替已有文档完成历史回填。在全文集合缺失或 schema/analyzer 不匹配时，检索返回 `BM25_INDEX_NOT_READY`（HTTP 503）；读取不会自动创建空集合并假称迁移完成。既有不匹配集合不会被覆盖，应显式配置新全文集合并回填。
 
@@ -46,7 +46,7 @@ python scripts/backfill_milvus_bm25.py --tenant-id TENANT_UUID --dataset-id DATA
 
 - 移除 `rank-bm25` 和生产代码中的 BM25Retriever。
 - 移除本地缓存、懒构建、启动重建相关的 `BM25_LAZY_BUILD_*`、`BM25_STARTUP_BUILD_*`、`BM25_EAGER_UPSERT_MAX_CHUNKS`、`BM25_CACHE_MAX_TENANTS`。
-- 共享分词配置现名为 `LEXICAL_TOKENIZE_*`，用于轻量查询匹配、融合及聊天记忆；旧环境里的 `BM25_TOKENIZE_*` 需迁移到同后缀新名称，算法、默认值和约束保持。Milvus BM25 仍由集合 analyzer 分词。
+- 共享分词配置现名为 `LEXICAL_TOKENIZE_*`，用于轻量查询匹配、融合及聊天记忆；旧环境里的 `BM25_TOKENIZE_*` 需迁移到同后缀新名称，算法、默认值和约束保持不变。Milvus BM25 仍由集合 analyzer 分词。
 - 聊天记忆只检索当前租户、当前会话的最近消息，由数据库关键词计分；无匹配不会补入无关历史，`LONG_TERM_MEMORY_MAX_MESSAGES` 必须大于零。
 
 Milvus 的统计范围和 analyzer 与原进程内 BM25 不同，排序不保证逐项一致，应使用项目现有评测查询验证召回。当前虚拟环境里已安装的包不会因 requirements 变化自动卸载；使用新环境或重建镜像核对依赖和占用。

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
 const webRoot = path.resolve(scriptsDir, '..')
 const appRoot = path.join(webRoot, 'app')
+const publicRoot = path.join(webRoot, 'public')
 const ignoredDirectories = new Set(['.next', '.next_build', 'coverage', 'node_modules', 'test-results'])
 
 function walk(directory, predicate) {
@@ -57,6 +58,8 @@ for (const sourcePath of sourceFiles) {
       const pathWithoutQuery = target.split(/[?#]/, 1)[0]
       const pathname = pathWithoutQuery === '/' ? pathWithoutQuery : pathWithoutQuery.replace(/\/$/, '')
       if (pagePatterns.some((pattern) => pattern.test(pathname))) continue
+      const asset = path.join(publicRoot, pathname)
+      if (asset.startsWith(publicRoot + path.sep) && fs.statSync(asset, { throwIfNoEntry: false })?.isFile()) continue
 
       const line = source.slice(0, match.index).split('\n').length
       failures.push(`${path.relative(webRoot, sourcePath)}:${line} -> ${target}`)
@@ -65,9 +68,9 @@ for (const sourcePath of sourceFiles) {
 }
 
 if (failures.length > 0) {
-  console.error('[internal-routes] FAIL: internal navigation targets without a Next.js page:')
+  console.error('[internal-routes] FAIL: missing Next.js page or public file:')
   for (const failure of failures) console.error(`- ${failure}`)
   process.exitCode = 1
 } else {
-  console.log('[internal-routes] OK: all literal internal navigation targets resolve to a page')
+  console.log('[internal-routes] OK: all literal internal targets resolve to a page or public file')
 }

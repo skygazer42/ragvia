@@ -769,7 +769,7 @@ export function ChunkList({ mobileView }: Readonly<{ mobileView?: 'original' | '
                 </span>
                 {previewData === null ? null : <span className={styles.metadata}>{previewData.total_chunks}</span>}
                 {matchesLabel ? (
-                  <span className="truncate font-mono text-[10.5px] text-muted-foreground">{matchesLabel}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{matchesLabel}</span>
                 ) : null}
               </div>
               <div className={styles.listToolRow}>

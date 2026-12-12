@@ -1151,7 +1151,7 @@ export function RagvizSimilarityWorkbench() {
                 {mainView === 'heatmap' && primaryEntry ? (
                   <div className="mt-4 border-t border-sidebar-border/60 pt-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                      <div className="text-xs font-medium uppercase text-muted-foreground">
                         选中单元
                       </div>
                       {selectedCellDetails ? (
@@ -1239,7 +1239,7 @@ export function RagvizSimilarityWorkbench() {
                         ) : null}
                       </div>
                     ) : (
-                      <div className="rounded-[1.1rem] border border-dashed border-border/36 bg-card/54 p-4 text-xs leading-5 text-muted-foreground/70">
+                      <div className="rounded-[1.1rem] border border-dashed border-border/36 bg-card/54 p-4 text-xs leading-5 text-muted-foreground">
                         选择热力图单元格以查看详情。
                       </div>
                     )}

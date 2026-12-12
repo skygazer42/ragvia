@@ -12,7 +12,7 @@ const guides = {
     stepsHeading: '检索诊断维度',
     steps: [
       { index: '01', title: '召回与引用核对', description: '对照各通道候选与最终引用，查看返回的来源片段。' },
-      { index: '02', title: '检索链路与耗时', description: '沿过滤、融合与重排过程，核对配置和执行耗时。' },
+      { index: '02', title: '检索链路与耗时', description: '查看过滤、融合和重排各自的配置与耗时。' },
       { index: '03', title: '相关性与安全评分', description: '查看实际返回的质量读数，未返回的评分保持未知。' },
     ],
   },

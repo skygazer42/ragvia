@@ -1,16 +1,16 @@
 # Evidence Retrieval Gate（Retrieval-only 回归门禁）
 
-这个 Gate 的目标是把 “Evidence API 的检索质量” 变成 **可回归、可量化、可在 CI 强制执行** 的 SLO。
+本 Gate 旨在为 Evidence API 的检索质量设定 **可回归、可量化、可在 CI 强制执行** 的 SLO。
 
 适用范围：
-- **只做召回证据**（`POST /api/v1/rag/retrieve`）
+- **只召回证据**（`POST /api/v1/rag/retrieve`）
 - 不依赖回答生成，不依赖 RAGAS/LLM（更适合 CI 与快速迭代）
 
 ---
 
 ## 1) 关键指标（retrieval-only）
 
-这些指标都基于回归用例中的 `reference_sources`（ground truth chunk_id）与检索输出的 `citations[].chunk_id` 对比得到：
+这些指标均通过对比回归用例中的 `reference_sources`（ground truth chunk_id）与检索输出的 `citations[].chunk_id` 计算得出：
 
 - `retrieval_recall`：召回率（命中证据 chunk 的比例）
 - `retrieval_hit_at_{k}`：Hit@K（Top-K 是否命中至少一个证据）

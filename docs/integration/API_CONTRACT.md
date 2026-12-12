@@ -23,7 +23,7 @@ pnpm run api-check
 
 1. `web/scripts/check-api-contract.mjs`：前端代码里出现的 API 调用，必须在后端存在对应路由（防止“前端调了不存在的接口”）。
 2. `web/scripts/check-api-coverage.mjs` 检查 `app/api/v1/*`（含 KG）面向浏览器的路由是否在 `web/lib/api/` 中有对应调用。
-3. `web/scripts/check-api-types-drift.mjs`：**字段级类型漂移检测**。报告 `web/lib/api/*.ts` 中仍手写 response/request 类型（而非消费生成类型 `@/types/backend`）的模块——这些手写类型在后端 schema 变更时会静默漂移。默认 **warning 级**（exit 0，不阻断 CI）；`cd web && node scripts/check-api-types-drift.mjs --strict --baseline scripts/api-types-drift-baseline.json`（即 `pnpm -C web api-types-drift`）会在手写类型模块数超过 baseline 时失败。随迁移推进应逐步收紧 `web/scripts/api-types-drift-baseline.json` 棘轮基线。
+3. `web/scripts/check-api-types-drift.mjs`：**字段级类型漂移检测**。报告 `web/lib/api/*.ts` 中仍手写 response/request 类型（而非使用生成类型 `@/types/backend`）的模块；这些手写类型在后端 schema 变更时会静默漂移。默认 **warning 级**（exit 0，不阻断 CI）；`cd web && node scripts/check-api-types-drift.mjs --strict --baseline scripts/api-types-drift-baseline.json`（即 `pnpm -C web api-types-drift`）会在手写类型模块数超过 baseline 时失败。随迁移推进应逐步收紧 `web/scripts/api-types-drift-baseline.json` 棘轮基线。
 
 ## 开发约定（新增/修改接口时）
 
@@ -38,4 +38,4 @@ pnpm run api-check
 
 ## 手写类型迁移进度（drift 治理）
 
-`check-api-types-drift.mjs` 给出仍手写类型的模块清单作为治理 baseline。已迁移到生成类型的模块：`pipeline.ts`（BuiltinProcessingScript）、`industry-rules.ts`（全部 10 类型）。待迁移长尾（按手写类型数）：`settings.ts`、`rag.ts`、`evaluation.ts`、`parsing.ts`、`prompts.ts` 等——这些需要后端先补齐对应 `response_model`/schema 后再迁。
+`check-api-types-drift.mjs` 给出仍手写类型的模块清单作为治理 baseline。已迁移到生成类型的模块：`pipeline.ts`（BuiltinProcessingScript）、`industry-rules.ts`（全部 10 类型）。尚待迁移的模块（按手写类型数排列）：`settings.ts`、`rag.ts`、`evaluation.ts`、`parsing.ts`、`prompts.ts` 等；这些需要后端先补齐对应 `response_model`/schema 后再迁移。

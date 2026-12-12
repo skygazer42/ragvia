@@ -530,7 +530,7 @@ export function DocumentFolderTree({
             type="button"
             aria-label={file.isSelected ? '取消选择待提交文档' : '选择待提交文档'}
             className={cn(
-              'flex size-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold transition-colors focus-ring',
+              'flex size-4 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors focus-ring',
               getSelectableFileClass(Boolean(file.isSelected)),
             )}
             onClick={(event) => {
@@ -665,14 +665,14 @@ export function DocumentFolderTree({
               {getFileIcon(file.name, 'size-[26px]')}
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span className="min-w-0 truncate text-[13px] font-medium leading-4">{file.name}</span>
-                <span className="shrink-0 rounded border border-border/70 bg-background/70 px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+                <span className="shrink-0 rounded border border-border/70 bg-background/70 px-1 py-0.5 font-mono text-xs leading-none text-muted-foreground">
                   {getFileTypeMeta({ filename: file.name }).label}
                 </span>
               </span>
               {governanceStatusLabel ? (
                 <span
                   className={cn(
-                    'shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
+                    'shrink-0 rounded-full border px-1.5 py-0.5 text-xs font-medium',
                     getGovernanceStatusBadgeClass(file.governanceStatus),
                   )}
                 >
@@ -681,7 +681,7 @@ export function DocumentFolderTree({
               ) : null}
               {isParsing ? (
                 <span
-                  className="flex shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[10px] text-primary"
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-xs text-primary"
                   title={progressTitle}
                 >
                   <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
@@ -689,13 +689,13 @@ export function DocumentFolderTree({
                 </span>
               ) : null}
               {isPending ? (
-                <span className="icon-ink-code flex shrink-0 items-center gap-1 rounded-full border border-warning/20 bg-warning/[0.07] px-1.5 py-0.5 text-[10px] font-medium">
+                <span className="icon-ink-code flex shrink-0 items-center gap-1 rounded-full border border-warning/20 bg-warning/[0.07] px-1.5 py-0.5 text-xs font-medium">
                   <span className="size-1 rounded-full bg-current" aria-hidden="true" />
                   待解析
                 </span>
               ) : null}
               {isError ? (
-                <span className="shrink-0 rounded-full border border-destructive/20 bg-destructive/5 px-1.5 py-0.5 text-[10px] font-medium text-destructive">
+                <span className="shrink-0 rounded-full border border-destructive/20 bg-destructive/5 px-1.5 py-0.5 text-xs font-medium text-destructive">
                   失败
                 </span>
               ) : null}
@@ -942,7 +942,7 @@ export function DocumentFolderTree({
           >
             {getFolderIconElement(isActive)}
             <span className="truncate text-[12px] font-medium leading-4">{folder.name}</span>
-            <span className="ml-auto rounded-md bg-muted/55 px-1.5 py-0.5 text-[9px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+            <span className="ml-auto rounded-md bg-muted/55 px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
               {count}
             </span>
           </button>
@@ -1158,7 +1158,7 @@ export function DocumentFolderTree({
                 </span>
                 {pending > 0 && (
                   <span
-                    className="icon-ink-code flex shrink-0 items-center gap-1 text-[10px] font-medium"
+                    className="icon-ink-code flex shrink-0 items-center gap-1 text-xs font-medium"
                     title={`${pending} 个待解析文档`}
                     aria-label={`${pending} 个待解析文档`}
                   >
@@ -1166,7 +1166,7 @@ export function DocumentFolderTree({
                     {pending}
                   </span>
                 )}
-                <span className="min-w-5 shrink-0 rounded-md border border-border/70 bg-card px-1 text-center font-mono text-[10px] leading-5 text-muted-foreground">
+                <span className="min-w-5 shrink-0 rounded-md border border-border/70 bg-card px-1 text-center font-mono text-xs leading-5 text-muted-foreground">
                   {group.files.length}
                 </span>
               </button>
@@ -1262,7 +1262,7 @@ export function DocumentFolderTree({
                 {showWorkspace ? '解析工作区' : '上传文件'}
               </span>
               {rootCount > 0 && (
-                <span className="ml-auto rounded-md border border-border/70 bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                <span className="ml-auto rounded-md border border-border/70 bg-card px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {rootCount}
                 </span>
               )}

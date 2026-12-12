@@ -199,7 +199,7 @@ export function GraphScopePickerDialog({
                           <div className="truncate text-sm font-medium text-foreground">
                             {dataset.name === '' ? dataset.id : dataset.name}
                           </div>
-                          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{dataset.id}</div>
+                          <div className="mt-1 truncate font-mono text-xs text-muted-foreground">{dataset.id}</div>
                           {dataset.description !== undefined && dataset.description !== null ? (
                             <div className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                               {dataset.description}

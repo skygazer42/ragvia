@@ -1,6 +1,6 @@
 # Ragvia 依赖与安装配置
 
-API 使用 Milvus 客户端和模型服务接口。本地 Torch、sentence-transformers、HanLP、GLiNER、CLIP、SPLADE、HF ColBERT 推理以及 FAISS、Chroma 后端已退出。
+API 使用 Milvus 客户端和模型服务接口。本地 Torch、sentence-transformers、HanLP、GLiNER、CLIP、SPLADE、HF ColBERT 推理以及 FAISS、Chroma 后端已移除。
 
 基础环境仍包含现有文档处理、ONNX OCR、评测和监控依赖。模型权重和 GPU 运行环境由独立模型服务管理，服务可以部署在本机或内网。普通解析、jieba、图片上传、预览、OCR 与模型看图对话继续保留；知识库 BM25 由 Milvus 原生全文索引提供。
 
@@ -56,7 +56,7 @@ XGBoost、unstructured 和腾讯云 SDK 的默认依赖已删除。相关本地 
 | KG 的 `gliner`、`hybrid`                               | 显式选择 llm 或 heuristic；自动标注保留 CPU、LLM API 和合规规则        |
 | `IMAGE_EMBEDDING_ENABLED=true`、非空 `query_image`     | 已退出；图片向量索引/搜索旧接口返回 HTTP 410，query_image 返回校验错误 |
 
-旧设置仍可读取以供修正，提交或执行已退出的选择会明确失败。若旧环境变量配置了本地模型或启用 CLIP/GLiNER，需要先修改部署配置才能启动。不会自动修改已保存的模型、删除向量集合或迁移索引。
+旧设置仍可读取以供修正，提交或执行已停止支持的选项会明确失败。若旧环境变量配置了本地模型或启用 CLIP/GLiNER，需要先修改部署配置才能启动。不会自动修改已保存的模型、删除向量集合或迁移索引。
 
 要求启用重排的检索预设需要显式配置受支持的重排服务或轻量重排器；不再隐式选择旧 CrossEncoder，也不会代为启用另一个模型 API。
 
@@ -70,7 +70,7 @@ XGBoost、unstructured 和腾讯云 SDK 的默认依赖已删除。相关本地 
 
 `requirements-faiss.txt`、FAISS 向量存储和 ColBERT 的 FAISS 加速已删除。旧 `VECTOR_BACKEND=faiss` 或地域后端映射会明确失败，需要显式选择受支持的后端，并单独导出/重建旧索引。现有 FAISS 文件和环境包不会自动删除或卸载。ColBERT 确定性占位也已退出；NumPy 继续供真实解析和数值处理使用。
 
-`rank-bm25` 已移除：知识库 BM25 使用 Milvus 内置 function 和全文索引，聊天记忆在 PostgreSQL 的最近有界会话消息上进行关键词排序。API 不再构建本地 BM25 或缓存整份语料。原生 BM25 需要 Milvus，不能通过安装 rank-bm25 恢复本地实现。jieba 继续服务轻量关键词、查询处理和聊天记忆。
+`rank-bm25` 已移除：知识库 BM25 使用 Milvus 内置 function 和全文索引，聊天记忆对 PostgreSQL 中限定范围内的最近会话消息进行关键词排序。API 不再构建本地 BM25 或缓存整份语料。原生 BM25 需要 Milvus，不能通过安装 rank-bm25 恢复本地实现。jieba 继续服务轻量关键词、查询处理和聊天记忆。
 
 已有文档需要先预览并显式执行[Milvus BM25 回填](./milvus_bm25.md)，不重新计算 Embedding 或自动修改原有语义向量集合。
 
@@ -88,7 +88,7 @@ Compose 的 `BACKEND_REQUIREMENTS_FILE` 映射到该构建参数。主 Compose�
 
 ## 现有环境与验证边界
 
-修改 requirements 不会自动卸载当前环境已经安装的包。建议在新的虚拟环境或重新构建的镜像中验证依赖和占用，保留原环境用于回退；不要把声明减少直接等同于已释放磁盘空间。
+修改 requirements 不会自动卸载当前环境已经安装的包。建议在新的虚拟环境或重新构建的镜像中验证依赖和占用，保留原环境用于回退；依赖声明减少不等于磁盘空间已经释放。
 
 本地界面开发继续只运行前端、API 和必要的 PostgreSQL，不因本次删除启动模型、解析服务或完整容器栈。完整后端回归工具使用 `requirements-dev.txt`；依赖审计覆盖基础配置。
 

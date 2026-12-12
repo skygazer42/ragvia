@@ -1534,7 +1534,7 @@ function DatasetProfileWorkspace({ datasetId, sessionKey }: Readonly<{ datasetId
                                       </div>
 
                                       {target.suggestions.length > 0 ? (
-                                        <div className="mt-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs leading-4 text-muted-foreground/70 dark:bg-muted/30">
+                                        <div className="mt-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs leading-4 text-muted-foreground dark:bg-muted/30">
                                           {target.suggestions[0]}
                                           {target.suggestions.length > 1 ? (
                                             <span className="ml-1 text-muted-foreground/45">
@@ -2248,7 +2248,7 @@ function DatasetProfileWorkspace({ datasetId, sessionKey }: Readonly<{ datasetId
                     </div>
                   )
                 } else {
-                  return <div className="py-10 text-center text-[11px] text-muted-foreground/60">暂无数据</div>
+                  return <div className="py-10 text-center text-xs text-muted-foreground">暂无数据</div>
                 }
               })()}
             </div>
@@ -2374,7 +2374,7 @@ function DatasetProfileWorkspace({ datasetId, sessionKey }: Readonly<{ datasetId
                     </div>
                   )
                 } else {
-                  return <div className="py-10 text-center text-[11px] text-muted-foreground/60">暂无数据</div>
+                  return <div className="py-10 text-center text-xs text-muted-foreground">暂无数据</div>
                 }
               })()}
             </div>

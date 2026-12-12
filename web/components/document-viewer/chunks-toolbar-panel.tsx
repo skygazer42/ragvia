@@ -91,7 +91,7 @@ export function ChunksToolbarPanel({
         </div>
       </div>
 
-      <div className="mt-2 text-[11px] text-muted-foreground">
+      <div className="mt-2 text-xs text-muted-foreground">
         快捷键：<span className="font-mono">/</span> 聚焦搜索 · <span className="font-mono">j / k</span> 快速切换结果
       </div>
 
@@ -123,7 +123,7 @@ export function ChunksToolbarPanel({
       </div>
 
       {serverMatchTruncatedHint ? (
-        <div className="mt-2 text-[11px] text-muted-foreground">匹配结果较多，仅展示前若干条。</div>
+        <div className="mt-2 text-xs text-muted-foreground">匹配结果较多，仅展示前若干条。</div>
       ) : null}
 
       {highlightChunkId && (!chunksLoaded || highlightContent?.kind === 'citation') ? (
@@ -132,7 +132,7 @@ export function ChunksToolbarPanel({
             <div className="min-w-0">
               <div className="text-xs font-semibold text-foreground">引用切片</div>
               {!chunksLoaded ? (
-                <div className="mt-1 text-[11px] text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   当前展示命中内容，需要全文切片时可加载全部。
                 </div>
               ) : null}

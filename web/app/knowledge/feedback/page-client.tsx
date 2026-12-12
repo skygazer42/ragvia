@@ -649,12 +649,12 @@ function FeedbackTriageWorkspace({ sessionKey }: Readonly<{ sessionKey: string }
             <Button
               variant="ghost"
               className={styles.candidatesButton}
-              aria-label="反哺候选"
+              aria-label="样本与规则"
               aria-expanded={candidatesOpen}
               onClick={() => setCandidatesOpen(true)}
             >
               <TestTube2 />
-              <span>反哺候选</span>
+              <span>样本与规则</span>
             </Button>
             <Select
               value={range}
@@ -739,7 +739,7 @@ function FeedbackTriageWorkspace({ sessionKey }: Readonly<{ sessionKey: string }
               </svg>
             }
             title="暂无反馈记录"
-            description="复核问答反馈，将用例加入回归评测集。"
+            description="用户对回答的评分和建议会显示在这里。"
             actions={
               <>
                 <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90">
@@ -747,24 +747,24 @@ function FeedbackTriageWorkspace({ sessionKey }: Readonly<{ sessionKey: string }
                 </Button>
                 <Button variant="outline" aria-expanded={candidatesOpen} onClick={() => setCandidatesOpen(true)}>
                   <TestTube2 />
-                  反哺候选
+                  样本与规则
                 </Button>
               </>
             }
             stepsHeading="处理反馈"
             steps={[
-              { index: '01', title: '问答采集', description: '收集问答点赞、点踩与期望回答' },
-              { index: '02', title: '复核归因', description: '核对原回答、引用来源与问题类型' },
-              { index: '03', title: '回归评测集', description: '将复核后的用例加入回归评测集' },
+              { index: '01', title: '查看反馈', description: '对照用户的评分和期望回答' },
+              { index: '02', title: '核对原文', description: '检查回答和引用，确认问题类型' },
+              { index: '03', title: '加入评测集', description: '用核实过的问题复测修复效果' },
             ]}
             shortcutsHeading="常用入口"
             shortcuts={[
               {
                 key: 'candidates',
                 icon: <TestTube2 />,
-                title: '反哺候选',
-                description: '查看反馈生成的候选并复核',
-                ariaLabel: '打开反哺候选列表',
+                title: '样本与规则',
+                description: '复核低分反馈中的训练样本和规则建议',
+                ariaLabel: '打开样本与规则列表',
                 ariaExpanded: candidatesOpen,
                 onClick: () => setCandidatesOpen(true),
               },
@@ -772,7 +772,7 @@ function FeedbackTriageWorkspace({ sessionKey }: Readonly<{ sessionKey: string }
                 key: 'regression',
                 icon: <Layers />,
                 title: '回归评测集',
-                description: '前往评测中心查看已沉淀用例',
+                description: '查看已加入评测集的问题',
                 href: '/evaluations?tab=regression',
               },
             ]}

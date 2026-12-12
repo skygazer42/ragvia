@@ -67,7 +67,7 @@ function DatasetCategoryTreeView({ items, selectedId, onSelect }: Readonly<Datas
       <div key={node.id} className="select-none">
         <div
           className={cn(
-            'w-full flex items-center gap-1.5 rounded-[12px] border px-1.5 py-1 text-[11px] transition-all duration-200 active:scale-[0.995]',
+            'w-full flex items-center gap-1.5 rounded-[12px] border px-1.5 py-1 text-xs transition-all duration-200 active:scale-[0.995]',
             isSelected
               ? 'border-primary/15 bg-primary/10 text-primary shadow-[0_10px_18px_-16px_hsl(var(--primary)/0.25)]'
               : 'border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/40 hover:text-foreground',
@@ -106,13 +106,13 @@ function DatasetCategoryTreeView({ items, selectedId, onSelect }: Readonly<Datas
                 >
                   <CategoryFolderIcon name={node.name} className="size-3.5" />
                 </span>
-                <span className="truncate text-[11px]" title={node.name}>
+                <span className="truncate text-xs" title={node.name}>
                   {node.name}
                 </span>
               </span>
               <span
                 className={cn(
-                  'rounded-full border px-1.5 py-0.5 tabular-nums text-[9px] font-semibold shadow-sm',
+                  'rounded-full border px-1.5 py-0.5 tabular-nums text-xs font-semibold shadow-sm',
                   isSelected
                     ? 'border-primary/15 bg-card text-primary shadow-[0_8px_14px_-12px_hsl(var(--primary)/0.22)]'
                     : 'border-border/60 bg-card text-muted-foreground',
@@ -135,7 +135,7 @@ function DatasetCategoryTreeView({ items, selectedId, onSelect }: Readonly<Datas
         type="button"
         onClick={() => onSelect(null)}
         className={cn(
-          'focus-ring w-full flex items-center justify-between rounded-[12px] border px-2 py-1.5 text-[11px] transition-all duration-200 active:scale-[0.995]',
+          'focus-ring w-full flex items-center justify-between rounded-[12px] border px-2 py-1.5 text-xs transition-all duration-200 active:scale-[0.995]',
           selectedId
             ? 'border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/40 hover:text-foreground'
             : 'border-primary/15 bg-primary/10 text-primary shadow-[0_10px_18px_-16px_hsl(var(--primary)/0.25)]',
@@ -152,7 +152,7 @@ function DatasetCategoryTreeView({ items, selectedId, onSelect }: Readonly<Datas
           >
             <FolderTree className="h-3 w-3" />
           </span>
-          <span className="truncate text-[11px]" title="全部分类">
+          <span className="truncate text-xs" title="全部分类">
             全部分类
           </span>
         </span>
@@ -276,11 +276,11 @@ function DatasetCategoryTreeContent({
     <div className={cn('space-y-2.5', className)}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground">
             <FolderTree className="h-3.5 w-3.5 text-primary" />
             <span>目录</span>
           </div>
-          <div className="truncate text-[11px] text-muted-foreground" title={selectedNodeName || '全部分类'}>
+          <div className="truncate text-xs text-muted-foreground" title={selectedNodeName || '全部分类'}>
             {selectedNodeName ? `当前：${selectedNodeName}` : '分类导航'}
           </div>
         </div>
@@ -390,7 +390,7 @@ function DatasetCategoryTreeContent({
         ) : items.length ? (
           <DatasetCategoryTreeView items={items} selectedId={selectedId} onSelect={onSelect} />
         ) : !categoryTreeQuery.isError ? (
-          <div className="px-1 py-0.5 text-[11px] text-muted-foreground">暂无分类</div>
+          <div className="px-1 py-0.5 text-xs text-muted-foreground">暂无分类</div>
         ) : null}
       </div>
 

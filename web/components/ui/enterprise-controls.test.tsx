@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe('enterprise button sizes and variants', () => {
   it.each([
-    ['xs', 'h-10', 'sm:h-7'],
+    ['xs', 'h-11', 'sm:h-7'],
     ['sm', 'h-11', 'sm:h-8'],
     ['default', 'h-11', 'sm:h-9'],
     ['lg', 'h-12', 'sm:h-10'],

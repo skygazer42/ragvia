@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, History, Link2, Loader2, RefreshCw, RotateCcw, Terminal, X } from '@/components/icons'
+import { ChevronDown, Copy, History, Link2, Loader2, RefreshCw, RotateCcw, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -101,46 +101,29 @@ export function KnowledgeConnectorRunsPanel({
   }, [autoRefresh, stats.active, connectorRunsLoading, selectedDatasetId, onLoadConnectorRuns])
 
   return (
-    <div className="flex flex-col h-full bg-background/50">
-      {/* 头部：原子级操作岛 */}
-      <div className="px-5 py-4 border-b border-border/40 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Terminal className="size-3.5 text-primary/60" />
-            <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-foreground/80">
-              {t('connectorRuns.title')}
-            </span>
-          </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="space-y-3 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{t('connectorRuns.title')}</h3>
 
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-muted/30 border border-border/40">
-              <div
-                className={cn(
-                  'size-1 rounded-full transition-all',
-                  autoRefresh
-                    ? 'bg-success animate-pulse shadow-[0_0_5px_rgba(16,185,129,0.4)]'
-                    : 'bg-muted-foreground/30',
-                )}
-              />
-              <span className="text-[9px] font-medium text-foreground/50 uppercase">
-                {t('connectorRuns.liveBadge')}
-              </span>
-              <Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} className="scale-[0.5] origin-right" />
-            </div>
+            <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground sm:min-h-8">
+              {t('connectorRuns.liveBadge')}
+              <Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+            </label>
             <IconButton
               label="刷新"
               variant="ghost"
-              className="h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
+              size="iconSm"
               onClick={() => onLoadConnectorRuns({ datasetId: selectedDatasetId })}
               disabled={connectorRunsLoading}
             >
-              <RefreshCw className={cn('size-3', connectorRunsLoading && 'animate-spin')} />
+              <RefreshCw className={cn('size-4', connectorRunsLoading && 'animate-spin motion-reduce:animate-none')} />
             </IconButton>
           </div>
         </div>
 
-        {/* 高密度状态分段器 */}
-        <div className="flex p-0.5 bg-muted/40 rounded-lg border border-border/40">
+        <div role="group" aria-label="任务状态" className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
           {(
             [
               {
@@ -180,22 +163,22 @@ export function KnowledgeConnectorRunsPanel({
               aria-pressed={runStatusFilter === item.key}
               onClick={() => setRunStatusFilter(item.key)}
               className={cn(
-                'flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-[10px] font-medium transition-all duration-200',
+                'focus-ring flex min-h-11 flex-auto items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors sm:min-h-8',
                 runStatusFilter === item.key
                   ? cn('bg-background shadow-sm ring-1 ring-border/10', item.color)
-                  : 'text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/40',
+                  : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
               )}
             >
               <span>{item.label}</span>
-              <span className="tabular-nums opacity-40 text-[9px]">{item.count}</span>
+              {item.count > 0 && <span className="tabular-nums">{item.count}</span>}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-2.5 no-scrollbar">
+      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain px-4">
         {connectorRunsError ? (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="my-3">
             <AlertDescription>{connectorRunsError}</AlertDescription>
           </Alert>
         ) : null}
@@ -235,6 +218,7 @@ export function KnowledgeConnectorRunsPanel({
 }
 
 function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand }: Readonly<TaskCardProps>) {
+  const t = useTranslations('KnowledgeConnectorRunsPanel')
   const reduceMotion = useReducedMotion()
   const progress = getConnectorRunProgress(run.stats)
   const runErrors = getConnectorRunErrors(run.stats)
@@ -248,56 +232,35 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
       initial={reduceMotion ? false : { opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={reduceMotion ? undefined : { opacity: 0, scale: 0.95 }}
-      className={cn(
-        'group relative rounded-2xl border transition-all duration-300',
-        isRunning ? 'border-primary/30 bg-primary/[0.03]' : 'border-border/40 bg-background/40 hover:border-border/80',
-      )}
+      className="relative min-w-0 py-3"
     >
-      <div className="p-3 space-y-3">
+      <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={cn(
-                'size-8 shrink-0 rounded-lg flex items-center justify-center border shadow-sm',
-                isFailed
-                  ? 'bg-destructive/10 border-destructive/20 text-destructive'
-                  : isRunning
-                    ? 'bg-primary/10 border-primary/20 text-primary'
-                    : 'bg-muted/40 border-border/40 text-muted-foreground',
-              )}
-            >
-              <Link2 className="size-4" />
-            </div>
+            <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[12px] font-medium text-foreground truncate max-w-[140px] leading-none">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
                   {run.connector_id}
                 </span>
-                <div
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    isFailed
-                      ? 'bg-destructive shadow-[0_0_6px_rgba(var(--destructive),0.5)]'
-                      : isRunning
-                        ? 'bg-primary animate-pulse'
-                        : 'bg-muted-foreground/30',
-                  )}
-                />
+                <span className={cn('text-xs', isFailed ? 'text-destructive' : 'text-muted-foreground')}>
+                  {t(`runStatus.${run.status}`)}
+                </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[9px] font-medium text-muted-foreground/40 tabular-nums mt-1 uppercase">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted-foreground">
                 <span>{formatDate(run.created_at)}</span>
-                <span>·</span>
-                <span>{run.id.slice(0, 8)}</span>
+                <span title={run.id} className="font-mono">{run.id.slice(0, 8)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="flex shrink-0 items-center gap-1">
             {isRunning && (
               <IconButton
                 label="取消"
                 variant="ghost"
-                className="h-7 w-7 rounded-md text-muted-foreground hover:text-destructive"
+                size="iconSm"
+                className="text-muted-foreground hover:text-destructive"
                 onClick={() => onCancel(run.id)}
               >
                 <X className="size-3.5" />
@@ -307,7 +270,7 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
               <IconButton
                 label="重试"
                 variant="ghost"
-                className="h-7 w-7 rounded-md text-muted-foreground hover:text-primary"
+                size="iconSm"
                 onClick={() => onRetry(run.id)}
               >
                 <RotateCcw className="size-3.5" />
@@ -317,7 +280,7 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
               <IconButton
                 label="继续"
                 variant="ghost"
-                className="h-7 w-7 rounded-md text-muted-foreground hover:text-primary"
+                size="iconSm"
                 onClick={() => onResume(run.id)}
               >
                 <RefreshCw className="size-3.5" />
@@ -326,7 +289,8 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
             <IconButton
               label="复制"
               variant="ghost"
-              className="h-7 w-7 rounded-md text-muted-foreground"
+              size="iconSm"
+              className="text-muted-foreground"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(run.id)
@@ -336,38 +300,44 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
                 }
               }}
             >
-              <Terminal className="size-3.5" />
+              <Copy className="size-4" />
             </IconButton>
           </div>
         </div>
 
         {progress !== null && (
           <div className="space-y-1.5">
-            <div className="h-1 w-full bg-muted/40 rounded-full overflow-hidden">
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="任务进度"
+              aria-valuenow={Math.min(progress.percentage, 100)}
+              aria-valuetext={`已处理 ${progress.processed} 项，共 ${progress.total} 项`}
+            >
               <motion.div
                 initial={reduceMotion ? false : { width: 0 }}
                 animate={{ width: `${progress.percentage}%` }}
                 className={cn('h-full transition-colors', isFailed ? 'bg-destructive/60' : 'bg-primary/70')}
               />
             </div>
-            <div className="flex items-center justify-between px-0.5">
-              <span className="text-[9px] font-medium text-foreground/40 uppercase">
-                {progress.percentage}% Complete
-              </span>
-              <span className="text-[9px] font-medium text-muted-foreground/30 tabular-nums">
+            <div className="flex items-center justify-between text-xs tabular-nums text-muted-foreground">
+              <span>已处理 {progress.percentage}%</span>
+              <span>
                 {progress.processed}/{progress.total}
               </span>
             </div>
           </div>
         )}
 
-        {isFailed && run.error_message && (
+        {isFailed && (run.error_message || runErrors.length > 0) && (
           <button
+            type="button"
+            aria-expanded={isExpanded}
             onClick={onToggleExpand}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-destructive/5 border border-destructive/10 text-destructive/80 hover:bg-destructive/10 transition-colors"
+            className="focus-ring flex min-h-11 w-full items-center justify-between rounded-md bg-destructive/5 px-3 text-sm text-foreground hover:bg-destructive/10 sm:min-h-9"
           >
-            <span className="text-[9px] font-medium truncate uppercase">Error Details</span>
-            <ChevronDown className={cn('size-3 transition-transform', isExpanded && 'rotate-180')} />
+            <span>错误详情</span>
+            <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', isExpanded && 'rotate-180')} />
           </button>
         )}
       </div>
@@ -378,17 +348,14 @@ function TaskCard({ run, onCancel, onResume, onRetry, isExpanded, onToggleExpand
             initial={reduceMotion ? false : { height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
-            className="overflow-hidden bg-foreground"
+            className="overflow-hidden"
           >
-            <div className="p-3 border-t border-border/5 font-mono text-[9px] leading-relaxed text-muted-foreground">
-              <div className="text-rose/80 font-medium mb-1">ERR: {run.error_message}</div>
-              {runErrors.slice(0, 2).map((err) => (
-                <div
-                  key={toTrimmedPrimitiveString(err.error ?? err.message ?? err.code, 'error')}
-                  className="mt-1 opacity-60 truncate"
-                >
-                  ! {toTrimmedPrimitiveString(err.error ?? err.message ?? err.code, 'error')}
-                </div>
+            <div className="max-h-56 space-y-2 overflow-y-auto px-3 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]">
+              {run.error_message && <p>{run.error_message}</p>}
+              {runErrors.map((err, index) => (
+                <p key={index} className="text-muted-foreground">
+                  {toTrimmedPrimitiveString(err.error ?? err.message ?? err.code, '未提供错误原因')}
+                </p>
               ))}
             </div>
           </motion.div>

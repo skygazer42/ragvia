@@ -1,6 +1,6 @@
 # 表格 / TAG（Table Augmented Generation）
 
-Ragvia 支持将结构化表格（CSV/XLS/XLSX）走 **TAG**（Table Augmented Generation）链路：把表格导入每文档 SQLite（Table Store），通过 **SQL 查询**（以及可选的 NL→SQL/语义过滤）来回答问题，而不是强行把大表切块嵌入进向量库。
+Ragvia 支持通过 **TAG**（Table Augmented Generation）链路处理结构化表格（CSV/XLS/XLSX）：把表格导入各文档的 SQLite（Table Store），通过 **SQL 查询**（以及可选的 NL→SQL/语义过滤）回答问题，无需强行把大表切块后嵌入向量库。
 
 从 Wave C 开始，DB Catalog connector 也可以按上限抽取行快照，写入 `dbrows` sidecar 文档进入同一套 Table Store/TAG 链路。
 
@@ -18,7 +18,7 @@ Ragvia 支持将结构化表格（CSV/XLS/XLSX）走 **TAG**（Table Augmented G
 - 使用 pandas 读取表格
 - 写入 `TABLE_STORE_DIR/{tenant_id}/{dataset_id}/{document_id}.sqlite3`
 - 在文档 `doc_metadata.table_store` 中记录表资产（sheet、列信息、采样行等）
-- 走 Table Store 的文档 **不进入** chunk/vector/BM25 等索引（避免成本爆炸/召回质量下降）
+- 走 Table Store 的文档 **不进入** chunk/vector/BM25 等索引（避免成本激增/召回质量下降）
 
 对 DB row sidecar（`file_type=dbrows`）同样遵循这套约束：只写入 per-document SQLite，不写入文本 chunk 索引。
 
@@ -28,11 +28,11 @@ Ragvia 支持将结构化表格（CSV/XLS/XLSX）走 **TAG**（Table Augmented G
 
 当 `table_store_enabled=true` 时，部分解析器（例如 PDF 的 Docling/DeepDoc 系列）会把表格作为独立的 “table segments” 输出（通常带 `metadata.content_type=table` / `doc_type_kwd=table`）。
 
-Ragvia 会对这些表格做 best-effort：
+Ragvia 会以 best-effort 方式处理这些表格：
 
 - 把解析输出中的 **Markdown pipe table** 导入同一个 per-document SQLite Table Store
 - 在文档 `doc_metadata.table_store` 中记录 `table_id/sheet_name/row_count/col_count/columns` 等元数据
-- 因此数据集的「表格 / TAG」页面与 Chat→TAG 都能对 PDF 表格进行预览与查询
+- 因此数据集的「表格 / TAG」页面与 Chat→TAG 都能预览和查询 PDF 表格
 
 默认情况下这是一个 **sidecar** 能力（兼容历史行为）：解析器输出的 table segments 仍可能进入 RAG chunk 流程。
 
@@ -99,10 +99,10 @@ Ragvia 会对这些表格做 best-effort：
 
 ## 迁移建议（从兼容模式到独占模式）
 
-1. 先在一个数据集启用 `table_store_sidecar_exclusive_routing=true`（不要一上来全局开）。
+1. 先在一个数据集启用 `table_store_sidecar_exclusive_routing=true`（不要一开始就在全局开启）。
 2. 复跑该数据集的代表性问答用例，确认文本问答的 evidence 更稳定、表格问答仍由 TAG 覆盖。
 3. 检查 `doc_metadata.table_sidecar_routing` 与 `table_routing_policy_audit`，确认排除数量与策略来源符合预期。
-4. 再逐步放大到更多数据集，最后再考虑全局 `TABLE_STORE_SIDECAR_EXCLUSIVE_ROUTING=true`。
+4. 再逐步扩展到更多数据集，最后再考虑全局 `TABLE_STORE_SIDECAR_EXCLUSIVE_ROUTING=true`。
 
 SQL 执行器是 **SELECT-only**：
 
@@ -135,7 +135,7 @@ SQL 执行器是 **SELECT-only**：
 
 ### NL→SQL schema-link diagnostics（Wave B）
 
-为了解决“SQL 为什么这么生成、字段是否真正命中”的可追溯问题，`/tables/{table_id}/ask` 现在会返回 schema-link 诊断字段：
+为了追溯“SQL 为什么这么生成、字段是否真正命中”，`/tables/{table_id}/ask` 现在会返回 schema-link 诊断字段：
 
 - `sql_generation_mode`：`llm` / `deterministic`
 - `schema_link_diagnostics`：
@@ -187,15 +187,15 @@ Chat 侧会：
 3. 若候选表在同一文档 SQLite 且可推断关系，优先走 deterministic JOIN 规划（单次查询）。
 4. 否则回退为逐表 bounded NL→SQL→SELECT，并把结果以 JSON 形式注入到引用材料中（`retrieval_role=tag`）。
 
-Chat TAG 注入的 payload 与 citations 也会透出 schema-link 关键信息（例如 `schema_link_score` / `schema_link_strategy`），用于线上排障与“有据可查”的审计。
+Chat TAG 注入的 payload 与 citations 也会提供 schema-link 关键信息（例如 `schema_link_score` / `schema_link_strategy`），用于线上排障与“有据可查”的审计。
 
-多表 JOIN 路径下，还会透出：
+多表 JOIN 路径下，还会提供：
 
 - `join_provenance`：JOIN 关系推断链路
 - `join_table_ids`：本次查询涉及的表资产 ID
 - `join_sql_tables`：实际 SQL 使用的 `sheet_*` 表名白名单
 
-当数据来源是 DB row sidecar 时，还会额外透出行级追溯字段：
+当数据来源是 DB row sidecar 时，还会额外提供行级追溯字段：
 
 - `row_source.table`：来源表（例如 `demo.users`）
 - `row_source.sync_token`：该表本次快照 token
@@ -241,7 +241,7 @@ Chat TAG 侧会执行两层保障：
 执行后会再输出：
 
 - `planner_execution_mismatch`（期望/实际 SQL 指纹与表集比对）
-- `TABLE_TAG_PLANNER_MISMATCH_STRICT=true` 时遇 mismatch 会直接失败，防止“规划说一套、执行跑另一套”。
+- `TABLE_TAG_PLANNER_MISMATCH_STRICT=true` 时遇 mismatch 会直接失败，防止实际执行偏离规划。
 
 ## 全局 JOIN 规划与风险契约（G4）
 
@@ -265,7 +265,7 @@ Chat TAG 侧会执行两层保障：
 - Chat TAG 注入 payload（`planner` / `join_plan_risk`）
 - Chat citation metadata（`join_plan_risk_fanout_explosive` / `join_plan_risk_selectivity_unknown`）
 
-建议线上巡检策略：
+建议采用以下线上巡检策略：
 
 - 若 `join_plan_risk.fanout_explosive=true`，优先缩小筛选条件或降级为单表路径。
 - 若 `selectivity_unknown=true`，优先补采样或补充键约束（避免“看似可 JOIN，实际扩大结果集”）。

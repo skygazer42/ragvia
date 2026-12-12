@@ -186,11 +186,11 @@ export function KgPredicateOntologySettings() {
       <CardHeader className="space-y-1 border-b border-border/50 bg-muted/40 p-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-[13px] font-semibold text-foreground">KG 谓词治理</CardTitle>
-          <span className="rounded-full border border-success/20 bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
+          <span className="rounded-full border border-success/20 bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">
             关系白名单
           </span>
         </div>
-        <CardDescription className="text-[11px] leading-4 text-muted-foreground">
+        <CardDescription className="text-xs leading-4 text-muted-foreground">
           限定关系抽取可输出的谓词，减少关系漂移和脏数据。
         </CardDescription>
       </CardHeader>
@@ -217,7 +217,7 @@ export function KgPredicateOntologySettings() {
             <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5">
               <div className="min-w-0">
                 <div className="text-[12px] font-semibold text-warning">知识图谱未启用</div>
-                <div className="mt-0.5 text-[11px] leading-4 text-warning">启用后才能维护关系白名单。</div>
+                <div className="mt-0.5 text-xs leading-4 text-warning">启用后才能维护关系白名单。</div>
               </div>
               <Button
                 type="button"
@@ -225,7 +225,7 @@ export function KgPredicateOntologySettings() {
                 variant="outline"
                 onClick={refreshStatus}
                 disabled={loading || saving}
-                className="h-7 shrink-0 gap-1.5 border-warning/30 bg-card px-2.5 text-[11px] text-warning hover:bg-warning/10"
+                className="h-7 shrink-0 gap-1.5 border-warning/30 bg-card px-2.5 text-xs text-warning hover:bg-warning/10"
               >
                 <RefreshCw className="w-3 h-3" />
                 检查状态
@@ -234,7 +234,7 @@ export function KgPredicateOntologySettings() {
 
             <div className="rounded-lg border border-dashed border-border bg-muted/40 p-3">
               <div className="text-[12px] font-semibold text-foreground">当前不可编辑</div>
-              <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
+              <div className="mt-1 text-xs leading-4 text-muted-foreground">
                 请先在系统设置中开启知识图谱能力，再返回这里配置谓词治理规则。
               </div>
             </div>
@@ -242,7 +242,7 @@ export function KgPredicateOntologySettings() {
         ) : rows !== undefined ? (
           <>
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 共 {rows.length} 条，已启用 {rows.filter((r) => r.is_enabled).length} 条
               </div>
               <Button
@@ -251,7 +251,7 @@ export function KgPredicateOntologySettings() {
                 variant="outline"
                 onClick={refreshStatus}
                 disabled={loading || saving}
-                className="h-7 gap-1.5 px-2.5 text-[11px]"
+                className="h-7 gap-1.5 px-2.5 text-xs"
               >
                 <RefreshCw className="w-3 h-3" />
                 刷新
@@ -268,7 +268,7 @@ export function KgPredicateOntologySettings() {
                     variant="outline"
                     onClick={resetForm}
                     disabled={saving}
-                    className="h-7 px-2.5 text-[11px]"
+                    className="h-7 px-2.5 text-xs"
                   >
                     重置
                   </Button>
@@ -277,7 +277,7 @@ export function KgPredicateOntologySettings() {
                     size="sm"
                     onClick={saveForm}
                     disabled={saving || !hasForm}
-                    className="h-7 gap-1.5 px-2.5 text-[11px]"
+                    className="h-7 gap-1.5 px-2.5 text-xs"
                   >
                     {editingId ? <Save className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                     保存
@@ -287,7 +287,7 @@ export function KgPredicateOntologySettings() {
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="kg-onto-predicate" className="text-[11px] font-medium text-muted-foreground">
+                  <Label htmlFor="kg-onto-predicate" className="text-xs font-medium text-muted-foreground">
                     谓词 key
                   </Label>
                   <Input
@@ -298,10 +298,10 @@ export function KgPredicateOntologySettings() {
                     placeholder="例如：works_for"
                     className="h-8 font-mono text-[12px]"
                   />
-                  <div className="text-[11px] text-muted-foreground">系统会自动归一化为 snake_case。</div>
+                  <div className="text-xs text-muted-foreground">系统会自动归一化为 snake_case。</div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="kg-onto-display" className="text-[11px] font-medium text-muted-foreground">
+                  <Label htmlFor="kg-onto-display" className="text-xs font-medium text-muted-foreground">
                     展示名称
                   </Label>
                   <Input
@@ -314,7 +314,7 @@ export function KgPredicateOntologySettings() {
                   />
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
-                  <Label htmlFor="kg-onto-desc" className="text-[11px] font-medium text-muted-foreground">
+                  <Label htmlFor="kg-onto-desc" className="text-xs font-medium text-muted-foreground">
                     说明
                   </Label>
                   <Input
@@ -329,7 +329,7 @@ export function KgPredicateOntologySettings() {
                 <div className="flex items-center justify-between gap-2 md:col-span-2">
                   <div className="text-[12px]">
                     <div className="font-semibold text-foreground">启用该谓词</div>
-                    <div className="text-[11px] text-muted-foreground">关闭后抽取结果不会写入该关系。</div>
+                    <div className="text-xs text-muted-foreground">关闭后抽取结果不会写入该关系。</div>
                   </div>
                   <Switch
                     aria-label="启用该谓词"
@@ -342,13 +342,13 @@ export function KgPredicateOntologySettings() {
             </div>
 
             <div className="overflow-hidden rounded-lg border border-border/60">
-              <div className="grid grid-cols-[1fr_auto] gap-2 bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/70">
+              <div className="grid grid-cols-[1fr_auto] gap-2 bg-muted/40 px-3 py-2 text-xs font-medium uppercase text-muted-foreground">
                 <div>谓词</div>
                 <div>状态</div>
               </div>
               <div className="divide-y divide-border/50">
                 {rows.length === 0 ? (
-                  <div className="p-3 text-[11px] text-muted-foreground">
+                  <div className="p-3 text-xs text-muted-foreground">
                     暂无条目。可先添加常用关系，如 alias_of、part_of、works_for。
                   </div>
                 ) : (
@@ -360,13 +360,13 @@ export function KgPredicateOntologySettings() {
                             {r.predicate}
                           </span>
                           {r.display_name ? (
-                            <span className="truncate text-[11px] text-muted-foreground" title={r.display_name}>
+                            <span className="truncate text-xs text-muted-foreground" title={r.display_name}>
                               {r.display_name}
                             </span>
                           ) : null}
                         </div>
                         {r.description ? (
-                          <div className="truncate text-[11px] text-muted-foreground" title={r.description}>
+                          <div className="truncate text-xs text-muted-foreground" title={r.description}>
                             {r.description}
                           </div>
                         ) : null}
@@ -377,7 +377,7 @@ export function KgPredicateOntologySettings() {
                             variant="outline"
                             disabled={saving}
                             onClick={() => startEdit(r)}
-                            className="h-7 gap-1 px-2 text-[11px]"
+                            className="h-7 gap-1 px-2 text-xs"
                           >
                             <Edit className="w-3 h-3" />
                             编辑
@@ -396,7 +396,7 @@ export function KgPredicateOntologySettings() {
                               size="sm"
                               variant="outline"
                               disabled={saving}
-                              className="h-7 gap-1 px-2 text-[11px] hover:bg-destructive/10 hover:text-destructive"
+                              className="h-7 gap-1 px-2 text-xs hover:bg-destructive/10 hover:text-destructive"
                             >
                               <Trash2 className="w-3 h-3" />
                               删除

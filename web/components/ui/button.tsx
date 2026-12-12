@@ -10,14 +10,14 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-accent text-accent-foreground shadow-[0_1px_1px_rgba(24,20,16,0.12),inset_0_0_0_1px_hsl(var(--accent)/0.95)] hover:bg-[color:color-mix(in_srgb,hsl(var(--accent))_92%,black)]',
+          'bg-accent text-accent-foreground shadow-[var(--shadow-action)] hover:bg-[color:color-mix(in_srgb,hsl(var(--accent))_92%,black)]',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-[0_1px_1px_rgba(24,20,16,0.12)] hover:bg-destructive/90',
+          'bg-destructive text-destructive-foreground shadow-[var(--shadow-action)] hover:bg-destructive/90',
         destructiveOutline:
           'border-destructive/35 bg-card text-[color:color-mix(in_srgb,hsl(var(--destructive))_65%,hsl(var(--foreground)))] shadow-subtle hover:border-destructive/65 hover:bg-destructive/[0.06]',
-        success: 'bg-success text-success-foreground shadow-[0_1px_1px_rgba(24,20,16,0.12)] hover:bg-success/90',
-        warning: 'bg-warning text-warning-foreground shadow-[0_1px_1px_rgba(24,20,16,0.12)] hover:bg-warning/90',
-        info: 'bg-info text-info-foreground shadow-[0_1px_1px_rgba(24,20,16,0.12)] hover:bg-info/90',
+        success: 'bg-success text-success-foreground shadow-[var(--shadow-action)] hover:bg-success/90',
+        warning: 'bg-warning text-warning-foreground shadow-[var(--shadow-action)] hover:bg-warning/90',
+        info: 'bg-info text-info-foreground shadow-[var(--shadow-action)] hover:bg-info/90',
         outline: 'border-input bg-card text-foreground shadow-subtle hover:border-foreground/30 hover:bg-surface-2/60',
         dashed:
           'border-dashed border-input bg-card/60 text-foreground hover:border-accent/55 hover:text-accent hover:bg-accent/[0.04]',
@@ -27,7 +27,7 @@ const buttonVariants = cva(
         link: 'text-accent hover:text-[color:color-mix(in_srgb,hsl(var(--accent))_85%,hsl(var(--foreground)))] underline-offset-4 hover:underline',
       },
       size: {
-        xs: 'h-10 px-2.5 text-xs sm:h-7',
+        xs: 'h-11 px-2.5 text-xs sm:h-7',
         sm: 'h-11 px-3 text-[13px] sm:h-8',
         default: 'h-11 px-4 py-2 text-sm sm:h-9',
         lg: 'h-12 px-6 text-sm sm:h-10',

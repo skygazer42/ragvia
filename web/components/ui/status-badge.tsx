@@ -66,8 +66,8 @@ export function StatusBadge({
     <span
       className={cn(
         badgeVariants({ variant: meta.variant }),
-        'gap-1.5 tracking-[-0.01em]',
-        dense ? 'h-5 px-2 text-[11px] font-semibold' : 'px-2.5 py-1 text-xs font-medium',
+        'gap-1.5',
+        dense ? 'h-5 px-2 text-xs font-semibold' : 'px-2.5 py-1 text-xs font-medium',
         className,
       )}
     >

@@ -227,7 +227,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 20px;
   color: hsl(var(--muted-foreground));
   font-variant-numeric: tabular-nums;
@@ -244,7 +244,7 @@
   border: 1px solid hsl(var(--icon-neutral) / 0.14);
   border-radius: 4px;
   background: hsl(var(--card));
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 18px;
 }
 .directoryRow.selected {
@@ -328,7 +328,7 @@
   background: hsl(var(--icon-source) / 0.08);
   color: hsl(var(--icon-source));
   font-family: var(--font-mono), monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 21px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -401,7 +401,7 @@
 .mono,
 .groupFields dd > button {
   font-family: var(--font-mono), monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .groupFields dd > button {
   display: inline-flex;
@@ -416,7 +416,7 @@
   overflow-wrap: anywhere;
   font: inherit;
   font-family: var(--font-mono), monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: inherit;
   max-width: 100%;
 }

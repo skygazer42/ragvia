@@ -66,12 +66,12 @@ curl -fsS -H 'X-User-ID: demo' -H 'X-Tenant-ID: 00000000-0000-0000-0000-00000000
 `scripts/check_parsers.py` 里 `textin` 只有在 `TEXTIN_ENABLED=true` 且
 `TEXTIN_API_URL`、`TEXTIN_APP_ID`、`TEXTIN_SECRET_CODE` 都非空时才会显示
 `configured`。如果只打开开关但未配置凭证，它会明确显示
-`missing TEXTIN_APP_ID` 或 `missing TEXTIN_SECRET_CODE`；这时前端入口已接线，
+`missing TEXTIN_APP_ID` 或 `missing TEXTIN_SECRET_CODE`；这时前端入口已完成接入，
 但真实 TextIn 解析请求不会成功。
 
 ## 适用范围
 
-当前这次接入主要面向：
+本次接入主要面向：
 
 - PDF
 - DOC / DOCX

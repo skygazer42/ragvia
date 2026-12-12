@@ -327,7 +327,7 @@ export function ModelConfigDialog({ provider, open, saving, onClose, onSave }: R
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <Label className="text-sm font-medium text-foreground">模型</Label>
-                <span className="text-[11px] text-muted-foreground">请求字段：model</span>
+                <span className="text-xs text-muted-foreground">请求字段：model</span>
               </div>
 
               <div
@@ -388,7 +388,7 @@ export function ModelConfigDialog({ provider, open, saving, onClose, onSave }: R
                           <SelectItem key={model.id} value={model.name} className="py-2.5">
                             <span className="grid min-w-0 gap-0.5">
                               <span className="font-medium text-foreground">{model.displayName}</span>
-                              <span className="truncate font-mono text-[11px] text-muted-foreground">{model.name}</span>
+                              <span className="truncate font-mono text-xs text-muted-foreground">{model.name}</span>
                             </span>
                           </SelectItem>
                         ))}
@@ -417,7 +417,7 @@ export function ModelConfigDialog({ provider, open, saving, onClose, onSave }: R
                 )}
 
                 <div className="rounded-lg border border-border/55 bg-muted/25 px-3 py-2.5">
-                  <div className="mb-1 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+                  <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
                     <span>实际请求 ID</span>
                     <span>{modelEntryMode === 'preset' ? '推荐项' : '自定义'}</span>
                   </div>

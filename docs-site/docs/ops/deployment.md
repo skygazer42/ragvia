@@ -5,7 +5,7 @@ sidebar_position: 4
 
 # 部署指南
 
-Ragvia 提供两条开箱即用路径：完整 Docker Web 栈，以及“基础设施在 Docker、API/Web（可选 Arq Worker）在主机”的源码模式。Kubernetes 生产部署使用仓库内 Helm Chart。
+Ragvia 支持两种部署方式：运行完整 Docker Web 栈，或让基础设施运行在 Docker 中、API/Web（可选 Arq Worker）通过源码运行在主机上。Kubernetes 生产部署使用仓库内 Helm Chart。
 
 开始前先完成[快速开始](./getting-started)中的 `.env`、模型服务和首个管理员配置。
 
