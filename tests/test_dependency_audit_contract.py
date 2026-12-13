@@ -63,10 +63,18 @@ def test_langchain_milvus_imports_stay_isolated_to_adapter_boundaries() -> None:
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom):
                 continue
-            if node.module != "langchain_community.vectorstores":
+            if node.module not in {"langchain_community.vectorstores", "langchain_community.vectorstores.milvus"}:
                 continue
             if any(alias.name == "Milvus" for alias in node.names):
                 matches.append(path.relative_to(ROOT).as_posix())
                 break
 
     assert matches == ["app/storage/vector/milvus.py"]
+
+
+def test_milvus_adapter_loads_the_installed_vector_store() -> None:
+    from langchain_core.vectorstores import VectorStore
+
+    from app.storage.vector.milvus import _get_langchain_milvus_cls
+
+    assert issubclass(_get_langchain_milvus_cls(), VectorStore)

@@ -584,7 +584,7 @@ def _get_milvus_search_params() -> dict[str, Any]:
 
 
 def _get_langchain_milvus_cls():  # noqa: ANN202
-    from langchain_community.vectorstores import Milvus as LCMilvus
+    from langchain_community.vectorstores.milvus import Milvus as LCMilvus
 
     return LCMilvus
 

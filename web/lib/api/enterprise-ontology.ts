@@ -294,6 +294,19 @@ export const enterpriseOntologyApi = {
     )
     return data
   },
+  async bindDatasetSync(
+    ontologyId: string,
+    versionId: string,
+    datasetId: string,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyDatasetBindResult> {
+    const { data } = await apiClient.post<EnterpriseOntologyDatasetBindResult>(
+      `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind`,
+      undefined,
+      { ...options, timeout: API_LONG_TIMEOUT_MS },
+    )
+    return data
+  },
   async bindDataset(
     ontologyId: string,
     versionId: string,
@@ -301,13 +314,20 @@ export const enterpriseOntologyApi = {
     options?: EnterpriseOntologyRequestOptions & { onProgress?: (job: EnterpriseOntologyDatasetBindJob) => void },
   ): Promise<EnterpriseOntologyDatasetBindResult> {
     const { onProgress, ...request } = options ?? {}
-    const path = `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind-jobs`
-    let { data: job } = await apiClient.post<EnterpriseOntologyDatasetBindJob>(path, undefined, request)
+    let { data: job } = await apiClient.post<EnterpriseOntologyDatasetBindJob>(
+      `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind-jobs`,
+      undefined,
+      request,
+    )
     while (job.state === 'running') {
       onProgress?.(job)
       await new Promise((resolve) => setTimeout(resolve, 1500))
       request.signal?.throwIfAborted()
-      job = (await apiClient.get<EnterpriseOntologyDatasetBindJob>(`${path}/${job.id}`, request)).data
+      const { data } = await apiClient.get<EnterpriseOntologyDatasetBindJob>(
+        `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind-jobs/${job.id}`,
+        request,
+      )
+      job = data
     }
     if (job.state !== 'succeeded') throw new Error(job.error || '绑定未完成，请重新发起绑定。')
     const active = await enterpriseOntologyApi.getActiveDataset(datasetId, request)

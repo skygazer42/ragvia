@@ -121,7 +121,7 @@ class LangChainEmbeddingsAdapter(Embeddings):
         embeddings = LangChainEmbeddingsAdapter(model)
 
         # Use with LangChain vector stores
-        from langchain_community.vectorstores import Milvus
+        from langchain_community.vectorstores.milvus import Milvus
         vectorstore = Milvus(embedding_function=embeddings, ...)
     """
 

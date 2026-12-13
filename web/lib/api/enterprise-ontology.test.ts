@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { API_LONG_TIMEOUT_MS } from '@/lib/env'
 
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock('@/lib/api/core', () => ({ apiClient: client }))
@@ -75,6 +76,28 @@ describe('enterprise ontology request contracts', () => {
     expect(client.get).toHaveBeenNthCalledWith(3, `/kg/ontologies/datasets/${documentId}/active`, { signal })
   })
 
+  it('returns the synchronous binding result without starting or polling a job', async () => {
+    const signal = new AbortController().signal
+    const result = {
+      dataset_id: documentId,
+      version_id: versionId,
+      published_document_count: 3,
+      prepared_document_count: 3,
+      newly_prepared_count: 2,
+      already_prepared_count: 1,
+    }
+    client.post.mockResolvedValueOnce({ data: result })
+    await expect(
+      enterpriseOntologyApi.bindDatasetSync(ontologyId, versionId, documentId, { signal, headers }),
+    ).resolves.toBe(result)
+    expect(client.post).toHaveBeenCalledExactlyOnceWith(`${versionPath}/datasets/${documentId}/bind`, undefined, {
+      signal,
+      headers,
+      timeout: API_LONG_TIMEOUT_MS,
+    })
+    expect(client.get).not.toHaveBeenCalled()
+  })
+
   it('reports progress and confirms the activated version before reporting success', async () => {
     const signal = new AbortController().signal
     const bound = { dataset_id: documentId, version_id: versionId }
@@ -112,6 +135,7 @@ describe('enterprise ontology request contracts', () => {
     await expect(enterpriseOntologyApi.bindDataset(ontologyId, versionId, documentId)).rejects.toThrow(
       '文档抽取结果无效',
     )
+    expect(client.post).toHaveBeenCalledTimes(1)
     expect(client.get).not.toHaveBeenCalled()
     client.post.mockResolvedValueOnce({ data: { state: 'succeeded' } })
     client.get.mockResolvedValueOnce({ data: { version_id: 'another-version' } })
