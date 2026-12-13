@@ -2,7 +2,7 @@
 
 This folder contains the Next.js 16 (App Router) frontend.
 
-Develop on `feat/ragvia-ui` and push to `origin/feat/ragvia-ui`. Product names and approved artwork come from `lib/brand.ts` and `components/brand-logo.tsx`.
+Develop on `main` and keep it in sync with `origin/main`. Product names and approved artwork come from `lib/brand.ts` and `components/brand-logo.tsx`.
 
 ## Prerequisites
 

@@ -7,7 +7,7 @@
 ## 1. 生成本地配置
 
 ```bash
-git clone --depth 1 --single-branch --branch feat/ragvia-ui https://github.com/skygazer42/ragvia.git
+git clone --depth 1 --single-branch --branch main https://github.com/skygazer42/ragvia.git
 cd ragvia
 make init
 ```

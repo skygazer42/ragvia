@@ -6,7 +6,7 @@ Please read and follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Development Setup
 
-Use `feat/ragvia-ui` for ongoing development and push it to `origin/feat/ragvia-ui`. Keep `main` as the baseline.
+Use `main` for ongoing development. Start from the latest `origin/main` and target `main` for pull requests.
 
 Prerequisites:
 - Python 3.11+

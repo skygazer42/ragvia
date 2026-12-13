@@ -10,7 +10,7 @@ CI、Lint、Security 和文档构建均使用 GitHub 托管的 `ubuntu-24.04`，
 
 固定 Ubuntu 版本是因为当前 Playwright 不支持 `ubuntu-latest` 对应的 Ubuntu 26.04。MinIO 的原公开镜像及官方二进制下载已下线；Compose 使用 `docker/Dockerfile.minio` 从固定的官方提交构建同一版本，不迁移数据卷。首次构建需要下载 Go 依赖。
 
-工作流收到 `main` 与 `feat/ragvia-ui` 的推送后运行，只有 `main` 发布 GitHub Pages。手册地址为 <https://skygazer42.github.io/ragvia/handbook/>，API 文档为 <https://skygazer42.github.io/ragvia/>。排队表示尚未执行，不能当作通过；在 Actions 的作业详情核对执行器和具体失败步骤。
+持续集成和安全检查在推送到 `main` 或提交拉取请求时运行，只有 `main` 发布 GitHub Pages。手册地址为 <https://skygazer42.github.io/ragvia/handbook/>，API 文档为 <https://skygazer42.github.io/ragvia/>。排队中的作业尚未执行，请在 Actions 的作业详情中核对结果。
 
 本机 Docker 可以运行相同的 Compose 校验和隔离测试，不能代替 GitHub 检查结果。不需要重新添加旧的 `mimirq-main-01` 执行器。
 

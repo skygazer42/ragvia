@@ -83,14 +83,20 @@ test('ontology failures remain retryable and a genuine empty tenant can start mo
   const objectDialog = page.getByRole('dialog', { name: '新建对象', exact: true })
   await objectDialog.getByRole('textbox', { name: '对象标识', exact: true }).fill('equipment')
   await objectDialog.getByRole('button', { name: '创建对象', exact: true }).click()
-  const lineage = page.getByRole('region', { name: '六层语义血缘' })
-  for (const label of ['数据层', '业务对象层', '关系层', '指标层', '规则层', '函数与动作层'])
-    await expect(lineage.getByText(label, { exact: true })).toBeVisible()
-  await lineage
-    .getByRole('button', { name: /未配置/ })
-    .first()
-    .click()
-  await expect(page.getByRole('button', { name: '添加绑定', exact: true })).toBeVisible()
+  const canvas = page.getByRole('region', { name: '可拖拽本体分层画布' })
+  await expect(canvas.getByRole('region')).toHaveCount(1)
+  const objects = canvas.getByRole('region', { name: '业务对象', exact: true }).getByRole('button')
+  const equipment = canvas.getByRole('button', { name: 'equipment · 对象，打开编辑', exact: true })
+  await expect(equipment).toBeVisible()
+  await objects.click()
+  await expect(objects).toHaveAttribute('aria-expanded', 'false')
+  await expect(equipment).toBeHidden()
+  await objects.click()
+  await equipment.click()
+  const editor = page.getByRole('dialog', { name: 'equipment · 编辑' })
+  await editor.getByRole('button', { name: '数据绑定', exact: true }).click()
+  await editor.getByRole('button', { name: '添加绑定', exact: true }).click()
+  await expect(editor.getByRole('region', { name: '数据绑定 1' })).toBeVisible()
 })
 
 test('runtime distinguishes version loading, read failure and a genuinely unpublished ontology', async ({ page }) => {
@@ -234,9 +240,9 @@ test('enterprise ontology can be authored, saved and published from its independ
   await objectDialog.getByRole('textbox', { name: '对象显示名', exact: true }).fill('设备')
   await objectDialog.getByRole('button', { name: '创建对象', exact: true }).click()
   await dialog.getByRole('button', { name: '保存修改', exact: true }).click()
-  await expect(dialog.getByRole('status')).toContainText('修改已保存')
+  await expect(dialog.getByRole('status', { name: '', exact: true })).toHaveText('修改已保存（v1）')
   await dialog.getByRole('button', { name: '生成运行版本', exact: true }).click()
-  await expect(dialog.getByRole('status')).toContainText('已生成运行版本 1')
+  await expect(dialog.getByRole('status', { name: '', exact: true })).toContainText('已生成运行版本 1')
   await dialog.getByRole('tab', { name: '运行应用', exact: true }).click()
   await expect(dialog.getByRole('heading', { name: '版本运行', exact: true })).toBeVisible()
   await expect(dialog.getByRole('combobox', { name: '运行版本', exact: true })).toContainText('版本 1')
@@ -376,6 +382,16 @@ test('a published version supplies evidence and templates independently of the c
   let actionExecutions = 0
   const documentName = 'SLA-2026-11.pdf'
   const activationConflict = `Document ${documentName} (${documentId}) is missing prepared evidence for chunks chunk-a`
+  const bindJobs = `${versionPath}/datasets/${datasetId}/bind-jobs`
+  const failedJobId = 'a71f47ef-77d5-45f1-9fe0-aa9b61b387b0'
+  const bindJob = {
+    id: '10c9db6a-938e-47d6-b2ed-aaf2de9f03f0',
+    dataset_id: datasetId,
+    version_id: firstVersion,
+    total: 1,
+    prepared: 0,
+    reused: 0,
+  }
   const documentQuote = '制度自 2026-11-01 起生效。'
   const documentCandidate = {
     id: metadataCandidate,
@@ -490,21 +506,18 @@ test('a published version supplies evidence and templates independently of the c
       case 'GET ' + versionPath + '/documents/' + documentId + '/evidence':
         expect(new URL(request.url()).searchParams.get('pipeline_hash')).toBe('parsed-v1')
         return route.fulfill({ json: [{ chunk_id: 'chunk-a', page: 3 }] })
-      case `POST ${versionPath}/datasets/${datasetId}/bind`:
-        if (!documentPrepared) {
-          return route.fulfill({ status: 409, json: { error: 'CONFLICT', message: activationConflict } })
-        }
-        activated = true
+      case `POST ${bindJobs}`:
+        expect(request.headers()['x-edo-authorization']).toBe('fixture-edo-session')
         return route.fulfill({
-          json: {
-            dataset_id: datasetId,
-            version_id: firstVersion,
-            published_document_count: 1,
-            prepared_document_count: 1,
-            newly_prepared_count: 0,
-            already_prepared_count: 1,
-          },
+          status: 202,
+          json: { ...bindJob, id: documentPrepared ? bindJob.id : failedJobId, state: 'running' },
         })
+      case `GET ${bindJobs}/${failedJobId}`:
+        return route.fulfill({ json: { ...bindJob, id: failedJobId, state: 'failed', error: activationConflict } })
+      case `GET ${bindJobs}/${bindJob.id}`:
+        expect(request.headers()['x-edo-authorization']).toBe('fixture-edo-session')
+        activated = true
+        return route.fulfill({ json: { ...bindJob, state: 'succeeded', prepared: 1, reused: 1 } })
       case `POST ${versionPath}/ask/knowledge`:
         expect(request.headers()['x-edo-authorization']).toBe('fixture-edo-session')
         expect(request.postDataJSON()).toEqual({ question, dataset_ids: [datasetId] })
@@ -637,6 +650,7 @@ test('a published version supplies evidence and templates independently of the c
   await issuer.getByRole('button', { name: '确认原文区间' }).click()
   await expect(issuer.getByText('已确认', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '一键准备并绑定' }).click()
+  await expect(dialog.getByText('已准备 0 / 1 份文档')).toBeVisible()
   await expect(dialog.getByText('已绑定当前版本 · 版本 1')).toBeVisible()
 
   await dialog.getByRole('tab', { name: '本体＋知识库问答', exact: true }).click()
@@ -777,14 +791,18 @@ test('advanced definitions are validated before saving and binding previews show
   await chooseOption(page, importDialog.getByRole('combobox', { name: '资产知识库' }), '维修制度库')
   await chooseOption(page, importDialog.getByRole('combobox', { name: '添加参考资产' }), '设备档案')
   await importDialog.getByRole('button', { name: '生成定义建议' }).click()
-  await expect(page.locator('[data-ontology-workbench]').getByLabel('对象显示名', { exact: true })).toHaveValue('')
+  await expect(importDialog.getByRole('button', { name: '应用到编辑区' })).toBeEnabled()
+  const equipment = page.locator('[data-canvas-node="object_types:equipment"]')
+  await expect(equipment).toHaveAttribute('title', 'equipment')
   await importDialog.getByRole('button', { name: '应用到编辑区' }).click()
-  await expect(dialog.getByRole('textbox', { name: '对象显示名' })).toHaveValue('设备档案')
-  await dialog
-    .getByRole('navigation', { name: '本体资产类型' })
-    .getByRole('button', { name: '函数', exact: true })
-    .click()
-  const editor = dialog.getByRole('textbox', { name: '本体行为与高级定义' })
+  await expect(equipment).toHaveAttribute('title', '设备档案')
+  await equipment.click()
+  const objectEditor = page.getByRole('dialog', { name: '设备档案 · 编辑' })
+  await expect(objectEditor.getByRole('textbox', { name: '对象显示名' })).toHaveValue('设备档案')
+  await objectEditor.getByRole('button', { name: '取消', exact: true }).click()
+  await dialog.getByRole('button', { name: '高级定义', exact: true }).click()
+  const advanced = page.getByRole('dialog', { name: '高级定义', exact: true })
+  const editor = advanced.getByRole('textbox', { name: '本体行为与高级定义' })
   await expect(editor).toHaveAccessibleDescription(/dimensions/)
   const candidate = {
     ...definition,
@@ -792,32 +810,36 @@ test('advanced definitions are validated before saving and binding previews show
     metrics: { overdue: { object_type: 'equipment', property: 'id', aggregate: 'count', dimensions: ['id'] } },
   }
   await editor.fill(JSON.stringify({ ...candidate, functions: { overdue: { metric: 'unknown' } } }))
-  await expect(dialog.getByRole('button', { name: '保存修改' })).toBeDisabled()
-  await dialog.getByRole('button', { name: '校验并应用定义' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Unknown metric in function overdue')
+  const apply = advanced.getByRole('button', { name: '校验并应用到草稿' })
+  await apply.click()
+  await expect(advanced.getByRole('alert')).toHaveText('Unknown metric in function overdue')
+  await expect(editor).toHaveValue(/"metric":"unknown"/)
+  expect(revision).toBe(1)
   await editor.fill(JSON.stringify({ ...candidate, functions: { overdue: { metric: 'overdue' } } }))
-  await dialog.getByRole('button', { name: '校验并应用定义' }).click()
+  await apply.click()
+  await expect(advanced).toBeHidden()
+  expect(revision).toBe(1)
   await dialog.getByRole('button', { name: '保存修改' }).click()
-  await expect(dialog.getByRole('status')).toHaveText('修改已保存（v2）')
+  await expect(dialog.getByRole('status', { name: '', exact: true })).toHaveText('修改已保存（v2）')
   const reopened = await openOntology(page)
   await chooseOption(page, reopened.getByRole('combobox', { name: '选择本体' }), 'maintenance')
-  await reopened
-    .getByRole('navigation', { name: '本体资产类型' })
-    .getByRole('button', { name: '函数', exact: true })
-    .click()
-  const reopenedEditor = reopened.getByRole('textbox', { name: '本体行为与高级定义' })
-  await expect(reopenedEditor).toHaveValue(/"metric": "overdue"/)
-  await expect(reopenedEditor).toHaveValue(/"dimensions": \[\s+"id"/)
-  await reopened
-    .getByRole('navigation', { name: '本体资产类型' })
-    .getByRole('button', { name: '数据绑定', exact: true })
-    .click()
-  await chooseOption(page, reopened.getByRole('combobox', { name: '资产知识库' }), '维修制度库')
-  await chooseOption(page, reopened.getByRole('combobox', { name: '选择已登记资产' }), '设备档案')
-  await reopened.getByRole('button', { name: '预检绑定' }).click()
-  await expect(reopened.getByRole('cell', { name: 'E-102' })).toBeVisible()
-  await expect(reopened.getByText('id · 值无法转换为声明的类型')).toBeVisible()
-  await expect(reopened.getByText('仅显示部分样本')).toBeVisible()
+  const canvas = reopened.getByRole('region', { name: '可拖拽本体分层画布' })
+  for (const name of ['数据源', '业务对象', '业务计算']) {
+    await expect(canvas.getByRole('region', { name, exact: true })).toBeVisible()
+  }
+  await expect(canvas.getByRole('region', { name: '知识与依据' })).toHaveCount(0)
+  await reopened.getByRole('button', { name: '高级定义', exact: true }).click()
+  await expect(editor).toHaveValue(/"metric": "overdue"/)
+  await expect(editor).toHaveValue(/"dimensions": \[\s+"id"/)
+  await advanced.getByRole('button', { name: '取消', exact: true }).click()
+  await reopened.getByRole('button', { name: /· 数据绑定，打开编辑$/ }).click()
+  const binding = page.getByRole('dialog', { name: '数据绑定 · 编辑' })
+  await chooseOption(page, binding.getByRole('combobox', { name: '资产知识库' }), '维修制度库')
+  await chooseOption(page, binding.getByRole('combobox', { name: '选择已登记资产' }), '设备档案')
+  await binding.getByRole('button', { name: '预检绑定' }).click()
+  await expect(binding.getByRole('cell', { name: 'E-102' })).toBeVisible()
+  await expect(binding.getByText('id · 值无法转换为声明的类型')).toBeVisible()
+  await expect(binding.getByText('仅显示部分样本')).toBeVisible()
 })
 
 test('executes a published workflow in order and reopens it by request ID', async ({ page }) => {

@@ -393,7 +393,7 @@ Before contributing code, reporting an issue, or proposing a feature, read [CONT
 
 ```bash
 # Fork and clone
-git clone --branch feat/ragvia-ui https://github.com/<your-username>/ragvia.git
+git clone --branch main https://github.com/<your-username>/ragvia.git
 cd ragvia
 make init
 

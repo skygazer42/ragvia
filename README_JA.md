@@ -366,7 +366,7 @@ cd web && pnpm lint && pnpm test
 
 ```bash
 # フォークしてクローン
-git clone --branch feat/ragvia-ui https://github.com/<your-username>/ragvia.git
+git clone --branch main https://github.com/<your-username>/ragvia.git
 cd ragvia
 make init
 
