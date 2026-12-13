@@ -55,6 +55,10 @@ export async function snapshotFixture(page: Page, theme: 'light' | 'dark' = 'lig
           retrieval_audit: null,
         },
       })
+    if (p === '/api/v1/documents/stats')
+      return route.fulfill({
+        json: { total: 3, by_status: { completed: 2, pending: 1 }, total_chunks: 2, total_size: 2048 },
+      })
     if (p === '/api/v1/documents')
       return route.fulfill({
         json: {

@@ -145,6 +145,17 @@ class DatasetOntologyBindResult(DatasetOntologyView):
     already_prepared_count: int = 0
 
 
+class DatasetOntologyBindJob(BaseModel):
+    id: UUID
+    dataset_id: UUID
+    version_id: UUID
+    state: Literal["running", "succeeded", "failed"]
+    total: int
+    prepared: int
+    reused: int
+    error: str | None = None
+
+
 class OntologyGraphChanges(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

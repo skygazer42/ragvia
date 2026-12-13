@@ -122,7 +122,12 @@ it('opens generation with the requested knowledge base and first eight assets, t
   await click('生成运行版本')
   expect(api.publishVersion).toHaveBeenCalledWith(workspace.id, { expected_revision: 1 }, { headers: undefined })
   await click('绑定到知识库「equipment」')
-  expect(api.bindDataset).toHaveBeenCalledWith(workspace.id, version.id, 'kb-a', { headers: undefined })
+  expect(api.bindDataset).toHaveBeenCalledWith(
+    workspace.id,
+    version.id,
+    'kb-a',
+    expect.objectContaining({ headers: undefined }),
+  )
   await act(async () => vi.waitFor(() => expect(host.textContent).toContain('已绑定到知识库「equipment」')))
   expect(button('绑定到知识库「equipment」')).toBeUndefined()
 })

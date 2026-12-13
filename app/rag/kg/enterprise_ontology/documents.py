@@ -1,13 +1,16 @@
 """Read and prepare ontology evidence without mixing document or ontology revisions."""
 
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, or_, select, tuple_
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.models.documents.records import Document, DocumentChunk
 from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDocument
@@ -17,10 +20,12 @@ from app.rag.kg.enterprise_ontology.metadata import (
     apply_metadata_review,
     document_metadata_candidate,
 )
-from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation
+from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation, chunk_source_hash
 from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.services.documents.pipeline_versions import get_selected_pipeline_hash
 from app.services.documents.read_scope import filter_allowed_document_ids, get_allowed_document_id_sets
+
+_DOCUMENT_BATCH_SIZE = 500
 
 
 class ManualGraph(BaseModel):
@@ -68,24 +73,61 @@ def _read_document(db: Session, tenant_id: UUID, account_id: str, document_id: U
 
 
 def _chunk_statement(tenant_id: UUID, document_id: UUID, pipeline_hash: str) -> Select[tuple[DocumentChunk]]:
+    return _current_chunk_statement(tenant_id, {document_id: pipeline_hash})
+
+
+def _chunk_pipeline_scope(pipeline_hash: str) -> ColumnElement[bool]:
     stored_pipeline = DocumentChunk.doc_metadata["pipeline_hash"].as_string()
     scope = stored_pipeline == pipeline_hash
     if pipeline_hash == "legacy":
         scope = or_(scope, stored_pipeline.is_(None))
+    return scope
+
+
+def _current_chunk_statement(tenant_id: UUID, pipelines: dict[UUID, str]) -> Select[tuple[DocumentChunk]]:
+    document_ids_by_pipeline: dict[str, list[UUID]] = {}
+    for document_id, pipeline_hash in pipelines.items():
+        document_ids_by_pipeline.setdefault(pipeline_hash, []).append(document_id)
     return (
         select(DocumentChunk)
         .where(
             DocumentChunk.tenant_id == tenant_id,
-            DocumentChunk.document_id == document_id,
             DocumentChunk.disabled_at.is_(None),
-            scope,
+            or_(
+                *(
+                    DocumentChunk.document_id.in_(document_ids) & _chunk_pipeline_scope(pipeline_hash)
+                    for pipeline_hash, document_ids in document_ids_by_pipeline.items()
+                )
+            ),
         )
-        .order_by(DocumentChunk.chunk_index, DocumentChunk.id)
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index, DocumentChunk.id)
+        .execution_options(populate_existing=True)
     )
 
 
 def content_hash(text: str) -> str:
     return sha256(text.encode()).hexdigest()
+
+
+def invalidate_chunk_evidence(chunk: DocumentChunk) -> None:
+    """Invalidate every ontology version, including extraction still in flight.
+
+    Persist this revision in the same transaction as the source mutation. Evidence
+    stays stored for review history, but cannot count as current or become visible.
+    """
+    metadata = dict(chunk.doc_metadata) if chunk.doc_metadata is not None else {}
+    metadata["_ontology_source_revision"] = uuid4().hex
+    chunk.doc_metadata = metadata
+
+
+def preview_is_current(preview: ChunkPreview, chunk: DocumentChunk) -> bool:
+    # Legacy payloads cannot prove source freshness. Prepare them once to capture it.
+    return (
+        preview.document_id == chunk.document_id
+        and preview.chunk_id == chunk.id
+        and chunk.disabled_at is None
+        and preview.source_hash == chunk_source_hash(chunk)
+    )
 
 
 def visible_chunk(preview: StoredChunkPreview, chunk: DocumentChunk) -> ChunkPreview:
@@ -114,6 +156,7 @@ def visible_chunk(preview: StoredChunkPreview, chunk: DocumentChunk) -> ChunkPre
         relations=relations,
         rejected=preview.rejected,
         extracted_at=preview.extracted_at,
+        source_hash=preview.source_hash,
         metadata_candidates=[
             candidate
             for candidate in preview.metadata_candidates
@@ -128,7 +171,7 @@ def _visible_previews(previews: list[StoredChunkPreview], chunks: dict[UUID, Doc
     visible = []
     for preview in previews:
         chunk = chunks.get(preview.chunk_id)
-        if chunk is None or preview.document_id != chunk.document_id:
+        if chunk is None or not preview_is_current(preview, chunk):
             continue
         visible.append(visible_chunk(preview, chunk))
     return visible
@@ -154,9 +197,9 @@ def current_document_previews(
     chunks = {
         chunk.id: chunk
         for chunk in db.scalars(
-            _chunk_statement(document.tenant_id, document.id, row.pipeline_hash).where(
-                DocumentChunk.id.in_([preview.chunk_id for preview in previews])
-            )
+            _chunk_statement(document.tenant_id, document.id, row.pipeline_hash)
+            .where(DocumentChunk.id.in_([preview.chunk_id for preview in previews]))
+            .execution_options(populate_existing=True)
         )
     }
     return [(preview, chunks[preview.chunk_id]) for preview in _visible_previews(previews, chunks)]
@@ -201,6 +244,32 @@ def save_document_evidence(
     )
     if locked is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    chunks = {
+        chunk.id: chunk
+        for chunk in db.scalars(
+            select(DocumentChunk)
+            .where(
+                DocumentChunk.tenant_id == tenant_id,
+                DocumentChunk.document_id == document.id,
+                _chunk_pipeline_scope(pipeline_hash),
+            )
+            .order_by(DocumentChunk.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    }
+    serialized = [StoredChunkPreview.model_validate(preview.model_dump()) for preview in previews]
+    for preview in serialized:
+        chunk = chunks.get(preview.chunk_id)
+        if chunk is None or preview.document_id != document.id:
+            raise HTTPException(status_code=409, detail="Document chunks changed during ontology extraction")
+        digest = chunk_source_hash(chunk)
+        if preview.source_hash is None and preview.extracted_at is None:
+            # Synchronous/manual placeholders take their source and page from this transaction.
+            preview.page = chunk.page_number
+            preview.source_hash = digest
+        elif preview.source_hash != digest or preview.page != chunk.page_number:
+            raise HTTPException(status_code=409, detail="Document chunks changed during ontology extraction")
     key = version_id, document.id, pipeline_hash
     row = db.get(EnterpriseOntologyDocument, key, populate_existing=True)
     if row is None:
@@ -212,11 +281,26 @@ def save_document_evidence(
             dataset_id=document.dataset_id,
         )
         db.add(row)
-    serialized = [StoredChunkPreview.model_validate(preview.model_dump()) for preview in previews]
+    retained: dict[UUID, StoredChunkPreview] = {}
     if row.chunks:
-        chunks = {chunk.id: chunk for chunk in db.scalars(_chunk_statement(tenant_id, document.id, pipeline_hash))}
         stored = {preview.chunk_id: preview for preview in stored_previews(row)}
-        previous = {preview.chunk_id: preview for preview in _visible_previews(list(stored.values()), chunks)}
+        retained = {
+            chunk_id: preview
+            for chunk_id, preview in stored.items()
+            if chunk_id in chunks and preview_is_current(preview, chunks[chunk_id])
+        }
+        reviewable = dict(retained)
+        for chunk_id, preview in stored.items():
+            chunk = chunks.get(chunk_id)
+            if (
+                chunk is not None
+                and preview.source_hash is None
+                and preview.document_id == document.id
+                and preview.page == chunk.page_number
+                and "_ontology_source_revision" not in (chunk.doc_metadata if chunk.doc_metadata is not None else {})
+            ):
+                reviewable[chunk_id] = preview
+        previous = {chunk_id: visible_chunk(preview, chunks[chunk_id]) for chunk_id, preview in reviewable.items()}
         for preview in serialized:
             if preview.chunk_id not in previous:
                 continue
@@ -226,7 +310,8 @@ def save_document_evidence(
             manual = stored[preview.chunk_id].manual_graph
             if manual is not None and manual.content_hash == content_hash(chunks[preview.chunk_id].content):
                 preview.manual_graph = manual
-    row.chunks = [preview.model_dump(mode="json") for preview in serialized]
+    retained.update({preview.chunk_id: preview for preview in serialized})
+    row.chunks = [preview.model_dump(mode="json") for preview in retained.values()]
     db.commit()
     db.refresh(row)
     return row
@@ -308,22 +393,54 @@ def _published_documents(tenant_id: UUID, dataset_id: UUID) -> Select[tuple[Docu
     )
 
 
-def _prepared_chunk_ids(
-    db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, document_id: UUID, pipeline_hash: str
-) -> set[UUID]:
-    row = db.scalar(
-        select(EnterpriseOntologyDocument)
-        .where(
-            EnterpriseOntologyDocument.tenant_id == tenant_id,
-            EnterpriseOntologyDocument.dataset_id == dataset_id,
-            EnterpriseOntologyDocument.version_id == version_id,
-            EnterpriseOntologyDocument.document_id == document_id,
-            EnterpriseOntologyDocument.pipeline_hash == pipeline_hash,
+@dataclass(frozen=True)
+class _DocumentCoverage:
+    pipeline_hash: str
+    chunk_ids: set[UUID]
+    prepared_ids: set[UUID]
+
+
+def _dataset_coverage(
+    db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, pipelines: dict[UUID, str]
+) -> Iterator[tuple[UUID, _DocumentCoverage]]:
+    items = list(pipelines.items())
+    # Bound IN lists, SQL expression size, and evidence materialization per read.
+    for start in range(0, len(items), _DOCUMENT_BATCH_SIZE):
+        batch = dict(items[start : start + _DOCUMENT_BATCH_SIZE])
+        coverage = {
+            document_id: _DocumentCoverage(pipeline_hash, set(), set()) for document_id, pipeline_hash in batch.items()
+        }
+        chunks = {
+            chunk.id: chunk
+            for chunk in db.scalars(
+                _current_chunk_statement(tenant_id, batch).execution_options(populate_existing=True)
+            )
+        }
+        for chunk in chunks.values():
+            coverage[chunk.document_id].chunk_ids.add(chunk.id)
+        rows = db.scalars(
+            select(EnterpriseOntologyDocument)
+            .where(
+                EnterpriseOntologyDocument.tenant_id == tenant_id,
+                EnterpriseOntologyDocument.dataset_id == dataset_id,
+                EnterpriseOntologyDocument.version_id == version_id,
+                tuple_(EnterpriseOntologyDocument.document_id, EnterpriseOntologyDocument.pipeline_hash).in_(
+                    list(batch.items())
+                ),
+            )
+            .execution_options(populate_existing=True)
         )
-        .execution_options(populate_existing=True)
-    )
-    previews = stored_previews(row) if row is not None else []
-    return {preview.chunk_id for preview in previews if preview.document_id == document_id}
+        for row in rows:
+            state = coverage[row.document_id]
+            if state.chunk_ids:
+                state.prepared_ids.update(
+                    preview.chunk_id
+                    for preview in stored_previews(row)
+                    if preview.chunk_id in chunks
+                    and preview.document_id == row.document_id
+                    and preview_is_current(preview, chunks[preview.chunk_id])
+                )
+        yield from coverage.items()
 
 
 def dataset_evidence_coverage(
@@ -332,28 +449,22 @@ def dataset_evidence_coverage(
     documents = _published_documents(tenant_id, dataset_id)
     if version_id is None:
         return db.execute(documents.with_only_columns(func.count(Document.id))).scalar_one(), 0
-    published = prepared = 0
-    for document_id, metadata in db.execute(documents.with_only_columns(Document.id, Document.doc_metadata)):
-        published += 1
-        pipeline_hash = get_selected_pipeline_hash(metadata, None) or "legacy"
-        chunk_ids = set(
-            db.scalars(_chunk_statement(tenant_id, document_id, pipeline_hash).with_only_columns(DocumentChunk.id))
-        )
-        if chunk_ids and chunk_ids <= _prepared_chunk_ids(
-            db,
-            tenant_id=tenant_id,
-            dataset_id=dataset_id,
-            version_id=version_id,
-            document_id=document_id,
-            pipeline_hash=pipeline_hash,
-        ):
+    pipelines = {
+        document_id: get_selected_pipeline_hash(metadata, None) or "legacy"
+        for document_id, metadata in db.execute(documents.with_only_columns(Document.id, Document.doc_metadata))
+    }
+    prepared = 0
+    for _, state in _dataset_coverage(
+        db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
+    ):
+        if state.chunk_ids and state.chunk_ids <= state.prepared_ids:
             prepared += 1
-    return published, prepared
+    return len(pipelines), prepared
 
 
-def list_unprepared_dataset_documents(
+def pending_dataset_pipelines(
     db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str | None = None
-) -> tuple[list[tuple[Document, str, list[DocumentChunk]]], int]:
+) -> tuple[dict[UUID, str], int]:
     statement = _published_documents(tenant_id, dataset_id).order_by(Document.id)
     documents = db.execute(statement.with_only_columns(Document.id, Document.doc_metadata)).all()
     allowed_ids = {document_id for document_id, _ in documents}
@@ -361,30 +472,42 @@ def list_unprepared_dataset_documents(
         # Use the non-raising ACL lookup so strict activation handles unreadable documents.
         allowed_ids, _ = get_allowed_document_id_sets(db, tenant_id, account_id, list(allowed_ids))
 
-    pending = []
+    pipelines = {
+        document_id: get_selected_pipeline_hash(metadata, None) or "legacy" for document_id, metadata in documents
+    }
+    pending_pipelines: dict[UUID, str] = {}
     already_prepared = 0
-    for document_id, metadata in documents:
-        pipeline_hash = get_selected_pipeline_hash(metadata, None) or "legacy"
-        chunk_statement = _chunk_statement(tenant_id, document_id, pipeline_hash)
-        chunk_ids = set(db.scalars(chunk_statement.with_only_columns(DocumentChunk.id)))
-        if not chunk_ids:
+    for document_id, state in _dataset_coverage(
+        db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
+    ):
+        if not state.chunk_ids:
             continue
-        prepared_ids = _prepared_chunk_ids(
-            db,
-            tenant_id=tenant_id,
-            dataset_id=dataset_id,
-            version_id=version_id,
-            document_id=document_id,
-            pipeline_hash=pipeline_hash,
-        )
-        if chunk_ids <= prepared_ids:
+        if state.chunk_ids <= state.prepared_ids:
             already_prepared += 1
         elif document_id in allowed_ids:
-            document = db.scalar(statement.where(Document.id == document_id))
-            if document is not None:
-                chunks = list(db.scalars(chunk_statement))
-                if chunks:
-                    pending.append((document, pipeline_hash, chunks))
+            pending_pipelines[document_id] = state.pipeline_hash
+    return pending_pipelines, already_prepared
+
+
+def list_unprepared_dataset_documents(
+    db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str | None = None
+) -> tuple[list[tuple[Document, str, list[DocumentChunk]]], int]:
+    pending_pipelines, already_prepared = pending_dataset_pipelines(
+        db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, account_id=account_id
+    )
+    statement = _published_documents(tenant_id, dataset_id).order_by(Document.id)
+    pending = []
+    items = list(pending_pipelines.items())
+    for start in range(0, len(items), _DOCUMENT_BATCH_SIZE):
+        batch = dict(items[start : start + _DOCUMENT_BATCH_SIZE])
+        pending_documents = list(db.scalars(statement.where(Document.id.in_(batch))))
+        chunks_by_document: dict[UUID, list[DocumentChunk]] = {document_id: [] for document_id in batch}
+        for chunk in db.scalars(_current_chunk_statement(tenant_id, batch)):
+            chunks_by_document[chunk.document_id].append(chunk)
+        for document in pending_documents:
+            chunks = chunks_by_document[document.id]
+            if chunks:
+                pending.append((document, batch[document.id], chunks))
     return pending, already_prepared
 
 
@@ -397,30 +520,24 @@ def require_dataset_evidence(
         .with_only_columns(Document.id, Document.filename, Document.doc_metadata)
         .order_by(Document.id)
         .with_for_update()
-    )
-    for document_id, filename, metadata in documents:
-        pipeline_hash = get_selected_pipeline_hash(metadata, None) or "legacy"
-        chunk_ids = list(
-            db.scalars(_chunk_statement(tenant_id, document_id, pipeline_hash).with_only_columns(DocumentChunk.id))
-        )
-        if not chunk_ids:
+    ).all()
+    pipelines = {
+        document_id: get_selected_pipeline_hash(metadata, None) or "legacy" for document_id, _, metadata in documents
+    }
+    filenames = {document_id: filename for document_id, filename, _ in documents}
+    for document_id, state in _dataset_coverage(
+        db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
+    ):
+        if not state.chunk_ids:
             issue = "has no enabled chunks in its current pipeline"
         else:
-            prepared_ids = _prepared_chunk_ids(
-                db,
-                tenant_id=tenant_id,
-                dataset_id=dataset_id,
-                version_id=version_id,
-                document_id=document_id,
-                pipeline_hash=pipeline_hash,
-            )
-            missing_ids = [str(chunk_id) for chunk_id in chunk_ids if chunk_id not in prepared_ids]
+            missing_ids = sorted(str(chunk_id) for chunk_id in state.chunk_ids - state.prepared_ids)
             if not missing_ids:
                 continue
             issue = f"is missing prepared evidence for chunks {', '.join(missing_ids)}"
         allowed_ids, _ = get_allowed_document_id_sets(db, tenant_id, account_id, [document_id], check_member=False)
         detail = (
-            f"Document {filename} ({document_id}) {issue}"
+            f"Document {filenames[document_id]} ({document_id}) {issue}"
             if document_id in allowed_ids
             else "Document evidence is not ready for this version"
         )

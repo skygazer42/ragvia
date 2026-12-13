@@ -9,6 +9,7 @@ import { AUTH_SCOPE_CHANGED_EVENT } from '@/lib/auth-storage'
 
 const documentApiMock = vi.hoisted(() => ({
   list: vi.fn(),
+  stats: vi.fn(),
   cancel: vi.fn(),
   retry: vi.fn(),
 }))
@@ -112,6 +113,15 @@ function renderTaskCenter() {
   return { container, root }
 }
 
+async function openTasks(container: HTMLElement) {
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')!.click())
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(container.querySelector('[aria-label="retryTask"], [aria-label="cancelTask"]')).not.toBeNull(),
+    )
+  })
+}
+
 function deferredAction() {
   let resolve!: () => void
   let reject!: (error: Error) => void
@@ -129,6 +139,7 @@ describe('TaskCenter auth and polling gates', () => {
     authState.revision = 0
     backendMetaState.authMode = 'jwt'
     routeState.pathname = '/knowledge/ingestion'
+    documentApiMock.stats.mockReset().mockResolvedValue({ by_status: { processing: 1 } })
     documentApiMock.list.mockReset()
     documentApiMock.cancel.mockReset()
     documentApiMock.retry.mockReset()
@@ -142,11 +153,99 @@ describe('TaskCenter auth and polling gates', () => {
     vi.unstubAllGlobals()
   })
 
+  it('retries a failed count without downloading any details', async () => {
+    documentApiMock.stats.mockRejectedValueOnce(new Error('Temporary failure'))
+    const { container, root } = renderTaskCenter()
+    try {
+      await act(async () => {
+        await vi.waitFor(() => expect(container.textContent).toContain('retry'))
+      })
+      act(() => container.querySelector('button')!.click())
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')?.textContent).toBe('1'))
+      })
+      expect(documentApiMock.stats).toHaveBeenCalledTimes(2)
+      expect(documentApiMock.list).not.toHaveBeenCalled()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('counts pending and processing once and never reads document details while closed', async () => {
+    documentApiMock.stats.mockResolvedValue({
+      by_status: { pending: 2, processing: 3, failed: 4, quarantined: 1, completed: 40 },
+    })
+    const { container, root } = renderTaskCenter()
+    try {
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')?.textContent).toBe('10'))
+      })
+      expect(documentApiMock.stats).toHaveBeenCalledWith(undefined, { signal: expect.any(AbortSignal) })
+      expect(documentApiMock.list).not.toHaveBeenCalled()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('keeps the panel open on a failed detail request and retries without showing old rows', async () => {
+    documentApiMock.list.mockResolvedValue({ items: [{ id: 'a', filename: 'previous.pdf', status: 'processing' }] })
+    const { container, root } = renderTaskCenter()
+    try {
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')).not.toBeNull())
+      })
+      await openTasks(container)
+      expect(container.textContent).toContain('previous.pdf')
+      act(() => container.querySelector<HTMLButtonElement>('[aria-label="closeTaskCenter"]')!.click())
+      documentApiMock.list.mockRejectedValueOnce(new Error('Task read failed')).mockResolvedValue({
+        items: [{ id: 'b', filename: 'current.pdf', status: 'pending' }],
+      })
+      act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')!.click())
+      expect(container.textContent).not.toContain('previous.pdf')
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull())
+      })
+      act(() => container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click())
+      await act(async () => {
+        await vi.waitFor(() => expect(container.textContent).toContain('current.pdf'))
+      })
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('returns to summary polling when the last task clears and can open a later task', async () => {
+    vi.useFakeTimers()
+    const { container, root } = renderTaskCenter()
+    const trigger = () => container.querySelector<HTMLButtonElement>('[aria-label="title"]')
+    try {
+      await act(async () => {
+        await vi.waitFor(() => expect(trigger()).not.toBeNull())
+      })
+      act(() => trigger()!.click())
+      await act(async () => {
+        await vi.waitFor(() => expect(trigger()).toBeNull())
+      })
+      documentApiMock.list.mockResolvedValue({ items: [{ id: 'new', filename: 'later.pdf', status: 'processing' }] })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000)
+        await vi.waitFor(() => expect(trigger()).not.toBeNull())
+      })
+      expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+      await openTasks(container)
+      expect(container.textContent).toContain('later.pdf')
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
   it.each([
     { failed: 0, quarantined: 2, tone: 'bg-warning' },
     { failed: 1, quarantined: 0, tone: 'bg-destructive' },
     { failed: 1, quarantined: 2, tone: 'bg-destructive' },
   ])('separates failed=$failed from quarantined=$quarantined tasks', async ({ failed, quarantined, tone }) => {
+    documentApiMock.stats.mockResolvedValue({ by_status: { failed, quarantined } })
     documentApiMock.list.mockResolvedValue({
       items: [
         ...Array.from({ length: failed }, (_, i) => ({
@@ -168,7 +267,7 @@ describe('TaskCenter auth and polling gates', () => {
       })
       const trigger = container.querySelector<HTMLButtonElement>('[aria-label="title"]')!
       expect(trigger.querySelector('span')?.classList.contains(tone)).toBe(true)
-      act(() => trigger.click())
+      await openTasks(container)
       const failedSection = container.querySelector('[aria-label="sectionFailed"]')
       const reviewSection = container.querySelector('[aria-label="sectionQuarantined"]')
       expect(failedSection !== null).toBe(failed > 0)
@@ -238,6 +337,39 @@ describe('TaskCenter auth and polling gates', () => {
     }
   })
 
+  it('ignores unrelated stream updates but repositions on nested footer insertion and removal', async () => {
+    documentApiMock.list.mockResolvedValue({ items: [{ id: 'a', filename: 'active.pdf', status: 'processing' }] })
+    const { container, root } = renderTaskCenter()
+    const content = document.createElement('main')
+    document.body.append(content)
+    const scans = vi.spyOn(document, 'querySelectorAll')
+    try {
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')).not.toBeNull())
+      })
+      const dock = container.firstElementChild as HTMLElement
+      const countScans = () =>
+        scans.mock.calls.filter(([selector]) => selector.includes('data-task-center-dock')).length
+      const initial = countScans()
+      expect(initial).toBeGreaterThan(0)
+      for (let i = 0; i < 50; i++) content.append('message', document.createElement('span'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(countScans()).toBe(initial)
+      const panel = document.createElement('section')
+      const footer = document.createElement('footer')
+      footer.getBoundingClientRect = () => new DOMRect(0, window.innerHeight - 80, window.innerWidth, 80)
+      panel.append(footer)
+      content.append(panel)
+      await vi.waitFor(() => expect(dock.style.getPropertyValue('--task-center-bottom')).toBe('96px'))
+      panel.remove()
+      await vi.waitFor(() => expect(dock.style.getPropertyValue('--task-center-bottom')).toBe('16px'))
+    } finally {
+      scans.mockRestore()
+      act(() => root.unmount())
+      content.remove()
+    }
+  })
+
   it('does not request tasks for jwt mode without a token', async () => {
     authState.isAuthenticated = false
 
@@ -247,6 +379,7 @@ describe('TaskCenter auth and polling gates', () => {
     })
 
     expect(documentApiMock.list).not.toHaveBeenCalled()
+    expect(documentApiMock.stats).not.toHaveBeenCalled()
     expect(container.textContent).toBe('')
     act(() => root.unmount())
   })
@@ -262,6 +395,7 @@ describe('TaskCenter auth and polling gates', () => {
     })
 
     expect(documentApiMock.list).not.toHaveBeenCalled()
+    expect(documentApiMock.stats).not.toHaveBeenCalled()
     expect(container.textContent).toBe('')
     act(() => root.unmount())
   })
@@ -293,7 +427,7 @@ describe('TaskCenter auth and polling gates', () => {
     })
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
         expect(container.textContent).toContain('1')
       })
     })
@@ -315,6 +449,7 @@ describe('TaskCenter auth and polling gates', () => {
   it('discovers tasks on unrelated authenticated routes and stays on a low-frequency idle poll', async () => {
     vi.useFakeTimers()
     routeState.pathname = '/'
+    documentApiMock.stats.mockResolvedValue({ by_status: { failed: 1 } })
     documentApiMock.list.mockResolvedValue({
       items: [
         {
@@ -328,20 +463,20 @@ describe('TaskCenter auth and polling gates', () => {
 
     const { root } = renderTaskCenter()
     await act(async () => {
-      await vi.waitFor(() => expect(documentApiMock.list).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(documentApiMock.stats).toHaveBeenCalledTimes(1))
     })
 
     await act(async () => {
       vi.advanceTimersByTime(5000)
       await Promise.resolve()
     })
-    expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+    expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
     await act(async () => {
       vi.advanceTimersByTime(55000)
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(documentApiMock.list).toHaveBeenCalledTimes(6)
+    expect(documentApiMock.stats).toHaveBeenCalledTimes(2)
     act(() => root.unmount())
   })
 
@@ -364,7 +499,7 @@ describe('TaskCenter auth and polling gates', () => {
 
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
         expect(container.textContent).toContain('1')
       })
     })
@@ -373,7 +508,7 @@ describe('TaskCenter auth and polling gates', () => {
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(documentApiMock.list).toHaveBeenCalledTimes(6)
+    expect(documentApiMock.stats).toHaveBeenCalledTimes(2)
     act(() => root.unmount())
   })
 
@@ -396,7 +531,7 @@ describe('TaskCenter auth and polling gates', () => {
 
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
         expect(container.textContent).toContain('1')
       })
     })
@@ -422,7 +557,7 @@ describe('TaskCenter auth and polling gates', () => {
 
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
         expect(container.textContent).toContain('1')
       })
     })
@@ -431,7 +566,7 @@ describe('TaskCenter auth and polling gates', () => {
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(documentApiMock.list).toHaveBeenCalledTimes(6)
+    expect(documentApiMock.stats).toHaveBeenCalledTimes(2)
     act(() => root.unmount())
   })
 
@@ -453,14 +588,17 @@ describe('TaskCenter auth and polling gates', () => {
 
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(3)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(1)
         expect(container.querySelector('[aria-label="title"]')).not.toBeNull()
       })
     })
 
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="title"]')
     expect(toggle).not.toBeNull()
-    act(() => toggle?.click())
+    await act(async () => {
+      toggle!.click()
+      await vi.waitFor(() => expect(documentApiMock.list).toHaveBeenCalledTimes(3))
+    })
 
     await act(async () => {
       vi.advanceTimersByTime(5000)
@@ -488,7 +626,7 @@ describe('TaskCenter auth and polling gates', () => {
       await act(async () => {
         await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')).not.toBeNull())
       })
-      act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')?.click())
+      await openTasks(container)
       const buttons = container.querySelectorAll<HTMLButtonElement>(
         action === 'retry' ? '[aria-label="retryTask"]' : '[aria-label="cancelTask"]',
       )
@@ -534,7 +672,7 @@ describe('TaskCenter auth and polling gates', () => {
     await act(async () => {
       await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')).not.toBeNull())
     })
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')?.click())
+    await openTasks(container)
     const button = container.querySelector<HTMLButtonElement>(
       action === 'retry' ? '[aria-label="retryTask"]' : '[aria-label="cancelTask"]',
     )
@@ -576,7 +714,7 @@ describe('TaskCenter auth and polling gates', () => {
     await act(async () => {
       await vi.waitFor(() => expect(container.querySelector('[aria-label="title"]')).not.toBeNull())
     })
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')?.click())
+    await openTasks(container)
     expect(container.textContent).toContain('Tenant A task')
 
     act(() => {
@@ -587,11 +725,11 @@ describe('TaskCenter auth and polling gates', () => {
     expect(container.textContent).not.toContain('Tenant A task')
     await act(async () => {
       await vi.waitFor(() => {
-        expect(documentApiMock.list).toHaveBeenCalledTimes(6)
+        expect(documentApiMock.stats).toHaveBeenCalledTimes(2)
         expect(container.querySelector('[aria-label="title"]')).not.toBeNull()
       })
     })
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="title"]')?.click())
+    await openTasks(container)
     expect(container.textContent).toContain('Tenant B task')
     act(() => root.unmount())
   })

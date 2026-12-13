@@ -9,6 +9,7 @@ import logging
 import re
 from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
@@ -605,15 +606,6 @@ def _conversation_turn_quality(*, user_content: str, assistant_content: str, cit
     return quality_score
 
 
-def _conversation_messages(db: Session, *, tenant_id: UUID, conversation_id: UUID) -> list[Message]:
-    return (
-        db.query(Message)
-        .filter(Message.conversation_id == conversation_id, Message.tenant_id == tenant_id)
-        .order_by(Message.created_at.asc())
-        .all()
-    )
-
-
 def _collect_high_quality_conversation_turns(
     *,
     db: Session,
@@ -621,11 +613,19 @@ def _collect_high_quality_conversation_turns(
     scoped_conversations: list[Conversation],
     quality_threshold: float,
 ) -> list[tuple[str, str, UUID]]:
-    high_quality_turns: list[tuple[str, str, UUID]] = []
-    for conv in scoped_conversations:
-        messages = _conversation_messages(db, tenant_id=tenant_id, conversation_id=conv.id)
+    if not scoped_conversations:
+        return []
+    conversation_ids = [conv.id for conv in scoped_conversations]
+    turns_by_conversation: dict[UUID, list[tuple[str, str, UUID]]] = {conv_id: [] for conv_id in conversation_ids}
+    message_query = (
+        db.query(Message)
+        .filter(Message.tenant_id == tenant_id, Message.conversation_id.in_(conversation_ids))
+        .order_by(Message.conversation_id.asc(), Message.created_at.asc())
+    )
+    messages = message_query.all() if len(conversation_ids) == 1 else message_query.yield_per(500)
+    for conversation_id, conversation_messages in groupby(messages, key=lambda message: message.conversation_id):
         pending_user: Message | None = None
-        for msg in messages:
+        for msg in conversation_messages:
             if msg.role == "user":
                 pending_user = msg
                 continue
@@ -637,9 +637,9 @@ def _collect_high_quality_conversation_turns(
                 citations=msg.citations,
             )
             if quality_score >= quality_threshold:
-                high_quality_turns.append((pending_user.content, msg.content, conv.id))
+                turns_by_conversation[conversation_id].append((pending_user.content, msg.content, conversation_id))
             pending_user = None
-    return high_quality_turns
+    return [turn for conv in scoped_conversations for turn in turns_by_conversation[conv.id]]
 
 
 def _sample_high_quality_turns(

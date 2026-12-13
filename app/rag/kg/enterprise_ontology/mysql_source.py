@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,31 @@ from app.services.datasets.management import assert_dataset_readable, ensure_mem
 from app.services.tables.field_security import FlsUserContext, build_fls_column_mask_map, parse_fls_policy_from_metadata
 
 
+@dataclass(frozen=True, slots=True)
+class IntegerPrimaryKeyQuery:
+    columns: tuple[str, ...]
+    sql: str
+    parameters: tuple
+
+
+def _has_integer_primary_key(conn: Connection, table: str, columns: tuple[str, ...]) -> bool:
+    # Open the table first: the transaction's metadata lock pins its definition
+    # until the aggregate finishes. Catalog fingerprints alone do not prove uniqueness.
+    conn.exec_driver_sql(f"SELECT 1 FROM {mysql_identifier(table)} LIMIT 0").close()
+    rows = conn.exec_driver_sql(
+        "SELECT s.COLUMN_NAME, c.DATA_TYPE, c.IS_NULLABLE "
+        "FROM information_schema.STATISTICS s LEFT JOIN information_schema.COLUMNS c "
+        "ON c.TABLE_SCHEMA = s.TABLE_SCHEMA AND c.TABLE_NAME = s.TABLE_NAME AND c.COLUMN_NAME = s.COLUMN_NAME "
+        "WHERE s.TABLE_SCHEMA = DATABASE() AND s.TABLE_NAME = %s AND s.INDEX_NAME = 'PRIMARY' "
+        "ORDER BY s.SEQ_IN_INDEX",
+        (table,),
+    ).all()
+    integer_types = {"tinyint", "smallint", "mediumint", "int", "bigint"}
+    return tuple(row[0] for row in rows) == columns and all(
+        data_type in integer_types and nullable == "NO" for _, data_type, nullable in rows
+    )
+
+
 @dataclass(frozen=True)
 class MysqlAsset:
     id: str
@@ -25,11 +50,15 @@ class MysqlAsset:
     connector: ConnectorConfig
     revision: str
 
-    def select(self, sql: str, parameters: tuple = (), *, limit: int) -> list[tuple[Any, ...]]:
+    def select(
+        self, sql: str, parameters: tuple = (), *, limit: int, indexed: IntegerPrimaryKeyQuery | None = None
+    ) -> list[tuple[Any, ...]]:
         try:
             with _connect_catalog(engine_name="mysql", config=build_saved_connector_run_config(self.connector)) as conn:
                 conn.exec_driver_sql("SET time_zone = '+00:00'")
                 conn.exec_driver_sql("START TRANSACTION READ ONLY")
+                if indexed is not None and _has_integer_primary_key(conn, self.table_name, indexed.columns):
+                    sql, parameters = indexed.sql, indexed.parameters
                 return [tuple(row) for row in conn.exec_driver_sql(sql, parameters).fetchmany(limit)]
         except (OperationalError, ProgrammingError) as exc:
             code = exc.orig.args[0] if exc.orig.args else None

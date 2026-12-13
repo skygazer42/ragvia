@@ -13,7 +13,12 @@ import { useResizeObserver } from '@/hooks/use-resize-observer'
 import { getCssHslColor, getCssHslaColor } from '@/lib/css-vars'
 import { decorateLinksForDisplay } from '@/lib/graph-edge-display'
 import { buildGraphLinkProvenanceTooltipHtml } from '@/lib/graph-provenance'
-import { buildGraphViewportLod, type GraphViewportLod, type GraphViewportRect } from '@/lib/graph-viewport-lod'
+import {
+  buildGraphViewportLod,
+  buildNodeDegrees,
+  type GraphViewportLod,
+  type GraphViewportRect,
+} from '@/lib/graph-viewport-lod'
 import { reportClientError, reportClientWarning } from '@/lib/client-logging'
 import { buildTypeColorMap, EVENT_COLOR, NODE_COLOR_PALETTE } from './graph-colors'
 import { GraphMinimap } from './graph-minimap'
@@ -1120,16 +1125,7 @@ export const GraphViewer = forwardRef<GraphViewerRef, GraphViewerProps>(function
     return set
   }, [selectedNodeId, data.links])
 
-  const nodeDegreeMap = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const link of data.links) {
-      const src = typeof link.source === 'object' ? link.source?.id : link.source
-      const tgt = typeof link.target === 'object' ? link.target?.id : link.target
-      map.set(String(src), (map.get(String(src)) || 0) + 1)
-      map.set(String(tgt), (map.get(String(tgt)) || 0) + 1)
-    }
-    return map
-  }, [data.links])
+  const nodeDegreeMap = useMemo(() => buildNodeDegrees(data.links), [data.links])
 
   const typeColorMap = useMemo(() => buildTypeColorMap(data.nodes), [data.nodes])
 
@@ -1251,6 +1247,7 @@ export const GraphViewer = forwardRef<GraphViewerRef, GraphViewerProps>(function
       const next = buildGraphViewportLod({
         nodes: sanitizedData.nodes,
         links: sanitizedData.links,
+        nodeDegrees: nodeDegreeMap,
         viewport,
         globalScale: Number.isFinite(zoom) ? zoom : 1,
         totalNodeCount: sanitizedData.nodes.length,
@@ -1262,6 +1259,7 @@ export const GraphViewer = forwardRef<GraphViewerRef, GraphViewerProps>(function
     [
       height,
       isLargeGraph,
+      nodeDegreeMap,
       sanitizedData.links,
       sanitizedData.nodes,
       scheduleViewportLodUpdate,

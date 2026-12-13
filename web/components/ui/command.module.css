@@ -1,7 +1,7 @@
 .dialog {
   font-family: var(--font-sans);
   font-synthesis: none;
-  letter-spacing: normal;
+  letter-spacing: 0;
   line-break: strict;
   -webkit-font-smoothing: antialiased;
 }
@@ -21,7 +21,17 @@
 }
 
 .dialog :global([cmdk-separator]) {
-  height: 8px;
-  margin: 0;
-  background: transparent;
+  height: 1px;
+  margin: 4px 12px;
+  background: hsl(var(--border));
+}
+
+@media (width < 640px) {
+  .dialog :global([cmdk-root] [cmdk-item]) {
+    min-height: 44px;
+  }
+
+  .dialog :global([data-command-workflow-group] kbd) {
+    display: none;
+  }
 }

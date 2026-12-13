@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Literal
 from uuid import UUID
 
+from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
@@ -27,13 +28,19 @@ from app.rag.kg.enterprise_ontology.edo_source import (
     authorized_edo_table,
     edo_property_matches,
 )
-from app.rag.kg.enterprise_ontology.mysql_source import authorized_mysql_asset, mysql_identifier
+from app.rag.kg.enterprise_ontology.mysql_source import IntegerPrimaryKeyQuery, authorized_mysql_asset, mysql_identifier
 from app.rag.kg.enterprise_ontology.objects import primary_binding
-from app.rag.kg.enterprise_ontology.snapshots import authorized_snapshot
-from app.services.tables.store import run_table_query
+from app.rag.kg.enterprise_ontology.snapshots import (
+    authorized_snapshot,
+    authorized_snapshot_set,
+    identity_check_sql,
+    snapshot_query_sources,
+)
+from app.services.tables.store import TableIdentityError, run_table_query
 from app.services.tables.store_paths import quote_sqlite_ident
 
 _MAX_METRIC_GROUPS = 50
+_INVALID_IDENTITY = "__ontology_missing_or_duplicate_identity__"
 
 
 class MetricWindow(BaseModel):
@@ -272,6 +279,44 @@ def _metric_groups(
     ]
 
 
+def _guard_metric_sql(
+    sql: str,
+    parameters: tuple,
+    binding: ObjectBinding,
+    table: str,
+    account_id: str,
+    definition: OntologyDefinition,
+    query: MetricQuery,
+    *,
+    dialect: str = "sqlite",
+) -> tuple[str, tuple]:
+    check, check_parameters = identity_check_sql(
+        binding,
+        table,
+        account_id,
+        dialect=dialect,
+        object_definition=definition.object_types[binding.object_type],
+    )
+    dimensions = ", ".join(f"NULL AS dimension_{index}" for index in range(len(query.group_by)))
+    prefix = f"{dimensions}, " if dimensions else ""
+    guarded = (
+        f"SELECT {prefix}'{_INVALID_IDENTITY}' AS value WHERE EXISTS ({check}) "
+        f"UNION ALL SELECT * FROM ({sql}) AS metric_rows"
+    )
+    order = ", ".join(
+        [
+            f"CASE WHEN value = '{_INVALID_IDENTITY}' THEN 0 ELSE 1 END",
+            *(f"dimension_{index}" for index in range(len(query.group_by))),
+        ]
+    )
+    return f"SELECT * FROM ({guarded}) AS checked_metric ORDER BY {order}", (*check_parameters, *parameters)
+
+
+def _check_metric_identities(rows: Sequence[Sequence]) -> None:
+    if any(row[-1] == _INVALID_IDENTITY for row in rows):
+        raise HTTPException(status_code=409, detail="Source has missing or duplicate business identities")
+
+
 def evaluate_snapshot_metric(
     db: Session, *, definition: OntologyDefinition, metric_id: str, query: MetricQuery, tenant_id: UUID, account_id: str
 ) -> MetricResult:
@@ -346,6 +391,15 @@ def _evaluate_metric_window(
     )
 
 
+def _indexed_mysql_query(
+    definition: OntologyDefinition, binding: ObjectBinding, sql: str, parameters: tuple
+) -> IntegerPrimaryKeyQuery | None:
+    obj = definition.object_types[binding.object_type]
+    if any(obj.properties[key].type != "integer" or binding.columns[key].values for key in obj.key):
+        return None
+    return IntegerPrimaryKeyQuery(tuple(binding.identity_columns), sql, parameters)
+
+
 def _evaluate_base_metric(
     db: Session, *, definition: OntologyDefinition, metric_id: str, query: MetricQuery, tenant_id: UUID, account_id: str
 ) -> MetricResult:
@@ -369,6 +423,7 @@ def _evaluate_base_metric(
     if properties - binding.columns.keys():
         raise PermissionError("Metric uses unavailable source properties")
     required = {binding.columns[prop].column for prop in properties}
+    required.update(binding.identity_columns)
     if binding.row_access_column is not None:
         required.add(binding.row_access_column)
     if binding.edo_binding is not None:
@@ -400,7 +455,34 @@ def _evaluate_base_metric(
         )
         if query.group_by:
             sql += f" LIMIT {_MAX_METRIC_GROUPS + 1}"
+        decimal_operand = asset.columns[binding.columns[metric.property].column] == "DECIMAL"
+        if decimal_operand and metric.aggregate in {"sum", "avg"}:
+            # EDO's exact decimal executor accepts a flat aggregate statement.
+            # Its read context pins both statements to the same projection and sync time.
+            check, check_parameters = identity_check_sql(
+                binding, asset.name, account_id, object_definition=definition.object_types[binding.object_type]
+            )
+            check_columns = set(binding.identity_columns)
+            if binding.row_access_column is not None:
+                check_columns.add(binding.row_access_column)
+            identities = asset.select(sorted(check_columns), check, check_parameters)
+            if identities.rows:
+                raise HTTPException(status_code=409, detail="Source has missing or duplicate business identities")
+            if not identities.complete:
+                return MetricResult(
+                    metric=metric_id,
+                    value=None,
+                    complete=False,
+                    asset_id=binding.asset_id,
+                    source_updated_at=identities.provenance.synced_at,
+                    query=query,
+                    reason=identities.provenance.reason_code or "edo_partial_coverage",
+                    edo=identities.provenance,
+                )
+        else:
+            sql, parameters = _guard_metric_sql(sql, parameters, binding, asset.name, account_id, definition, query)
         result = asset.select(sorted(required), sql, parameters)
+        _check_metric_identities(result.rows)
         evidence = result.provenance
         decimal_output = asset.columns[binding.columns[metric.property].column] == "DECIMAL" and metric.aggregate in {
             "min",
@@ -458,7 +540,27 @@ def _evaluate_base_metric(
             definition, metric_id, asset.table_name, source_query, account_id=account_id, dialect="mysql"
         )
         limit = _MAX_METRIC_GROUPS + 1 if query.group_by else 1
-        rows = asset.select(f"{sql} LIMIT {limit}" if query.group_by else sql, parameters, limit=limit)
+        if query.group_by:
+            sql = f"{sql} LIMIT {limit}"
+        indexed = _indexed_mysql_query(definition, binding, sql, parameters)
+        sql, parameters = _guard_metric_sql(
+            sql,
+            parameters,
+            binding,
+            asset.table_name,
+            account_id,
+            definition,
+            query,
+            dialect="mysql",
+        )
+        rows = asset.select(sql, parameters, limit=limit, indexed=indexed)
+        _check_metric_identities(rows)
+        # MySQL promotes the aggregate column to text when UNION includes the identity marker.
+        integer_result = metric.aggregate in {"count", "count_distinct"} or (
+            metric.aggregate in {"min", "max"} and logical_fields[metric.property].type == "integer"
+        )
+        parse_value = int if integer_result else float
+        rows = [(*row[:-1], parse_value(row[-1]) if isinstance(row[-1], (str, Decimal)) else row[-1]) for row in rows]
         if query.group_by and len(rows) > _MAX_METRIC_GROUPS:
             reason = reason or "group_limit_reached"
         value = rows[0][0] if not query.group_by else None
@@ -472,13 +574,18 @@ def _evaluate_base_metric(
             groups=_metric_groups(rows, query.group_by, logical_fields) if query.group_by else None,
             reason=reason,
         )
-    document, table, columns = authorized_snapshot(
-        db,
-        tenant_id=tenant_id,
-        account_id=account_id,
-        asset_id=binding.asset_id,
-        expected_revision=binding.asset_revision,
-    )
+    if binding.additional_asset_ids:
+        document, table, columns, _ = authorized_snapshot_set(
+            db, tenant_id=tenant_id, account_id=account_id, binding=binding
+        )
+    else:
+        document, table, columns = authorized_snapshot(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            asset_id=binding.asset_id,
+            expected_revision=binding.asset_revision,
+        )
     if required - columns:
         raise PermissionError("Metric uses unavailable source properties")
     if source_query is None:
@@ -495,16 +602,26 @@ def _evaluate_base_metric(
         definition, metric_id, table.sql_table, source_query, account_id=account_id
     )
     limit = min(_MAX_METRIC_GROUPS + 1, settings.TABLE_QUERY_MAX_ROWS) if query.group_by else 1
-    result = run_table_query(
-        tenant_id=tenant_id,
-        dataset_id=document.dataset_id,
-        table_id=table.table_id,
-        sql=sql,
-        parameters=parameters,
-        max_rows=limit,
-        max_cols=len(query.group_by) + 1,
-        max_bytes=65536 if query.group_by else 4096,
-    )
+    try:
+        result = run_table_query(
+            tenant_id=tenant_id,
+            dataset_id=document.dataset_id,
+            table_id=table.table_id,
+            sql=sql,
+            parameters=parameters,
+            max_rows=limit,
+            max_cols=len(query.group_by) + 1,
+            max_bytes=65536 if query.group_by else 4096,
+            identity_check=identity_check_sql(
+                binding,
+                table.sql_table,
+                account_id,
+                object_definition=definition.object_types[binding.object_type],
+            ),
+            **snapshot_query_sources(binding, columns),
+        )
+    except TableIdentityError as exc:
+        raise HTTPException(status_code=409, detail="Source has missing or duplicate business identities") from exc
     rows = result["rows"]
     if query.group_by and len(rows) >= limit:
         reason = reason or "group_limit_reached"

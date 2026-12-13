@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.models.datasets.records import Dataset
 from app.models.knowledge_graph.enterprise_ontology import (
     EnterpriseOntology,
+    EnterpriseOntologyBindingJob,
     EnterpriseOntologyDataset,
     EnterpriseOntologyVersion,
 )
@@ -68,6 +69,17 @@ def clear_dataset_version(db: Session, dataset: Dataset, *, account_id: str) -> 
     assert_dataset_writable(db, dataset, account_id)
     db.scalar(
         select(Dataset.id).where(Dataset.id == dataset.id, Dataset.tenant_id == dataset.tenant_id).with_for_update()
+    )
+    # A first-time bind starts without a pointer. Clearing that empty pointer
+    # must still invalidate the worker that is preparing its documents.
+    db.execute(
+        update(EnterpriseOntologyBindingJob)
+        .where(
+            EnterpriseOntologyBindingJob.dataset_id == dataset.id,
+            EnterpriseOntologyBindingJob.tenant_id == dataset.tenant_id,
+            EnterpriseOntologyBindingJob.state == "running",
+        )
+        .values(state="failed", error="已解除绑定，文档准备任务已停止。", updated_at=datetime.now(UTC))
     )
     db.execute(
         delete(EnterpriseOntologyDataset).where(

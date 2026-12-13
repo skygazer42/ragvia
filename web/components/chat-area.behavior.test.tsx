@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   promptTemplateApi: { listAll: vi.fn() },
   chatApi: { streamChat: vi.fn(), chat: vi.fn(), getMessages: vi.fn() },
 }))
+const renderedMessage = vi.hoisted(() => vi.fn())
 vi.hoisted(() => vi.stubGlobal('BroadcastChannel', undefined))
 vi.mock('@/lib/api', () => api)
 vi.mock('@/lib/api/datasets', () => ({ datasetApi: api.datasetApi }))
@@ -25,7 +26,10 @@ vi.mock('@/store/document-view', () => ({
   useDocumentView: (select: (state: { documentId: string | null }) => unknown) => select({ documentId: null }),
 }))
 vi.mock('@/components/chat/message-item', () => ({
-  ChatMessageItem: ({ message }: { message: { content: string } }) => <article>{message.content}</article>,
+  ChatMessageItem: ({ message }: { message: { content: string } }) => {
+    renderedMessage(message.content)
+    return <article>{message.content}</article>
+  },
 }))
 vi.mock('@/components/theme-customizer', () => ({
   ThemeCustomizer: ({ trigger }: { trigger: React.ReactNode }) => trigger,
@@ -126,6 +130,36 @@ afterEach(() => {
 })
 
 describe('ChatArea composer intent', () => {
+  it('loads prompt templates only after retrieval settings open', async () => {
+    const view = mount()
+    await ready(view.container)
+    expect(api.promptTemplateApi.listAll).not.toHaveBeenCalled()
+
+    view.render({ initialOpenRagSettings: true })
+    await waitForAssertion(() => expect(api.promptTemplateApi.listAll).toHaveBeenCalledOnce())
+  })
+
+  it('keeps previous messages out of the composer update path', async () => {
+    const messages = Array.from({ length: 120 }, (_, i) => ({ id: String(i), role: 'user', content: `question ${i}` }))
+    api.chatApi.getMessages.mockResolvedValue({ conversation_id: 'thread-1', messages })
+    const { container } = mount({ initialConversationId: 'thread-1', initialPrompt: 'draft' })
+    await ready(container)
+    await waitForAssertion(() => expect(container.querySelectorAll('article')).toHaveLength(80))
+    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant' })
+    renderedMessage.mockClear()
+
+    act(() => globalEventBus.emit('chat:send', 'new draft'))
+    expect(input(container).value).toBe('new draft')
+    expect(renderedMessage).not.toHaveBeenCalled()
+
+    const older = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('showEarlierMessages'),
+    )!
+    act(() => older.click())
+    expect(container.querySelectorAll('article')).toHaveLength(120)
+    expect(container.querySelector('article')?.textContent).toBe('question 0')
+  })
+
   it('offers document inspection for a known empty text index without blocking other retrieval modes', async () => {
     api.datasetApi.listAll.mockResolvedValue([
       { id: 'dataset-a', name: 'Dataset A', ingestion_summary: { total_documents: 1, total_chunks: 0 } },

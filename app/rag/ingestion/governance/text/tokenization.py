@@ -12,8 +12,6 @@ import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
-import jieba
-
 from app.infrastructure.config import settings
 from app.rag.ingestion.governance.text.stopwords import STOPWORDS
 
@@ -170,6 +168,9 @@ def _expand_ascii_parts(norm: str, *, tokens: list[str], seen: set[str]) -> None
 
 
 def _expand_ascii_subtokens(raw_tok: str, norm: str, *, tokens: list[str], seen: set[str]) -> None:
+    # Uniform-case ASCII words have no path, version, numeric or camel-case parts.
+    if raw_tok.isalpha() and (raw_tok.islower() or raw_tok.isupper()):
+        return
     _expand_ascii_parts(norm, tokens=tokens, seen=seen)
     for sub in _camel_subtokens(raw_tok):
         _append_unique_token(tokens, seen, sub)
@@ -213,6 +214,8 @@ def _is_cjk_char(ch: str) -> bool:
 def _tokenize_lexical_text_impl(text: str, *, options: _LexicalTokenizationSettings) -> list[str]:
     if text.isascii():
         return _tokenize_ascii_text(text, options=options)
+
+    import jieba
 
     tokens: list[str] = []
     # Keep a small expansion budget to avoid pathological token explosion on weird inputs.
@@ -295,5 +298,7 @@ def tokenize_lexical_text(text: str) -> list[str]:
 
 def warmup_lexical_tokenizer() -> None:
     """Pay the per-process Jieba initialization cost before serving traffic."""
+    import jieba
+
     jieba.initialize()
     tokenize_lexical_text("MimirQ knowledge retrieval 知识库检索预热")

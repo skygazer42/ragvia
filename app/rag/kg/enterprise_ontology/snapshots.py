@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -119,6 +120,101 @@ def authorized_snapshot(
     return doc, table, columns
 
 
+def authorized_snapshot_set(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    account_id: str,
+    binding: ObjectBinding,
+    check_revision: bool = True,
+) -> tuple[Document, TableAsset, set[str], str]:
+    asset_ids = [binding.asset_id, *binding.additional_asset_ids]
+    identities = set()
+    for asset_id in asset_ids:
+        parsed = parse_table_id(asset_id)
+        if parsed is None or parsed.id in identities:
+            raise HTTPException(status_code=422, detail="Binding assets must identify distinct registered tables")
+        identities.add(parsed.id)
+    sources = [
+        authorized_snapshot(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id) for asset_id in asset_ids
+    ]
+    document, table, available = sources[0]
+    shape = snapshot_schema_revision(table)
+    revision = shape
+    if binding.additional_asset_ids:
+        revisions = sorted((source.table_id, snapshot_schema_revision(source)) for _, source, _ in sources)
+        revision = hashlib.sha256(json.dumps(revisions, ensure_ascii=False).encode("utf-8")).hexdigest()
+    if check_revision and binding.asset_revision not in {None, revision}:
+        raise HTTPException(status_code=409, detail="Table asset schema changed; review its binding")
+    for other_document, other_table, other_available in sources[1:]:
+        if other_document.dataset_id != document.dataset_id:
+            raise HTTPException(status_code=422, detail="Additional Table Store assets must belong to the same dataset")
+        if snapshot_schema_revision(other_table) != shape:
+            raise HTTPException(
+                status_code=422, detail="Additional Table Store assets must have identical column types and shape"
+            )
+        available = available & other_available
+    table = replace(
+        table,
+        row_count=sum(source.row_count for _, source, _ in sources),
+        truncated=any(source.truncated for _, source, _ in sources),
+    )
+    return document, table, available, revision
+
+
+def snapshot_query_sources(binding: ObjectBinding, columns: set[str]) -> dict[str, list[str]]:
+    if not binding.additional_asset_ids:
+        return {}
+    return {"additional_table_ids": binding.additional_asset_ids, "source_columns": sorted(columns)}
+
+
+def identity_check_sql(
+    binding: ObjectBinding,
+    table: str,
+    account_id: str,
+    *,
+    dialect: str = "sqlite",
+    object_definition: ObjectDefinition | None = None,
+) -> tuple[str, tuple[str, ...]]:
+    quote = mysql_identifier if dialect == "mysql" else quote_sqlite_ident
+    placeholder = "%s" if dialect == "mysql" else "?"
+    parameters: list[str] = []
+    projections = []
+    keys = []
+    mappings = (
+        {
+            binding.columns[prop].column: binding.columns[prop]
+            for prop in object_definition.key
+            if prop in binding.columns
+        }
+        if object_definition is not None
+        else {}
+    )
+    for index, column in enumerate(binding.identity_columns):
+        expression = quote(column)
+        mapping = mappings.get(column)
+        if mapping is not None and mapping.values:
+            clauses = []
+            for raw, value in mapping.values.items():
+                clauses.append(f"WHEN {placeholder} THEN {placeholder}")
+                parameters.extend((raw, value))
+            expression = f"CASE {expression} {' '.join(clauses)} ELSE {expression} END"
+        alias = quote(f"identity_{index}")
+        keys.append(alias)
+        projections.append(f"{expression} AS {alias}")
+    scope = ""
+    if binding.row_access_column is not None:
+        scope = f" WHERE {quote(binding.row_access_column)} = {placeholder}"
+        parameters.append(account_id)
+    cast_type = "CHAR" if dialect == "mysql" else "TEXT"
+    missing = " OR ".join(f"{key} IS NULL OR TRIM(CAST({key} AS {cast_type})) = ''" for key in keys)
+    sql = (
+        f"SELECT 1 FROM (SELECT {', '.join(projections)} FROM {quote(table)}{scope}) AS {quote('identities')} "
+        f"GROUP BY {', '.join(keys)} HAVING COUNT(*) > 1 OR {missing} LIMIT 1"
+    )
+    return sql, tuple(parameters)
+
+
 def _preview_edo_binding(
     preview: BindingPreview,
     binding: ObjectBinding,
@@ -155,15 +251,11 @@ def _preview_edo_binding(
         preview.issues.append(BindingIssue(code=sample.provenance.reason_code or "edo_partial_coverage"))
         return
     if binding.identity_columns:
-        keys = ", ".join(quote(key) for key in binding.identity_columns)
-        missing_keys = " OR ".join(
-            f"{quote(key)} IS NULL OR trim({quote(key)}) = ''" for key in binding.identity_columns
-        )
+        sql, identity_parameters = identity_check_sql(binding, asset.name, account_id, object_definition=obj)
         duplicate = asset.select(
             sorted({*binding.identity_columns, *([row_column] if row_column else [])}),
-            f"SELECT 1 AS invalid_key FROM {quote(asset.name)}{scope} GROUP BY {keys} "
-            f"HAVING COUNT(*) > 1 OR {missing_keys} LIMIT 1",
-            params,
+            sql,
+            identity_parameters,
         )
         if not duplicate.complete:
             preview.truncated = True
@@ -232,23 +324,30 @@ def preview_bindings(
             table = mysql_identifier(asset.table_name)
             rows = asset.select(f"SELECT {quoted_fields} FROM {table}{row_scope} LIMIT 8", params, limit=8)
             preview.sample, preview.issues = check_sample(binding, definition.object_types[binding.object_type], rows)
-            keys = ", ".join(mysql_identifier(item) for item in binding.identity_columns)
-            empty_keys = " OR ".join(
-                f"{mysql_identifier(key)} IS NULL OR TRIM({mysql_identifier(key)}) = ''"
-                for key in binding.identity_columns
+            sql, identity_parameters = identity_check_sql(
+                binding,
+                asset.table_name,
+                account_id,
+                dialect="mysql",
+                object_definition=definition.object_types[binding.object_type],
             )
             duplicate = asset.select(
-                f"SELECT 1 FROM {table}{row_scope} GROUP BY {keys} HAVING COUNT(*) > 1 OR {empty_keys} LIMIT 1",
-                params,
+                sql,
+                identity_parameters,
                 limit=1,
             )
             if duplicate:
                 preview.issues.append(BindingIssue(code="missing_or_duplicate_identity"))
             continue
-        doc, table, columns = authorized_snapshot(
-            db, tenant_id=tenant_id, account_id=account_id, asset_id=binding.asset_id
-        )
-        preview.asset_revision = snapshot_schema_revision(table)
+        if binding.additional_asset_ids:
+            doc, table, columns, preview.asset_revision = authorized_snapshot_set(
+                db, tenant_id=tenant_id, account_id=account_id, binding=binding, check_revision=False
+            )
+        else:
+            doc, table, columns = authorized_snapshot(
+                db, tenant_id=tenant_id, account_id=account_id, asset_id=binding.asset_id
+            )
+            preview.asset_revision = snapshot_schema_revision(table)
         if binding.asset_revision not in {None, preview.asset_revision}:
             preview.issues.append(BindingIssue(code="asset_schema_changed"))
             continue
@@ -270,28 +369,24 @@ def preview_bindings(
             max_cols=len(binding.columns),
             max_bytes=128 * 1024,
             parameters=(account_id,) if binding.row_access_column else (),
+            **snapshot_query_sources(binding, columns),
         )
         preview.sample, preview.issues = check_sample(
             binding, definition.object_types[binding.object_type], sample["rows"]
         )
-        quoted = quote_sqlite_ident
-        keys = ", ".join(quoted(item) for item in binding.identity_columns)
-        scope = f" WHERE {quoted(binding.row_access_column)} = ?" if binding.row_access_column else ""
-        missing_keys = " OR ".join(
-            f"{quoted(key)} IS NULL OR trim(CAST({quoted(key)} AS TEXT)) = ''" for key in binding.identity_columns
+        sql, parameters = identity_check_sql(
+            binding, table.sql_table, account_id, object_definition=definition.object_types[binding.object_type]
         )
         duplicate = run_table_query(
             tenant_id=tenant_id,
             dataset_id=doc.dataset_id,
             table_id=table.table_id,
-            sql=(
-                f"SELECT 1 FROM {quoted(table.sql_table)}{scope} GROUP BY {keys} "
-                f"HAVING COUNT(*) > 1 OR {missing_keys} LIMIT 1"
-            ),
+            sql=sql,
             max_rows=1,
             max_cols=1,
             max_bytes=4096,
-            parameters=(account_id,) if binding.row_access_column else (),
+            parameters=parameters,
+            **snapshot_query_sources(binding, columns),
         )
         if duplicate["rows"]:
             preview.issues.append(BindingIssue(code="missing_or_duplicate_identity"))
@@ -347,13 +442,18 @@ def _check_relation_side(
             raise PermissionError("Relation columns are unavailable")
         sql = _relation_query(asset.table_name, keys, unique, row_column, mysql_identifier, "%s")
         return unique and bool(asset.select(sql, params, limit=1))
-    doc, table, available = authorized_snapshot(
-        db,
-        tenant_id=tenant_id,
-        account_id=account_id,
-        asset_id=binding.asset_id,
-        expected_revision=binding.asset_revision,
-    )
+    if binding.additional_asset_ids:
+        doc, table, available, _ = authorized_snapshot_set(
+            db, tenant_id=tenant_id, account_id=account_id, binding=binding
+        )
+    else:
+        doc, table, available = authorized_snapshot(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            asset_id=binding.asset_id,
+            expected_revision=binding.asset_revision,
+        )
     if required - available:
         raise PermissionError("Relation columns are unavailable")
     sql = _relation_query(table.sql_table, keys, unique, row_column, quote_sqlite_ident, "?")
@@ -366,6 +466,7 @@ def _check_relation_side(
         max_rows=1,
         max_cols=1 if unique else len(keys),
         max_bytes=4096,
+        **snapshot_query_sources(binding, available),
     )
     return unique and bool(outcome["rows"])
 

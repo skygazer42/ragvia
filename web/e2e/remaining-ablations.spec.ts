@@ -159,9 +159,15 @@ for (const viewport of [
 
 test('mobile task center clears the chat composer and keeps keyboard focus', async ({ page }) => {
   await ablationsFixture(page)
+  const statusReads: string[] = []
   await page.route('**/api/v1/documents**', async (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/documents/stats') {
+      return route.fulfill({ json: { total: 1, by_status: { processing: 1 }, total_chunks: 0, total_size: 1024 } })
+    }
     if (!/^\/api\/v1\/documents\/?$/.test(url.pathname)) return route.fallback()
+    const status = url.searchParams.get('status')
+    if (status) statusReads.push(status)
     const processing = url.searchParams.get('status') === 'processing'
     await route.fulfill({
       json: {
@@ -200,9 +206,12 @@ test('mobile task center clears the chat composer and keeps keyboard focus', asy
     })
     .toBe(true)
   await remainingShot(page, 'chat-task-dock-phone')
+  expect(statusReads).toEqual([])
   await trigger.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: '任务中心', exact: true })).toBeFocused()
+  await expect(page.locator('[data-task-center-panel]')).toContainText('处理中.pdf')
+  expect(statusReads.sort()).toEqual(['failed', 'processing', 'quarantined'])
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })

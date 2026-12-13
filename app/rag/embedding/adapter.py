@@ -97,6 +97,15 @@ def _log_cache_metrics(*, op: str, total: int, hits: int, misses: int, corrupt: 
         logger.debug("Ignoring non-critical embedding adapter fallback failure: %s", exc)
 
 
+def _expand_duplicate_vectors(
+    texts: list[str], unique_texts: list[str], vectors: list[list[float]]
+) -> list[list[float]]:
+    if len(texts) == len(unique_texts):
+        return vectors
+    by_text = dict(zip(unique_texts, vectors, strict=True))
+    return [by_text[text].copy() for text in texts]
+
+
 class LangChainEmbeddingsAdapter(Embeddings):
     """LangChain Embeddings interface adapter.
 
@@ -143,6 +152,10 @@ class LangChainEmbeddingsAdapter(Embeddings):
     def _cache_key(self, text: str) -> str:
         return _embed_cache_key(text, space=self._cache_space_hash)
 
+    def _encode_documents(self, texts: list[str]) -> list[list[float]]:
+        unique_texts = list(dict.fromkeys(texts))
+        return _expand_duplicate_vectors(texts, unique_texts, self._model.encode(unique_texts))
+
     def _embed(self, texts: list[str], *, op: str) -> list[list[float]]:
         """Compute missing vectors and replace corrupt optional cache entries."""
         if not texts:
@@ -152,7 +165,7 @@ class LangChainEmbeddingsAdapter(Embeddings):
         cache_misses = 0
         cache_corrupt = 0
         if client is None:
-            embeddings = self._model.encode(texts)
+            embeddings = self._encode_documents(texts)
         else:
             keys = [self._cache_key(text) for text in texts]
             try:
@@ -179,7 +192,7 @@ class LangChainEmbeddingsAdapter(Embeddings):
             cache_misses = len(missing)
             if missing:
                 computed = validate_embedding_vectors(
-                    self._model.encode([texts[index] for index in missing]),
+                    self._encode_documents([texts[index] for index in missing]),
                     count=len(missing),
                     dimension=self._dimension,
                 )
@@ -215,7 +228,8 @@ class LangChainEmbeddingsAdapter(Embeddings):
             return await run_blocking_in_thread(self.embed_documents, texts)
         if not texts:
             return []
-        vectors = await self._model.aencode(texts)
+        unique_texts = list(dict.fromkeys(texts))
+        vectors = _expand_duplicate_vectors(texts, unique_texts, await self._model.aencode(unique_texts))
         return normalize_embedding_vectors(vectors) if self._normalize else vectors
 
     async def aembed_query(self, text: str) -> list[float]:

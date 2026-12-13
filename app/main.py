@@ -68,8 +68,6 @@ from app.infrastructure.observability.opentelemetry import (
 )
 from app.infrastructure.observability.sentry import init_sentry
 from app.rag.agents.tools.mcp_client import close_mcp_client
-from app.rag.retrieval.reranking.factory import reset_reranker_caches
-from app.rag.runtime.engine import reset_rag_engine
 from app.rag.tracing.langsmith import close_tracing
 from app.services.identity.initial_admin import InitialAdminBootstrapError, bootstrap_initial_admin_if_configured
 from app.services.runtime.retrieval_limiter import drain_blocking_retrieval_workers
@@ -328,6 +326,9 @@ async def _stop_background_warmups() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Operations on app startup and shutdown."""
+    from app.rag.retrieval.reranking.factory import reset_reranker_caches
+    from app.rag.runtime.engine import reset_rag_engine
+
     logger.info("Starting Ragvia backend...")
     resources = AsyncExitStack()
     pending_error: BaseException | None = None

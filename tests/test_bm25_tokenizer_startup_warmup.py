@@ -4,10 +4,12 @@ from app.services.runtime import model_warmup
 
 
 def test_tokenizer_warmup_initializes_jieba_and_exercises_mixed_text(monkeypatch) -> None:
+    import jieba
+
     initialized: list[bool] = []
     tokenized: list[str] = []
 
-    monkeypatch.setattr(tokenization.jieba, "initialize", lambda: initialized.append(True))
+    monkeypatch.setattr(jieba, "initialize", lambda: initialized.append(True))
     monkeypatch.setattr(
         tokenization,
         "tokenize_lexical_text",

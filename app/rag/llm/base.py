@@ -76,10 +76,15 @@ class BaseLLMClient(ABC):
 
         enhanced_messages: list[LLMMessage] = []
         if response_schema:
+            root_fields = response_schema.get("properties", {})
+            field_hint = f"Top-level task data fields: {', '.join(root_fields)}.\n" if root_fields else ""
             schema_prompt = (
-                "Return JSON that follows the schema. Omit optional fields you cannot fill. "
+                "Return one JSON data instance for the actual task. The JSON Schema below is an output constraint; "
+                "do not copy the schema as your answer. Omit optional fields you cannot fill. "
                 "Null is valid only when the field schema permits it.\n"
-                f"{json.dumps(response_schema, ensure_ascii=False, separators=(',', ':'))}"
+                f"{field_hint}<output_schema>\n"
+                f"{json.dumps(response_schema, ensure_ascii=False, separators=(',', ':'))}\n"
+                "</output_schema>\nReturn the requested task data, not the supplied schema definition."
             )
             enhanced_messages.append(LLMMessage(role=LLMRole.SYSTEM, content=schema_prompt))
         enhanced_messages.extend(messages)

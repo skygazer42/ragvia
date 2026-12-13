@@ -4,7 +4,6 @@ Split out of ``app.rag.retrieval.recall.retriever`` (see ``app.rag.retrieval.rec
 methods below run on the ``HybridRetriever`` instance via mixin inheritance.
 """
 
-import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -191,11 +190,12 @@ class DedupDiversityMixin:
     def _jaccard(a: set[str], b: set[str]) -> float:
         if not a or not b:
             return 0.0
-        return len(a & b) / len(a | b)
+        intersection = len(a & b)
+        return intersection / (len(a) + len(b) - intersection)
 
     @staticmethod
     def _fingerprint(text: str) -> str:
-        norm = re.sub(r"\s+", " ", (text).strip())
+        norm = " ".join(text.split())
         return norm.casefold()
 
     @staticmethod
@@ -327,7 +327,11 @@ class DedupDiversityMixin:
         compare_sets = kept_tokens_by_doc.get(doc_id) or []
         if max_compare and len(compare_sets) > max_compare:
             compare_sets = compare_sets[-max_compare:]
-        if any(self._jaccard(tokens, prev) >= threshold for prev in compare_sets if prev):
+        if any(
+            min(len(tokens), len(prev)) / max(len(tokens), len(prev)) >= threshold
+            and self._jaccard(tokens, prev) >= threshold
+            for prev in compare_sets if prev
+        ):
             return True
         kept_tokens_by_doc.setdefault(doc_id, []).append(tokens)
         return False

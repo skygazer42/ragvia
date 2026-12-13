@@ -251,17 +251,21 @@ export const documentApi = {
     })
   },
 
-  async stats(params?: {
-    dataset_id?: string | null
-    lifecycle?: DocumentLifecycleFilter
-    file_type?: string | null
-    owner_id?: string | null
-    q?: string | null
-  }): Promise<DocumentStats> {
+  async stats(
+    params?: {
+      dataset_id?: string | null
+      lifecycle?: DocumentLifecycleFilter
+      file_type?: string | null
+      owner_id?: string | null
+      q?: string | null
+    },
+    options?: ApiRequestOptions,
+  ): Promise<DocumentStats> {
     return openapiRequest({
       path: '/api/v1/documents/stats',
       method: 'get',
       query: params,
+      signal: options?.signal,
     })
   },
 

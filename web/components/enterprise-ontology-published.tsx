@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { AlertCircle, Database, FileText, Zap } from '@/components/icons'
 import { Link } from '@/i18n/navigation'
 import { enterpriseOntologyApi } from '@/lib/api/enterprise-ontology'
+import { useOntologyBinding } from '@/hooks/use-ontology-binding'
 import type {
   EnterpriseOntologyDefinitionView as PublishedDefinition,
   EnterpriseOntologyVersionView as OntologyVersion,
@@ -104,6 +105,7 @@ export function PublishedOntologyWorkspace({
   versionControl?: ReactNode
 }) {
   const [datasetId, setDatasetId] = useState('')
+  const binding = useOntologyBinding(sessionKey, datasetId)
   const [documentFilter, setDocumentFilter] = useState('')
   const [selectedDocument, setSelectedDocument] = useState<{ id: string; filename: string } | null>(null)
   const [prepared, setPrepared] = useState<PreparedDocument | null>(null)
@@ -187,7 +189,7 @@ export function PublishedOntologyWorkspace({
 
   function bindDataset() {
     void run('一键准备并绑定', async () => {
-      const result = await enterpriseOntologyApi.bindDataset(ontologyId, version.id, datasetId, { headers: edoHeaders })
+      const result = await binding.bind(ontologyId, version.id, edoHeaders)
       await queryClient.cancelQueries({ queryKey: activeKey })
       queryClient.setQueryData(activeKey, result)
     })
@@ -571,6 +573,11 @@ export function PublishedOntologyWorkspace({
                 </Alert>
               )}
               {active.data && <DatasetActiveStatus active={active.data} version={version} />}
+              {binding.progress && (
+                <p role="status" className={status}>
+                  {binding.progress}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" variant="outline" disabled={busy || !selectedDocument} onClick={prepareDocument}>
                   准备文档证据

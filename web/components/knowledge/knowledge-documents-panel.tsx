@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { FeedbackToast } from '@/components/feedback-toast'
@@ -122,6 +122,202 @@ function getSourceFolder(doc: Document): string | undefined {
   return separator > 0 ? normalized.slice(0, separator) : undefined
 }
 
+type DocumentRowProps = Pick<
+  KnowledgeDocumentsPanelProps,
+  'isPlaceholderData' | 'onOpenDocument' | 'onPeek' | 'toggleDocSelection'
+> & {
+  doc: Document
+  dataset: Dataset | undefined
+  datasetLabel: string
+  isSelected: boolean
+  isInspected: boolean
+  disabled: boolean
+  setInspectedDocId: (id: string) => void
+  showInspector: (doc: Document) => void
+  requestSingleDelete: (doc: Document) => void
+  copyText: (text: string, success: string) => Promise<void>
+  returnFocusRef: RefObject<HTMLButtonElement | null>
+  moreButtonsRef: RefObject<Map<string, HTMLButtonElement>>
+}
+
+const DocumentRow = memo(function DocumentRow({
+  doc,
+  dataset,
+  datasetLabel,
+  isSelected,
+  isInspected,
+  disabled,
+  isPlaceholderData,
+  toggleDocSelection,
+  setInspectedDocId,
+  showInspector,
+  onOpenDocument,
+  onPeek,
+  requestSingleDelete,
+  copyText,
+  returnFocusRef,
+  moreButtonsRef,
+}: Readonly<DocumentRowProps>) {
+  const t = useTranslations('KnowledgeDocumentsPanel')
+  const stageT = useTranslations('TaskCenter.stages')
+  const statusLabel =
+    doc.status === 'cancelled' ? '已取消' : doc.status === 'deleting' ? '删除中' : t('status.' + doc.status)
+  const folder = getSourceFolder(doc)
+  const lifecycleLabel = doc.archived_at ? '已归档' : doc.disabled_at ? '已禁用' : null
+  const documentMeta = [folder, lifecycleLabel].filter((value) => value !== null && value !== undefined).join(' · ')
+  const needsAttention = doc.status === 'failed' || doc.status === 'quarantined'
+  const progress = Math.round(Math.min(100, Math.max(0, doc.processing_progress)))
+  const stage = doc.current_stage === 'vector_write' ? 'indexing' : doc.current_stage
+  const stageLabel = stage && stageT.has(stage) ? stageT(stage) : stage
+  const stateDetail = needsAttention ? doc.error_message : null
+  const openDocument = () => (needsAttention ? showInspector(doc) : onOpenDocument(doc.id))
+
+  return (
+    <tr
+      data-document-row={doc.id}
+      data-selected={isSelected}
+      data-inspected={isInspected}
+      onClick={(event) => {
+        if (!(event.target as HTMLElement).closest('button, a, [role="checkbox"]') && !isPlaceholderData)
+          setInspectedDocId(doc.id)
+      }}
+    >
+      <td>
+        <Checkbox
+          className={styles.checkbox}
+          checked={isSelected}
+          disabled={disabled}
+          onCheckedChange={() => toggleDocSelection(doc.id)}
+          aria-label={t('table.selectDocument', { filename: doc.filename })}
+        />
+      </td>
+      <td>
+        <div className={styles.documentIdentity}>
+          <FileTypeBadge filename={doc.filename} type={doc.file_type} />
+          <div className={styles.documentCopy}>
+            <button
+              type="button"
+              className={styles.documentName}
+              title={doc.filename}
+              disabled={isPlaceholderData}
+              onFocus={(event) => {
+                returnFocusRef.current = event.currentTarget
+              }}
+              onClick={openDocument}
+            >
+              {doc.filename}
+            </button>
+            {documentMeta ? (
+              <div className={styles.documentMeta} title={documentMeta}>
+                {documentMeta}
+              </div>
+            ) : null}
+            <div className={styles.mobileMeta}>
+              {formatFileSize(doc.file_size)} · {doc.chunk_count} 分块
+            </div>
+          </div>
+        </div>
+      </td>
+      <td className={cn(styles.datasetCell, styles.desktopColumn)} title={datasetLabel}>
+        <span className={styles.datasetPill} data-tone={dataset ? getDatasetDomainTone(dataset) : undefined}>
+          {datasetLabel}
+        </span>
+      </td>
+      <td>
+        <div className={styles.statusCell}>
+          <span className={styles.status} data-state={doc.status} title={stateDetail ?? stageLabel ?? undefined}>
+            <span className={styles.statusDot} aria-hidden="true" />
+            {statusLabel}
+          </span>
+          {doc.status === 'processing' ? (
+            <span className={styles.processingDetail} title={stageLabel ?? undefined}>
+              <span
+                className={styles.progressTrack}
+                role="progressbar"
+                aria-label="文档处理进度"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
+                <span style={{ width: `${progress}%` }} />
+              </span>
+              <span>{progress}%</span>
+            </span>
+          ) : null}
+        </div>
+      </td>
+      <td className={cn(styles.numeric, styles.desktopColumn)}>{doc.chunk_count}</td>
+      <td className={cn(styles.size, styles.desktopColumn)}>{formatFileSize(doc.file_size)}</td>
+      <td className={cn(styles.date, styles.desktopColumn)} title={doc.created_at}>
+        {formatDate(doc.created_at)}
+      </td>
+      <td>
+        <div className={styles.rowActions}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={styles.moreButton}
+                aria-label={doc.filename + '的更多操作'}
+                disabled={disabled}
+                ref={(element) => {
+                  if (element) moreButtonsRef.current.set(doc.id, element)
+                  else moreButtonsRef.current.delete(doc.id)
+                }}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className={styles.actionMenu}>
+              <DropdownMenuItem onSelect={() => onOpenDocument(doc.id)}>
+                <Eye className="size-4" />
+                {t('actions.previewContent')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  showInspector(doc)
+                }}
+              >
+                <FileStack className="size-4" />
+                {t('actions.openInspector')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onPeek(doc.id)}>
+                <Layers className="size-4" />
+                {t('actions.peekChunks')}
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href={'/knowledge/' + doc.id + '/health'}>
+                  <Activity className="size-4" />
+                  {t('actions.healthCard')}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => detachPromise(copyText(doc.id, t('toasts.copyDocumentId')))}>
+                <Copy className="size-4" />
+                {t('actions.copyDocumentId')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => detachPromise(copyText(doc.filename, t('toasts.copyFilename')))}>
+                <Copy className="size-4" />
+                {t('actions.copyFilename')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => requestSingleDelete(doc)}
+              >
+                <Trash2 className="size-4" />
+                {t('actions.deleteDocument')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </td>
+    </tr>
+  )
+})
+
 export function KnowledgeDocumentsPanel({
   isLoading,
   isPlaceholderData,
@@ -176,7 +372,6 @@ export function KnowledgeDocumentsPanel({
   onInspectorRailOpenChange,
 }: Readonly<KnowledgeDocumentsPanelProps>) {
   const t = useTranslations('KnowledgeDocumentsPanel')
-  const stageT = useTranslations('TaskCenter.stages')
   const [isDragging, setIsDragging] = useState(false)
   const dragDepth = useRef(0)
   const [inspectedDocId, setInspectedDocId] = useState<string | null>(null)
@@ -197,19 +392,23 @@ export function KnowledgeDocumentsPanel({
   const visibleSelectedCount = documents.filter((doc) => selectedSet.has(doc.id)).length
   const empty = !documents.length
   const inspectedDocument = documents.find((doc) => doc.id === inspectedDocId) ?? documents[0] ?? null
-  const inspectedDataset = datasets.find((dataset) => dataset.id === inspectedDocument?.dataset_id)
-  const showInspector = (doc: Document) => {
-    setInspectedDocId(doc.id)
-    returnFocusRef.current = moreButtonsRef.current.get(doc.id) ?? null
-    if (globalThis.matchMedia('(min-width: 1280px)').matches) onInspectorRailOpenChange(true)
-    else onInspectorSheetOpenChange(true)
-  }
+  const datasetById = useMemo(() => new Map(datasets.map((dataset) => [dataset.id, dataset])), [datasets])
+  const inspectedDataset = inspectedDocument?.dataset_id ? datasetById.get(inspectedDocument.dataset_id) : undefined
+  const showInspector = useCallback(
+    (doc: Document) => {
+      setInspectedDocId(doc.id)
+      returnFocusRef.current = moreButtonsRef.current.get(doc.id) ?? null
+      if (globalThis.matchMedia('(min-width: 1280px)').matches) onInspectorRailOpenChange(true)
+      else onInspectorSheetOpenChange(true)
+    },
+    [onInspectorRailOpenChange, onInspectorSheetOpenChange],
+  )
 
-  const requestSingleDelete = (doc: Document) => {
+  const requestSingleDelete = useCallback((doc: Document) => {
     returnFocusRef.current = moreButtonsRef.current.get(doc.id) ?? null
     setSingleDeleteError(null)
     setSingleDeleteDoc(doc)
-  }
+  }, [])
   async function confirmSingleDelete() {
     if (singleDeleteDoc === null || singleDeletePending.current) return
     singleDeletePending.current = true
@@ -236,180 +435,17 @@ export function KnowledgeDocumentsPanel({
     }
   }
 
-  const copyText = async (text: string, success: string) => {
-    try {
-      await globalThis.navigator.clipboard.writeText(text)
-      toast.success(success)
-    } catch {
-      toast.error(t('toasts.copyFailed'))
-    }
-  }
-
-  const renderRow = (doc: Document) => {
-    const isSelected = selectedSet.has(doc.id)
-    const statusLabel =
-      doc.status === 'cancelled' ? '已取消' : doc.status === 'deleting' ? '删除中' : t('status.' + doc.status)
-    const datasetId = doc.dataset_id
-    const datasetLabel =
-      datasetId === null || datasetId === undefined ? '未分类' : (datasetLabelById[datasetId] ?? datasetId)
-    const dataset = datasets.find((dataset) => dataset.id === datasetId)
-    const folder = getSourceFolder(doc)
-    const lifecycleLabel = doc.archived_at ? '已归档' : doc.disabled_at ? '已禁用' : null
-    const documentMeta = [folder, lifecycleLabel].filter((value) => value !== null && value !== undefined).join(' · ')
-    const needsAttention = doc.status === 'failed' || doc.status === 'quarantined'
-    const progress = Math.round(Math.min(100, Math.max(0, doc.processing_progress)))
-    const stage = doc.current_stage === 'vector_write' ? 'indexing' : doc.current_stage
-    const stageLabel = stage && stageT.has(stage) ? stageT(stage) : stage
-    const stateDetail = needsAttention ? doc.error_message : null
-    const openDocument = () => (needsAttention ? showInspector(doc) : onOpenDocument(doc.id))
-
-    return (
-      <tr
-        key={doc.id}
-        data-document-row={doc.id}
-        data-selected={isSelected}
-        data-inspected={inspectedDocument?.id === doc.id}
-        onClick={(event) => {
-          if (!(event.target as HTMLElement).closest('button, a, [role="checkbox"]') && !isPlaceholderData)
-            setInspectedDocId(doc.id)
-        }}
-      >
-        <td>
-          <Checkbox
-            className={styles.checkbox}
-            checked={isSelected}
-            disabled={isLoading || batchWorking}
-            onCheckedChange={() => toggleDocSelection(doc.id)}
-            aria-label={t('table.selectDocument', { filename: doc.filename })}
-          />
-        </td>
-        <td>
-          <div className={styles.documentIdentity}>
-            <FileTypeBadge filename={doc.filename} type={doc.file_type} />
-            <div className={styles.documentCopy}>
-              <button
-                type="button"
-                className={styles.documentName}
-                title={doc.filename}
-                disabled={isPlaceholderData}
-                onFocus={(event) => {
-                  returnFocusRef.current = event.currentTarget
-                }}
-                onClick={openDocument}
-              >
-                {doc.filename}
-              </button>
-              {documentMeta ? (
-                <div className={styles.documentMeta} title={documentMeta}>
-                  {documentMeta}
-                </div>
-              ) : null}
-              <div className={styles.mobileMeta}>
-                {formatFileSize(doc.file_size)} · {doc.chunk_count} 分块
-              </div>
-            </div>
-          </div>
-        </td>
-        <td className={cn(styles.datasetCell, styles.desktopColumn)} title={datasetLabel}>
-          <span className={styles.datasetPill} data-tone={dataset ? getDatasetDomainTone(dataset) : undefined}>
-            {datasetLabel}
-          </span>
-        </td>
-        <td>
-          <div className={styles.statusCell}>
-            <span className={styles.status} data-state={doc.status} title={stateDetail ?? stageLabel ?? undefined}>
-              <span className={styles.statusDot} aria-hidden="true" />
-              {statusLabel}
-            </span>
-            {doc.status === 'processing' ? (
-              <span className={styles.processingDetail} title={stageLabel ?? undefined}>
-                <span
-                  className={styles.progressTrack}
-                  role="progressbar"
-                  aria-label="文档处理进度"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                >
-                  <span style={{ width: `${progress}%` }} />
-                </span>
-                <span>{progress}%</span>
-              </span>
-            ) : null}
-          </div>
-        </td>
-        <td className={cn(styles.numeric, styles.desktopColumn)}>{doc.chunk_count}</td>
-        <td className={cn(styles.size, styles.desktopColumn)}>{formatFileSize(doc.file_size)}</td>
-        <td className={cn(styles.date, styles.desktopColumn)} title={doc.created_at}>
-          {formatDate(doc.created_at)}
-        </td>
-        <td>
-          <div className={styles.rowActions}>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={styles.moreButton}
-                  aria-label={doc.filename + '的更多操作'}
-                  disabled={isLoading || batchWorking}
-                  ref={(element) => {
-                    if (element) moreButtonsRef.current.set(doc.id, element)
-                    else moreButtonsRef.current.delete(doc.id)
-                  }}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={styles.actionMenu}>
-                <DropdownMenuItem onSelect={() => onOpenDocument(doc.id)}>
-                  <Eye className="size-4" />
-                  {t('actions.previewContent')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    returnFocusRef.current = moreButtonsRef.current.get(doc.id) ?? null
-                    showInspector(doc)
-                  }}
-                >
-                  <FileStack className="size-4" />
-                  {t('actions.openInspector')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onPeek(doc.id)}>
-                  <Layers className="size-4" />
-                  {t('actions.peekChunks')}
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href={'/knowledge/' + doc.id + '/health'}>
-                    <Activity className="size-4" />
-                    {t('actions.healthCard')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => detachPromise(copyText(doc.id, t('toasts.copyDocumentId')))}>
-                  <Copy className="size-4" />
-                  {t('actions.copyDocumentId')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => detachPromise(copyText(doc.filename, t('toasts.copyFilename')))}>
-                  <Copy className="size-4" />
-                  {t('actions.copyFilename')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() => requestSingleDelete(doc)}
-                >
-                  <Trash2 className="size-4" />
-                  {t('actions.deleteDocument')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </td>
-      </tr>
-    )
-  }
+  const copyText = useCallback(
+    async (text: string, success: string) => {
+      try {
+        await globalThis.navigator.clipboard.writeText(text)
+        toast.success(success)
+      } catch {
+        toast.error(t('toasts.copyFailed'))
+      }
+    },
+    [t],
+  )
 
   const inspector = (
     <KnowledgeInspector
@@ -589,7 +625,29 @@ export function KnowledgeDocumentsPanel({
                           </td>
                         </tr>
                       ))
-                    : documents.map(renderRow)}
+                    : documents.map((doc) => (
+                        <DocumentRow
+                          key={doc.id}
+                          doc={doc}
+                          dataset={doc.dataset_id ? datasetById.get(doc.dataset_id) : undefined}
+                          datasetLabel={
+                            doc.dataset_id == null ? '未分类' : (datasetLabelById[doc.dataset_id] ?? doc.dataset_id)
+                          }
+                          isSelected={selectedSet.has(doc.id)}
+                          isInspected={doc.id === inspectedDocument?.id}
+                          disabled={isLoading || batchWorking}
+                          isPlaceholderData={isPlaceholderData}
+                          toggleDocSelection={toggleDocSelection}
+                          setInspectedDocId={setInspectedDocId}
+                          showInspector={showInspector}
+                          onOpenDocument={onOpenDocument}
+                          onPeek={onPeek}
+                          requestSingleDelete={requestSingleDelete}
+                          copyText={copyText}
+                          returnFocusRef={returnFocusRef}
+                          moreButtonsRef={moreButtonsRef}
+                        />
+                      ))}
                 </tbody>
               </table>
             ) : null}

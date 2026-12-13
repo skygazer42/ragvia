@@ -28,7 +28,8 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ setTheme: vi.fn() }) }))
 vi.mock('@/hooks/use-tenant-access', () => ({ useTenantAccess: () => ({ data: undefined }) }))
 vi.mock('@/lib/navigation-visibility', () => ({ canShowAdminControlledNavigationModule: () => true }))
 vi.mock('@/store/document-view', () => ({
-  useDocumentView: () => ({ lastOpenedTarget: null, openDocument: vi.fn(), reopenLastDocument: vi.fn() }),
+  useDocumentView: (select: (state: unknown) => unknown) =>
+    select({ lastOpenedTarget: null, openDocument: vi.fn(), reopenLastDocument: vi.fn() }),
 }))
 
 import { CommandMenu } from './command-menu'
@@ -80,6 +81,24 @@ async function search(value: string) {
 }
 
 describe('command search query ownership', () => {
+  it('releases search observers when closed and reopens with a fresh input via Ctrl K', async () => {
+    await search('文档查询')
+    const observers = () =>
+      client
+        .getQueryCache()
+        .getAll()
+        .filter((entry) => entry.getObserversCount() > 0)
+    expect(observers()).toHaveLength(3)
+    await act(async () => useCommandMenuState.getState().setOpen(false))
+    expect(observers()).toHaveLength(0)
+    expect(document.querySelector('[cmdk-input]')).toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    })
+    expect(document.querySelector<HTMLInputElement>('[cmdk-input]')?.value).toBe('')
+    expect(document.querySelector('[data-value="workflow:resume"]')?.getAttribute('aria-disabled')).toBe('true')
+  })
+
   it('keeps list envelopes in the shared cache and shows server-filtered results without another text filter', async () => {
     await search('内容命中')
     await waitForAssertion(() => expect(document.body.textContent).toContain('服务器返回的文件.pdf'))

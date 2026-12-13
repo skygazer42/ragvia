@@ -133,6 +133,23 @@ class OpenAIChatClient(BaseLLMClient):
             converted.append(message_type(content=content))
         return converted
 
+    async def chat_with_schema(
+        self,
+        messages: list[LLMMessage],
+        response_schema: dict[str, Any] | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        kwargs.setdefault("response_format", {"type": "json_object"})
+        return await super().chat_with_schema(
+            messages,
+            response_schema=response_schema or {"type": "object"},
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **kwargs,
+        )
+
     async def chat(
         self,
         messages: list[LLMMessage],

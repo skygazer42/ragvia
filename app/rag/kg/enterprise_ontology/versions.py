@@ -2,7 +2,8 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from fastapi import HTTPException
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
 from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntology, EnterpriseOntologyVersion
@@ -19,6 +20,29 @@ def get_ontology(db: Session, tenant_id: UUID, ontology_id: UUID) -> EnterpriseO
             EnterpriseOntology.tenant_id == tenant_id, EnterpriseOntology.id == ontology_id
         )
     )
+
+
+def require_published_release(
+    db: Session, tenant_id: UUID, ontology_id: UUID, version_id: UUID
+) -> EnterpriseOntologyVersion:
+    """Read the requested release without transferring the workspace's editable draft."""
+    row = db.execute(
+        select(EnterpriseOntology.id, EnterpriseOntologyVersion)
+        .select_from(EnterpriseOntology)
+        .outerjoin(
+            EnterpriseOntologyVersion,
+            and_(
+                EnterpriseOntologyVersion.ontology_id == EnterpriseOntology.id,
+                EnterpriseOntologyVersion.id == version_id,
+            ),
+        )
+        .where(EnterpriseOntology.tenant_id == tenant_id, EnterpriseOntology.id == ontology_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Ontology not found")
+    if row[1] is None:
+        raise HTTPException(status_code=404, detail="Ontology release not found")
+    return row[1]
 
 
 def list_ontologies(db: Session, tenant_id: UUID) -> list[EnterpriseOntology]:
@@ -51,6 +75,19 @@ def update_draft(
 ) -> EnterpriseOntology:
     if definition.ontology != workspace.code:
         raise ValueError("The ontology code is the identity of the workspace")
+    previous = OntologyDefinition.model_validate(workspace.draft)
+    for function_id, function in previous.functions.items():
+        replacement = definition.functions.get(function_id)
+        if (
+            function.generated_candidate_id is not None
+            and replacement is not None
+            and replacement.generated_candidate_id != function.generated_candidate_id
+        ):
+            raise ValueError("Keep the generated function's review provenance or remove the function")
+    if definition.functions:
+        from app.rag.kg.enterprise_ontology.function_candidates import validate_generated_functions
+
+        validate_generated_functions(db, workspace, definition, check_dependencies=False)
     revision = db.scalar(
         update(EnterpriseOntology)
         .where(
@@ -95,6 +132,10 @@ def publish_version(
         return previous
     definition = frozen_definition if frozen_definition is not None else OntologyDefinition.model_validate(locked.draft)
     definition.validate_rules_for_publication()
+    if definition.functions:
+        from app.rag.kg.enterprise_ontology.function_candidates import validate_generated_functions
+
+        validate_generated_functions(db, locked, definition)
     highest = db.scalar(
         select(func.max(EnterpriseOntologyVersion.number)).where(EnterpriseOntologyVersion.ontology_id == locked.id)
     )

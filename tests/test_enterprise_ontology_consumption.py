@@ -606,14 +606,19 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("question", "candidate"),
+    ("question", "candidate", "start", "end"),
     [
-        ("查 2026-11-10 至 2026-11-12 的 overdue_count。", "2026-11-10"),
-        ("截至现在，查本月的 overdue_count。", "现在"),
+        (
+            "查 2026-11-10 至 2026-11-12 的 overdue_count。",
+            "2026-11-10",
+            "2026-11-10T00:00:00-08:00",
+            "2026-11-13T00:00:00-08:00",
+        ),
+        ("截至现在，查本月的 overdue_count。", "现在", "2026-11-01T00:00:00-07:00", "2026-12-01T00:00:00-08:00"),
     ],
 )
 async def test_metric_period_does_not_become_a_model_invented_observation_time(
-    maintenance_definition, question, candidate
+    maintenance_definition, question, candidate, start, end
 ):
     class Client:
         async def chat_with_schema(self, *_args, **_kwargs):
@@ -622,11 +627,11 @@ async def test_metric_period_does_not_become_a_model_invented_observation_time(
     request = OntologyQuestion(question=question, observed_at=_OBSERVED_AT)
     plan = await plan_question(maintenance_definition, request, Client())
     payload = plan.model_dump(mode="json")
-    assert "as_of" not in payload and payload["metric_query"] is None
+    assert "as_of" not in payload
     query = consumption._planned_metric_query(maintenance_definition, "overdue_count", plan, request.observed_at)
     assert query.observed_at == _OBSERVED_AT and not query.historical_state
-    assert query.start.isoformat() == "2026-11-01T00:00:00-07:00"
-    assert query.end.isoformat() == "2026-12-01T00:00:00-08:00"
+    assert query.start.isoformat() == start
+    assert query.end.isoformat() == end
 
 
 @pytest.mark.asyncio

@@ -155,6 +155,9 @@ class _FakeQuery:
     def all(self) -> list[object]:
         return self._filtered()
 
+    def yield_per(self, _batch_size: int):
+        return iter(self.all())
+
 
 class _FakeDB:
     def __init__(self, *, conversations: list[Conversation], messages: list[Message]) -> None:
@@ -584,7 +587,7 @@ def test_generate_questions_from_conversations_preserves_request_order_and_filte
         "What did the quarterly review cover?",
     ]
     assert questions[0].metadata["source_type"] == "conversation"
-    assert db.message_query_count == 2
+    assert db.message_query_count == 1
     conversations_text = str(captured["conversations"])
     assert conversations_text.index("Summarize the deployment rollback conditions") < conversations_text.index(
         "What happened in the last quarterly review meeting?"

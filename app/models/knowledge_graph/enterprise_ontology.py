@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.infrastructure.database.connection import Base
@@ -40,6 +40,27 @@ class EnterpriseOntologyVersion(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
 
 
+class EnterpriseOntologyFunctionCandidate(Base):
+    __tablename__ = "enterprise_ontology_function_candidates"
+    __table_args__ = (Index("ix_ontology_function_candidates_workspace", "tenant_id", "ontology_id"),)
+
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id = Column(Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    ontology_id = Column(Uuid(as_uuid=True), ForeignKey("enterprise_ontologies.id", ondelete="CASCADE"), nullable=False)
+    draft_revision = Column(Integer, nullable=False)
+    candidate_revision = Column(Integer, nullable=False, default=1)
+    function_id = Column(String(64), nullable=False)
+    proposal = Column(_definition_json, nullable=False)
+    requirement = Column(String(4000), nullable=False)
+    definition_digest = Column(String(64), nullable=False)
+    test_run = Column(_definition_json)
+    reviewed_by = Column(String(255))
+    reviewed_at = Column(DateTime(timezone=True))
+    applied_revision = Column(Integer)
+    created_by = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+
+
 class EnterpriseOntologyDataset(Base):
     __tablename__ = "enterprise_ontology_datasets"
 
@@ -49,6 +70,26 @@ class EnterpriseOntologyDataset(Base):
         Uuid(as_uuid=True), ForeignKey("enterprise_ontology_versions.id", ondelete="CASCADE"), nullable=False
     )
     updated_by = Column(String(255), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class EnterpriseOntologyBindingJob(Base):
+    """One replaceable binding attempt per dataset; evidence survives retries."""
+
+    __tablename__ = "enterprise_ontology_binding_jobs"
+
+    dataset_id = Column(Uuid(as_uuid=True), ForeignKey("datasets.id", ondelete="CASCADE"), primary_key=True)
+    id = Column(Uuid(as_uuid=True), nullable=False)
+    tenant_id = Column(Uuid(as_uuid=True), nullable=False)
+    version_id = Column(
+        Uuid(as_uuid=True), ForeignKey("enterprise_ontology_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    created_by = Column(String(255), nullable=False)
+    state = Column(String(16), nullable=False)
+    total = Column(Integer, nullable=False)
+    prepared = Column(Integer, nullable=False)
+    reused = Column(Integer, nullable=False)
+    error = Column(String(512))
     updated_at = Column(DateTime(timezone=True), nullable=False)
 
 

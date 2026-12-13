@@ -8,6 +8,7 @@ import type {
   EnterpriseOntologyAssetsQuery,
   EnterpriseOntologyBindingPreviewView,
   EnterpriseOntologyDatasetBinding,
+  EnterpriseOntologyDatasetBindJob,
   EnterpriseOntologyDatasetBindResult,
   EnterpriseOntologyDefinitionInput,
   EnterpriseOntologyDefinitionView,
@@ -37,11 +38,77 @@ import type {
   EnterpriseOntologyWorkspaceView,
   EnterpriseOntologyWorkflowInput,
   EnterpriseOntologyWorkflowView,
+  EnterpriseOntologyFunctionCandidate,
+  EnterpriseOntologyFunctionGenerate,
+  EnterpriseOntologyFunctionUpdate,
+  EnterpriseOntologyFunctionTests,
+  EnterpriseOntologyFunctionReview,
 } from '@/types/enterprise-ontology'
 
 type EnterpriseOntologyRequestOptions = ApiRequestOptions & { headers?: EnterpriseOntologyHeaders }
 
 export const enterpriseOntologyApi = {
+  async listFunctionCandidates(
+    ontologyId: string,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyFunctionCandidate[]> {
+    const { data } = await apiClient.get<EnterpriseOntologyFunctionCandidate[]>(
+      `/kg/ontologies/${ontologyId}/function-candidates`,
+      options,
+    )
+    return data
+  },
+  async generateFunctionCandidate(
+    ontologyId: string,
+    body: EnterpriseOntologyFunctionGenerate,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyFunctionCandidate> {
+    const { data } = await apiClient.post<EnterpriseOntologyFunctionCandidate>(
+      `/kg/ontologies/${ontologyId}/function-candidates/generate`,
+      body,
+      { ...options, timeout: API_LONG_TIMEOUT_MS },
+    )
+    return data
+  },
+  async updateFunctionCandidate(
+    ontologyId: string,
+    candidateId: string,
+    body: EnterpriseOntologyFunctionUpdate,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyFunctionCandidate> {
+    const { data } = await apiClient.put<EnterpriseOntologyFunctionCandidate>(
+      `/kg/ontologies/${ontologyId}/function-candidates/${candidateId}`,
+      body,
+      options,
+    )
+    return data
+  },
+  async testFunctionCandidate(
+    ontologyId: string,
+    candidateId: string,
+    body: EnterpriseOntologyFunctionTests,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyFunctionCandidate> {
+    const { data } = await apiClient.post<EnterpriseOntologyFunctionCandidate>(
+      `/kg/ontologies/${ontologyId}/function-candidates/${candidateId}/tests`,
+      body,
+      options,
+    )
+    return data
+  },
+  async reviewApplyFunctionCandidate(
+    ontologyId: string,
+    candidateId: string,
+    body: EnterpriseOntologyFunctionReview,
+    options?: EnterpriseOntologyRequestOptions,
+  ): Promise<EnterpriseOntologyWorkspaceView> {
+    const { data } = await apiClient.post<EnterpriseOntologyWorkspaceView>(
+      `/kg/ontologies/${ontologyId}/function-candidates/${candidateId}/review-apply`,
+      body,
+      options,
+    )
+    return data
+  },
   async getGenerationSkill(options?: EnterpriseOntologyRequestOptions): Promise<EnterpriseOntologySkillPackage> {
     const { data } = await apiClient.get<EnterpriseOntologySkillPackage>('/kg/ontologies/skills/generation', options)
     return data
@@ -231,14 +298,21 @@ export const enterpriseOntologyApi = {
     ontologyId: string,
     versionId: string,
     datasetId: string,
-    options?: EnterpriseOntologyRequestOptions,
+    options?: EnterpriseOntologyRequestOptions & { onProgress?: (job: EnterpriseOntologyDatasetBindJob) => void },
   ): Promise<EnterpriseOntologyDatasetBindResult> {
-    const { data } = await apiClient.post<EnterpriseOntologyDatasetBindResult>(
-      `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind`,
-      undefined,
-      { ...options, timeout: API_LONG_TIMEOUT_MS },
-    )
-    return data
+    const { onProgress, ...request } = options ?? {}
+    const path = `/kg/ontologies/${ontologyId}/versions/${versionId}/datasets/${datasetId}/bind-jobs`
+    let { data: job } = await apiClient.post<EnterpriseOntologyDatasetBindJob>(path, undefined, request)
+    while (job.state === 'running') {
+      onProgress?.(job)
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      request.signal?.throwIfAborted()
+      job = (await apiClient.get<EnterpriseOntologyDatasetBindJob>(`${path}/${job.id}`, request)).data
+    }
+    if (job.state !== 'succeeded') throw new Error(job.error || '绑定未完成，请重新发起绑定。')
+    const active = await enterpriseOntologyApi.getActiveDataset(datasetId, request)
+    if (active.version_id !== versionId) throw new Error('知识库绑定已更改，请刷新后核对当前版本。')
+    return { ...active, newly_prepared_count: job.prepared - job.reused, already_prepared_count: job.reused }
   },
   async unbindDataset(
     datasetId: string,

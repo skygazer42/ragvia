@@ -1208,12 +1208,8 @@ class MilvusAdapter:
                 )
                 raise
 
-        try:
-            collection.flush()
-        except MilvusException:
-            logger.exception("Failed to flush vector writes collection=%s", self.collection_name)
-            raise
-
+        # Write acknowledgements and the collection's consistency level own
+        # durability/visibility; flushing here forces every batch to seal a segment.
         return pks
 
     def delete(self, ids: list[str]) -> None:

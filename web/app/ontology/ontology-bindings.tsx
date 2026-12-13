@@ -3,9 +3,11 @@
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { CheckCircle2, AlertCircle } from '@/components/icons'
 import { OntologyEdoSource } from '@/components/enterprise-ontology-published'
 import type {
+  EnterpriseOntologyAssetView as Asset,
   EnterpriseOntologyBindingView as Binding,
   EnterpriseOntologyBindingPreviewView as BindingPreview,
 } from '@/types/enterprise-ontology'
@@ -14,16 +16,71 @@ import { OntologyAssetScope } from './ontology-import'
 import type { OntologyController } from './use-ontology-workspace'
 import styles from './ontology.module.css'
 
-export function OntologyBindings({ controller: c }: { controller: OntologyController }) {
-  const update = (index: number, next: Binding) =>
+function AdditionalTables({
+  binding,
+  assets,
+  onChange,
+}: {
+  binding: Binding
+  assets: Asset[]
+  onChange: (next: Binding) => void
+}) {
+  const selected = binding.additional_asset_ids ?? []
+  const tables = assets.filter((asset) => asset.kind === 'snapshot')
+  const primary = tables.find((asset) => asset.id === binding.asset_id)
+  const candidates = primary ? tables.filter((asset) => asset.id !== primary.id) : []
+  const names = new Map(candidates.map((asset) => [asset.id, asset.label]))
+  const ids = [...new Set([...selected, ...names.keys()])]
+  if (!ids.length) return null
+  return (
+    <details className={styles.additionalTables}>
+      <summary>追加同结构表{selected.length > 0 && ` · 已选 ${selected.length} 份`}</summary>
+      <p className={styles.help}>同一知识库内的表共用主表映射，业务主键不能重复。最多追加 8 份。</p>
+      <div>
+        {ids.map((id) => {
+          const checked = selected.includes(id)
+          return (
+            <label key={id}>
+              <Checkbox
+                checked={checked}
+                disabled={!checked && selected.length >= 8}
+                onCheckedChange={(next) => {
+                  const additional = next === true ? [...selected, id] : selected.filter((item) => item !== id)
+                  onChange({ ...binding, additional_asset_ids: additional, asset_revision: null })
+                }}
+              />
+              <span title={id}>{names.get(id) ?? id}</span>
+            </label>
+          )
+        })}
+      </div>
+    </details>
+  )
+}
+
+export function OntologyBindings({
+  controller: c,
+  scope = 'all',
+}: {
+  controller: OntologyController
+  scope?: 'all' | 'object' | 'selected'
+}) {
+  const update = (index: number, next: Binding) => {
+    const currentBinding = c.definition.bindings[index]
+    if (currentBinding.asset_id !== next.asset_id || currentBinding.role !== next.role) {
+      next = { ...next, asset_revision: null, additional_asset_ids: [] }
+    }
     c.mutate({
       ...c.definition,
       bindings: c.definition.bindings.map((item, current) => (current === index ? next : item)),
     })
+  }
   return (
     <fieldset className={styles.formGroup} disabled={Boolean(c.busy) || c.unappliedDefinition}>
       <OntologyAssetScope controller={c} />
       {c.definition.bindings.map((binding, index) => {
+        if (scope === 'object' && binding.object_type !== c.selected) return null
+        if (scope === 'selected' && c.selectedAsset && String(index) !== c.selectedAsset) return null
         const assets =
           c.assets.data?.filter((asset) => (asset.kind === 'document') === (binding.role === 'document_evidence')) ?? []
         return (
@@ -113,6 +170,9 @@ export function OntologyBindings({ controller: c }: { controller: OntologyContro
                 </Select>
               </label>
             )}
+            {binding.role === 'primary' && !binding.edo_binding && (
+              <AdditionalTables binding={binding} assets={assets} onChange={(next) => update(index, next)} />
+            )}
             {binding.role !== 'document_evidence' && (
               <>
                 <label className={styles.field}>
@@ -172,7 +232,7 @@ export function OntologyBindings({ controller: c }: { controller: OntologyContro
         <Button
           variant="outline"
           disabled={!c.objectIds.length}
-          onClick={() =>
+          onClick={() => {
             c.mutate({
               ...c.definition,
               bindings: [
@@ -186,7 +246,8 @@ export function OntologyBindings({ controller: c }: { controller: OntologyContro
                 },
               ],
             })
-          }
+            if (scope === 'selected') c.chooseAsset('bindings', String(c.definition.bindings.length))
+          }}
         >
           添加绑定
         </Button>

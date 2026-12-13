@@ -874,7 +874,7 @@ def list_datasets(
         )
 
     scope_total = scope_query.count()
-    filtered_total = filtered_query.count()
+    filtered_total = filtered_query.count() if term else scope_total
 
     filtered_dataset_ids_subq = filtered_query.with_entities(Dataset.id.label("dataset_id")).subquery()
     filtered_stats_subq = _dataset_doc_stats_subquery(

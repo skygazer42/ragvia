@@ -210,6 +210,9 @@ def apply_runtime_migrations(engine: "Engine") -> None:
             "CREATE INDEX IF NOT EXISTS ix_document_chunks_content_trgm_active "
             "ON document_chunks USING GIN (content gin_trgm_ops) "
             "WHERE disabled_at IS NULL;",
+            "CREATE INDEX IF NOT EXISTS ix_document_chunks_metadata_text_trgm_active "
+            "ON document_chunks USING GIN (((metadata::text)) gin_trgm_ops) "
+            "WHERE disabled_at IS NULL;",
             # Dify external knowledge metadata-anchor fallback.
             # Mirrors Alembic 0017/0018 for deployments that rely on startup guardrails.
             "CREATE INDEX IF NOT EXISTS ix_document_chunks_metadata_question_trgm_active "

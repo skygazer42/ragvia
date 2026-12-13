@@ -102,6 +102,10 @@ export default function KnowledgePage() {
   const latestUpload = useRef<symbol | null>(null)
   const importActionsRef = useRef<KnowledgeWorkbenchActionsHandle>(null)
   const { openDocument, isOpen: documentViewerOpen } = useDocumentView()
+  const peekDocument = useCallback(
+    (id: string) => openDocument(id, undefined, undefined, { activeTab: 'chunks' }),
+    [openDocument],
+  )
   const [scopeRailOpen, setScopeRailOpen] = usePanelLayoutPreference('knowledge', 'directoryOpen')
   const hasInspectorSpace = useMediaQuery('(min-width: 1280px)')
   const [inspectorRailOpen, changeInspectorRail] = usePanelLayoutPreference('knowledge', 'inspectorOpen')
@@ -892,8 +896,8 @@ export default function KnowledgePage() {
             anySelectedArchived={selectedDocuments.some((doc) => doc.archived_at)}
             anySelectedNotArchived={selectedDocuments.some((doc) => !doc.archived_at)}
             deleteDocument={deleteDocument}
-            onOpenDocument={(id) => openDocument(id)}
-            onPeek={(id) => openDocument(id, undefined, undefined, { activeTab: 'chunks' })}
+            onOpenDocument={openDocument}
+            onPeek={peekDocument}
             operationsOpen={operationsOpen}
             setOperationsOpen={setOperationsOpen}
             inspectorRailVisible={inspectorRailVisible}

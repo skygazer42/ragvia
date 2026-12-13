@@ -2021,8 +2021,8 @@ def generate_test_cases_from_conversations(
 
         saved_case_ids: list[UUID] = []
         if request.auto_save_as_cases:
-            for question in questions:
-                case = RagasRegressionCase(
+            cases = [
+                RagasRegressionCase(
                     tenant_id=tenant_id,
                     dataset_id=None,
                     document_ids=[],
@@ -2032,10 +2032,11 @@ def generate_test_cases_from_conversations(
                     extra=question.metadata,
                     created_by=account_id,
                 )
-                db.add(case)
-                db.flush()
-                saved_case_ids.append(case.id)
-
+                for question in questions
+            ]
+            db.add_all(cases)
+            db.flush()
+            saved_case_ids = [case.id for case in cases]
             db.commit()
 
         return TestGenResponse(

@@ -79,6 +79,10 @@ class TableQueryResult(_TableQueryRows):
     planner_execution_mismatch: TablePlannerExecutionMismatch
 
 
+class TableIdentityError(ValueError):
+    """The queried source no longer has complete, unique business identities."""
+
+
 @dataclass(frozen=True)
 class TableAsset:
     table_id: str
@@ -1207,6 +1211,16 @@ def _execute_table_query(
     return {"columns": col_names, "rows": out_rows, "truncated": truncated_cols or truncated_rows}
 
 
+@dataclass(frozen=True, slots=True)
+class ScopedTableView:
+    """A trusted, field-filtered projection repeated over an object's registered sheets."""
+
+    table_ids: tuple[str, ...]
+    fields: str
+    predicate: str
+    keys: tuple[str, ...]
+
+
 def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrail fields.
     *,
     tenant_id: UUID,
@@ -1220,7 +1234,10 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
     planner_diagnostics: dict[str, Any] | None = None,
     expected_sql_fingerprint: str | None = None,
     parameters: tuple[str | int | float | bool | None, ...] | Mapping[str, str | int | float | bool | None] = (),
-    scoped_views: dict[str, tuple[str, str]] | None = None,
+    scoped_views: dict[str, ScopedTableView] | None = None,
+    additional_table_ids: list[str] | None = None,
+    source_columns: list[str] | None = None,
+    identity_check: tuple[str, tuple] | None = None,
 ) -> TableQueryResult:
     """
     Execute a SELECT-only query against a single table within a document store.
@@ -1248,20 +1265,69 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
         normalized = f"SELECT * FROM (\n{raw_sql.strip()}\n) LIMIT {limits.row_limit + 1}"
         allowed_tables = set(scoped_views)
     _validate_query_table_refs(normalized, allowed_tables=allowed_tables)
+    if identity_check is not None:
+        _validate_table_query_sql(identity_check[0])
+        _validate_query_table_refs(identity_check[0], allowed_tables=allowed_tables)
 
     # SQLite authorizer: deny writes/pragma/attach and restrict reads to our sheet table only.
     conn = _connect_ro(db_path)
     try:
         view_sources = None
+        union_sources = None
+        if additional_table_ids:
+            if scoped_views is not None or allowed_sql_tables is not None:
+                raise ValueError("Additional assets require a single bound source projection")
+            if len(additional_table_ids) > 8 or not source_columns:
+                raise ValueError("Additional assets require bounded sources and explicit columns")
+            union_sources = _install_union_source(
+                conn,
+                tenant_id=tenant_id,
+                dataset_id=dataset_id,
+                table_id=table_id,
+                additional_table_ids=additional_table_ids,
+                columns=source_columns,
+            )
         if scoped_views is not None:
             view_sources = {}
-            for name, (physical_table, projection) in scoped_views.items():
-                conn.execute(f"CREATE TEMP VIEW {quote_sqlite_ident(name)} AS {projection}")
-                view_sources[name] = physical_table
+            databases = {parsed.document_id: "main"}
+            for name, view in scoped_views.items():
+                sources = _bound_tables(
+                    conn, tenant_id=tenant_id, dataset_id=dataset_id, databases=databases, table_ids=view.table_ids
+                )
+                projections = [
+                    f"SELECT {view.fields} FROM {quote_sqlite_ident(schema)}.{quote_sqlite_ident(table)}{view.predicate}"
+                    for schema, table in sources
+                ]
+                conn.execute(f"CREATE TEMP VIEW {quote_sqlite_ident(name)} AS {' UNION ALL '.join(projections)}")
+                view_sources[name] = set(sources)
         timeout_sec = settings.TABLE_QUERY_TIMEOUT_SEC
         progress_ops = settings.TABLE_QUERY_PROGRESS_OPS
         _install_query_progress_handler(conn, timeout_sec=timeout_sec, progress_ops=progress_ops)
-        _apply_sqlite_readonly_authorizer(conn, allowed_tables=allowed_tables, view_sources=view_sources)
+        # Both the identity probe and result use one read transaction, including attached stores.
+        if identity_check is not None or scoped_views:
+            conn.execute("BEGIN")
+        _apply_sqlite_readonly_authorizer(
+            conn, allowed_tables=allowed_tables, view_sources=view_sources, union_sources=union_sources
+        )
+        for name, view in (scoped_views or {}).items():
+            keys = [quote_sqlite_ident(key) for key in view.keys]
+            missing = " OR ".join(f"{key} IS NULL OR TRIM(CAST({key} AS TEXT)) = ''" for key in keys)
+            check = (
+                f"SELECT 1 FROM {quote_sqlite_ident(name)} GROUP BY {', '.join(keys)} "
+                f"HAVING COUNT(*) > 1 OR {missing} LIMIT 1"
+            )
+            if conn.execute(check).fetchone() is not None:
+                raise TableIdentityError("Source has missing or duplicate business identities")
+        if identity_check is not None:
+            checked = _execute_table_query(
+                conn,
+                normalized_sql=identity_check[0],
+                limits=TableQueryLimits(1, 1, 4096),
+                timeout_sec=timeout_sec,
+                parameters=identity_check[1],
+            )
+            if checked["rows"]:
+                raise TableIdentityError("Source has missing or duplicate business identities")
         result = _execute_table_query(
             conn, normalized_sql=normalized, limits=limits, timeout_sec=timeout_sec, parameters=parameters
         )
@@ -1284,8 +1350,71 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
             logger.debug(_TABLE_STORE_FALLBACK_LOG_MESSAGE, exc)
 
 
+def _bound_tables(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    databases: dict[UUID, str],
+    table_ids: tuple[str, ...],
+) -> list[tuple[str, str]]:
+    sources = [parse_table_id(value) for value in table_ids]
+    if (
+        not sources
+        or any(source is None for source in sources)
+        or len({source.id for source in sources}) != len(sources)
+    ):
+        raise ValueError("Additional assets must identify distinct registered tables")
+    physical_sources = []
+    for source in sources:
+        if source.document_id not in databases:
+            if len(databases) >= 9:
+                raise ValueError("A query supports up to nine registered workbooks")
+            alias = f"bound_{len(databases)}"
+            path = table_store_path(tenant_id=tenant_id, dataset_id=dataset_id, document_id=source.document_id)
+            if not path.exists():
+                raise FileNotFoundError("table store not found")
+            conn.execute(f"ATTACH DATABASE ? AS {quote_sqlite_ident(alias)}", (f"{path.resolve().as_uri()}?mode=ro",))
+            databases[source.document_id] = alias
+        schema = databases[source.document_id]
+        table = sql_table_name_for_sheet(source.sheet_index)
+        physical_sources.append((schema, table))
+    return physical_sources
+
+
+def _install_union_source(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    table_id: str,
+    additional_table_ids: list[str],
+    columns: list[str],
+) -> set[tuple[str, str]]:
+    primary = parse_table_id(table_id)
+    physical_sources = _bound_tables(
+        conn,
+        tenant_id=tenant_id,
+        dataset_id=dataset_id,
+        databases={primary.document_id: "main"},
+        table_ids=(table_id, *additional_table_ids),
+    )
+    quoted_columns = ", ".join(quote_sqlite_ident(column) for column in columns)
+    projections = [
+        f"SELECT {quoted_columns} FROM {quote_sqlite_ident(schema)}.{quote_sqlite_ident(table)}"
+        for schema, table in physical_sources
+    ]
+    view = quote_sqlite_ident(sql_table_name_for_sheet(primary.sheet_index))
+    conn.execute(f"CREATE TEMP VIEW {view} AS {' UNION ALL '.join(projections)}")
+    return set(physical_sources)
+
+
 def _apply_sqlite_readonly_authorizer(
-    conn: sqlite3.Connection, *, allowed_tables: set[str], view_sources: dict[str, str] | None = None
+    conn: sqlite3.Connection,
+    *,
+    allowed_tables: set[str],
+    view_sources: dict[str, set[tuple[str, str]]] | None = None,
+    union_sources: set[tuple[str, str]] | None = None,
 ) -> None:
     """
     Set a conservative authorizer:
@@ -1335,9 +1464,21 @@ def _apply_sqlite_readonly_authorizer(
         deny_actions.add(int(vacuum_code))
 
     def auth(action_code: int, arg1: Any, arg2: Any, dbname: Any, source: Any) -> int:  # noqa: ANN401
+        if union_sources is not None:
+            if action_code == sqlite3.SQLITE_READ:
+                if source in allowed and (dbname, arg1) in union_sources:
+                    return ok
+                if arg1 in allowed and dbname == "temp":
+                    return ok
+                return deny
+            if action_code == sqlite3.SQLITE_SELECT:
+                return ok
+            if action_code == sqlite3.SQLITE_FUNCTION and arg2 != "load_extension":
+                return ok
+            return deny
         if view_sources is not None:
             if action_code == sqlite3.SQLITE_READ:
-                if dbname == "main" and source in view_sources and arg1 == view_sources[source]:
+                if source in view_sources and (dbname, arg1) in view_sources[source]:
                     return ok
                 if arg1 in view_sources and dbname in ("temp", None):
                     return ok

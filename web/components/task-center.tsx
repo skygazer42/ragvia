@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { documentApi } from '@/lib/api/documents'
 import { Loader2, AlertCircle, X, Ban, RotateCcw, ArrowUpRight, Settings2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
@@ -11,7 +11,7 @@ import { Button } from './ui/button'
 import { ScrollArea } from './ui/scroll-area'
 import { toast } from 'sonner'
 import { usePathname, useRouter } from '@/i18n/navigation'
-import { formatApiError } from '@/lib/api-errors'
+import { extractHttpStatus, formatApiError } from '@/lib/api-errors'
 import { useAuth } from '@/hooks/use-auth'
 import { useBackendMeta } from '@/hooks/use-backend-meta'
 import { AUTH_SCOPE_CHANGED_EVENT, getAuthSessionRevision } from '@/lib/auth-storage'
@@ -21,6 +21,16 @@ const TASK_CENTER_ACTIVE_ROUTE_PREFIXES = ['/knowledge', '/parsing', '/chunk-pre
 
 const ACTIVE_TASK_POLL_MS = 5000
 const IDLE_TASK_DISCOVERY_POLL_MS = 60000
+const TASK_COUNTS_KEY = ['documents', 'task-center', 'counts'] as const
+const TASK_DETAILS_KEY = ['documents', 'task-center', 'status'] as const
+const DOCK_ANCHORS = '[data-task-center-dock], [data-workspace-notice-stack], footer, #chat-composer'
+
+function includesDockAnchor(nodes: NodeList) {
+  for (const node of nodes) {
+    if (node instanceof Element && (node.matches(DOCK_ANCHORS) || node.querySelector(DOCK_ANCHORS))) return true
+  }
+  return false
+}
 
 export function TaskCenter() {
   const panelId = useId()
@@ -55,8 +65,25 @@ export function TaskCenter() {
   const canLoadForAuthMode = authMode === 'header' || (authMode === 'jwt' && isAuthenticated)
   const canDiscoverTasks = !pathname.startsWith('/auth') && canLoadForAuthMode
 
-  const { data: taskLists, refetch } = useQuery({
-    queryKey: ['documents', 'task-center', 'status'],
+  const client = useQueryClient()
+  const summary = useQuery({
+    queryKey: TASK_COUNTS_KEY,
+    queryFn: async ({ signal }) => {
+      const { by_status: counts } = await documentApi.stats(undefined, { signal })
+      return {
+        active: (counts?.pending ?? 0) + (counts?.processing ?? 0),
+        failed: counts?.failed ?? 0,
+        quarantined: counts?.quarantined ?? 0,
+      }
+    },
+    enabled: canDiscoverTasks && !isOpen,
+    staleTime: ACTIVE_TASK_POLL_MS,
+    refetchInterval: ({ state }) =>
+      isTaskRoute || state.data?.active ? ACTIVE_TASK_POLL_MS : IDLE_TASK_DISCOVERY_POLL_MS,
+  })
+
+  const details = useQuery({
+    queryKey: TASK_DETAILS_KEY,
     queryFn: async ({ signal }) => {
       const [active, failed, quarantined] = await Promise.all([
         documentApi.list({ status: 'processing', limit: 100 }, { signal }),
@@ -65,27 +92,37 @@ export function TaskCenter() {
       ])
       return { active, failed, quarantined }
     },
-    enabled: canDiscoverTasks,
-    staleTime: ACTIVE_TASK_POLL_MS,
-    refetchInterval: (query) => {
-      if (!canDiscoverTasks) return false
-      const hasActiveTasks = (query.state.data?.active.total ?? 0) > 0
-      return isOpen || isTaskRoute || hasActiveTasks ? ACTIVE_TASK_POLL_MS : IDLE_TASK_DISCOVERY_POLL_MS
-    },
+    enabled: canDiscoverTasks && isOpen,
+    staleTime: 0,
+    refetchInterval: ACTIVE_TASK_POLL_MS,
   })
 
-  const visibleTasks = canDiscoverTasks ? taskLists : undefined
+  const visibleTasks = canDiscoverTasks && isOpen ? details.data : undefined
+  const counts = canDiscoverTasks ? summary.data : undefined
   const activeTasks = visibleTasks?.active.items ?? []
   const failedTasks = visibleTasks?.failed.items ?? []
   const quarantinedTasks = visibleTasks?.quarantined.items ?? []
-  const totalActive = visibleTasks?.active.total ?? 0
-  const totalFailed = visibleTasks?.failed.total ?? 0
-  const totalQuarantined = visibleTasks?.quarantined.total ?? 0
+  const totalActive = visibleTasks?.active.total ?? counts?.active ?? 0
+  const totalFailed = visibleTasks?.failed.total ?? counts?.failed ?? 0
+  const totalQuarantined = visibleTasks?.quarantined.total ?? counts?.quarantined ?? 0
   const totalCount = totalActive + totalFailed + totalQuarantined
   const hasTasks = totalCount > 0
+  const summaryStatus = extractHttpStatus(summary.error)
+  const showRetry = canDiscoverTasks && !isOpen && summary.isError && summaryStatus !== 401 && summaryStatus !== 403
+  const showDock = hasTasks || showRetry
+
+  useEffect(() => {
+    if (!visibleTasks) return
+    client.setQueryData(TASK_COUNTS_KEY, {
+      active: visibleTasks.active.total,
+      failed: visibleTasks.failed.total,
+      quarantined: visibleTasks.quarantined.total,
+    })
+    if (!hasTasks) setIsOpen(false)
+  }, [client, hasTasks, visibleTasks])
 
   useLayoutEffect(() => {
-    if (!hasTasks) return
+    if (!showDock) return
     const dock = dockRef.current!
     let anchors: HTMLElement[] = []
     const positionDock = () => {
@@ -101,22 +138,28 @@ export function TaskCenter() {
           bottom = Math.max(bottom, window.innerHeight - rect.top + 16)
         }
       }
-      dock.style.setProperty('--task-center-bottom', `${bottom}px`)
+      const offset = `${bottom}px`
+      if (dock.style.getPropertyValue('--task-center-bottom') !== offset) {
+        dock.style.setProperty('--task-center-bottom', offset)
+      }
     }
     const resize = new ResizeObserver(positionDock)
     const observeAnchors = () => {
       resize.disconnect()
-      anchors = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '[data-task-center-dock], [data-workspace-notice-stack], footer, #chat-composer',
-        ),
-      )
+      anchors = Array.from(document.querySelectorAll<HTMLElement>(DOCK_ANCHORS))
         .filter((element) => !element.closest('[role="dialog"]'))
         .map((element) => (element.id === 'chat-composer' ? element.parentElement! : element))
       for (const anchor of anchors) resize.observe(anchor)
       positionDock()
     }
-    const mutations = new MutationObserver(observeAnchors)
+    const mutations = new MutationObserver((records) => {
+      for (const record of records) {
+        if (includesDockAnchor(record.addedNodes) || includesDockAnchor(record.removedNodes)) {
+          observeAnchors()
+          return
+        }
+      }
+    })
     mutations.observe(document.body, { childList: true, subtree: true })
     observeAnchors()
     window.addEventListener('resize', positionDock)
@@ -127,18 +170,45 @@ export function TaskCenter() {
       window.removeEventListener('resize', positionDock)
       document.removeEventListener('scroll', positionDock, true)
     }
-  }, [hasTasks, pathname])
+  }, [showDock, pathname])
 
   useLayoutEffect(() => {
     if (isOpen) panelRef.current?.focus()
   }, [isOpen])
+
+  function openPanel() {
+    // A previous visit can still have in-flight details or a cached empty result.
+    void client.cancelQueries({ queryKey: TASK_COUNTS_KEY })
+    void client.resetQueries({ queryKey: TASK_DETAILS_KEY })
+    setIsOpen(true)
+  }
 
   function closePanel() {
     setIsOpen(false)
     triggerRef.current?.focus()
   }
 
-  if (totalCount === 0) return null
+  if (!showDock) return null
+  if (showRetry && !hasTasks) {
+    const description = formatApiError(summary.error, commonT('error'))
+    return (
+      <div ref={dockRef} className={styles.root}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2 bg-background max-md:min-h-11"
+          title={description}
+          aria-label={`${t('title')} · ${description} · ${commonT('retry')}`}
+          aria-busy={summary.isFetching}
+          disabled={summary.isFetching}
+          onClick={() => void summary.refetch()}
+        >
+          <AlertCircle aria-hidden="true" className="size-4 text-destructive" />
+          {t('title')} · {commonT('retry')}
+        </Button>
+      </div>
+    )
+  }
 
   const stageLabels: Record<string, string> = {
     queued: t('stages.queued'),
@@ -181,7 +251,7 @@ export function TaskCenter() {
       else await documentApi.retry(id)
       if (!isCurrent()) return
       toast.success(t(action === 'cancel' ? 'cancelledTask' : 'retryTriggered'))
-      await refetch()
+      await client.invalidateQueries({ queryKey: ['documents', 'task-center'] })
     } catch (err: unknown) {
       if (isCurrent()) toast.error(formatApiError(err, t(action === 'cancel' ? 'cancelFailed' : 'retryFailed')))
     } finally {
@@ -218,7 +288,7 @@ export function TaskCenter() {
               <h4 id={`${panelId}-title`} className="text-sm font-semibold leading-none text-balance">
                 {t('title')}
               </h4>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {totalActive > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-info/20 bg-info/[0.08] px-2 py-0.5 text-xs font-medium text-info">
                     {t('activeBadge')} <span className="tabular-nums">{totalActive}</span>
@@ -252,7 +322,7 @@ export function TaskCenter() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6"
+                className="size-8 max-md:size-11"
                 onClick={closePanel}
                 aria-label={t('closeTaskCenter')}
                 title={commonT('close')}
@@ -261,140 +331,154 @@ export function TaskCenter() {
               </Button>
             </div>
           </div>
-          <ScrollArea className="min-h-0 max-h-80 flex-1">
-            <div className="p-3 space-y-4">
-              {totalActive > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-semibold uppercase text-muted-foreground">
-                      {t('sectionActive')}
-                    </span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{totalActive}</span>
-                  </div>
+          {details.isError && (
+            <div role="alert" className="flex items-center gap-2 px-4 py-3 text-sm text-destructive">
+              <span className="min-w-0 flex-1 break-words">{formatApiError(details.error, commonT('error'))}</span>
+              <Button variant="outline" size="sm" disabled={details.isFetching} onClick={() => void details.refetch()}>
+                {commonT('retry')}
+              </Button>
+            </div>
+          )}
+          {details.isPending && (
+            <div role="status" className="px-4 py-5 text-sm text-muted-foreground">
+              {commonT('loading')}
+            </div>
+          )}
+          {visibleTasks && (
+            <ScrollArea className="min-h-0 max-h-80 flex-1">
+              <div className="p-3 space-y-4">
+                {totalActive > 0 && (
                   <div className="space-y-2">
-                    {activeTasks.map((doc) => {
-                      const progress = clampProgress(doc.processing_progress)
-                      const stageLabel = getStageLabel(doc)
-                      return (
-                        <div
-                          key={doc.id}
-                          className="group flex items-start gap-3 rounded-md border border-foreground/10 bg-background px-3 py-3 transition-colors hover:bg-muted/20"
-                        >
-                          <div className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-md border border-foreground/10 bg-background text-info">
-                            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="text-sm font-medium leading-snug truncate" title={doc.filename}>
-                                {doc.filename}
-                              </p>
-                              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{progress}%</span>
-                            </div>
-                            <div className="mt-1 text-xs text-muted-foreground truncate">{stageLabel}</div>
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-secondary">
-                              <div
-                                className="h-full bg-primary origin-left transition-transform duration-200 ease-out motion-reduce:transition-none"
-                                style={{ transform: `scaleX(${progress / 100})` }}
-                              />
-                            </div>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="mt-0.5 h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-                            disabled={isActing}
-                            onClick={() => handleTaskAction(doc.id, 'cancel')}
-                            aria-label={t('cancelTask')}
-                            title={commonT('cancel')}
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-xs font-semibold uppercase text-muted-foreground">
+                        {t('sectionActive')}
+                      </span>
+                      <span className="text-xs tabular-nums text-muted-foreground">{totalActive}</span>
+                    </div>
+                    <div className="space-y-2">
+                      {activeTasks.map((doc) => {
+                        const progress = clampProgress(doc.processing_progress)
+                        const stageLabel = getStageLabel(doc)
+                        return (
+                          <div
+                            key={doc.id}
+                            className="group flex items-start gap-3 rounded-md border border-foreground/10 bg-background px-3 py-3 transition-colors hover:bg-muted/20"
                           >
-                            <Ban className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {[
-                { label: 'sectionFailed', total: totalFailed, items: failedTasks },
-                { label: 'sectionQuarantined', total: totalQuarantined, items: quarantinedTasks },
-              ].map(
-                (group) =>
-                  group.total > 0 && (
-                    <section key={group.label} aria-label={t(group.label)} className="space-y-2">
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-xs font-semibold uppercase text-muted-foreground">
-                          {t(group.label)}
-                        </span>
-                        <span className="text-xs tabular-nums text-muted-foreground">{group.total}</span>
-                      </div>
-                      <div className="space-y-2">
-                        {group.items.map((doc) => {
-                          const isQuarantine = doc.status === 'quarantined'
-                          const containerClass = cn(
-                            'group flex items-start gap-3 rounded-md border px-3 py-3 transition-colors',
-                            isQuarantine
-                              ? 'border-warning/20 bg-warning/[0.06] hover:bg-warning/[0.1]'
-                              : 'border-destructive/20 bg-destructive/[0.06] hover:bg-destructive/[0.1]',
-                          )
-                          const iconClass = cn(
-                            'mt-0.5 flex h-9 w-9 items-center justify-center rounded-md border bg-background',
-                            isQuarantine ? 'border-warning/20 text-warning' : 'border-destructive/20 text-destructive',
-                          )
-                          const titleClass = cn(
-                            'text-sm font-medium truncate leading-snug',
-                            isQuarantine ? 'text-foreground' : 'text-destructive',
-                          )
-                          const messageClass = cn(
-                            'mt-1 text-xs truncate',
-                            isQuarantine ? 'text-muted-foreground' : 'text-destructive/80',
-                          )
-                          const retryClass = cn(
-                            'mt-0.5 h-8 w-8 rounded-lg',
-                            isQuarantine
-                              ? 'text-warning/80 hover:text-warning'
-                              : 'text-destructive/80 hover:text-destructive',
-                          )
-
-                          return (
-                            <div key={doc.id} className={containerClass}>
-                              <div className={iconClass}>
-                                <AlertCircle className="h-4 w-4" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className={titleClass} title={doc.filename}>
+                            <div className="mt-0.5 shrink-0 text-info">
+                              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-sm font-medium leading-snug truncate" title={doc.filename}>
                                   {doc.filename}
                                 </p>
-                                <p
-                                  className={messageClass}
-                                  title={
-                                    doc.error_message || (isQuarantine ? t('fallbackQuarantined') : t('fallbackFailed'))
-                                  }
-                                >
-                                  {doc.error_message || (isQuarantine ? t('fallbackQuarantined') : t('fallbackFailed'))}
-                                </p>
+                                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{progress}%</span>
                               </div>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className={retryClass}
-                                disabled={isActing}
-                                onClick={() => handleTaskAction(doc.id, 'retry')}
-                                aria-label={t('retryTask')}
-                                title={commonT('retry')}
-                              >
-                                <RotateCcw className="h-4 w-4" />
-                              </Button>
+                              <div className="mt-1 text-xs text-muted-foreground truncate">{stageLabel}</div>
+                              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-secondary">
+                                <div
+                                  className="h-full bg-primary origin-left transition-transform duration-200 ease-out motion-reduce:transition-none"
+                                  style={{ transform: `scaleX(${progress / 100})` }}
+                                />
+                              </div>
                             </div>
-                          )
-                        })}
-                      </div>
-                    </section>
-                  ),
-              )}
-            </div>
-          </ScrollArea>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 shrink-0 text-muted-foreground hover:text-foreground max-md:size-11"
+                              disabled={isActing}
+                              onClick={() => handleTaskAction(doc.id, 'cancel')}
+                              aria-label={t('cancelTask')}
+                              title={commonT('cancel')}
+                            >
+                              <Ban className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {[
+                  { label: 'sectionFailed', total: totalFailed, items: failedTasks },
+                  { label: 'sectionQuarantined', total: totalQuarantined, items: quarantinedTasks },
+                ].map(
+                  (group) =>
+                    group.total > 0 && (
+                      <section key={group.label} aria-label={t(group.label)} className="space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs font-semibold uppercase text-muted-foreground">
+                            {t(group.label)}
+                          </span>
+                          <span className="text-xs tabular-nums text-muted-foreground">{group.total}</span>
+                        </div>
+                        <div className="space-y-2">
+                          {group.items.map((doc) => {
+                            const isQuarantine = doc.status === 'quarantined'
+                            const containerClass = cn(
+                              'group flex items-start gap-3 rounded-md border px-3 py-3 transition-colors',
+                              isQuarantine
+                                ? 'border-warning/20 bg-warning/[0.06] hover:bg-warning/[0.1]'
+                                : 'border-destructive/20 bg-destructive/[0.06] hover:bg-destructive/[0.1]',
+                            )
+                            const iconClass = cn('mt-0.5 shrink-0', isQuarantine ? 'text-warning' : 'text-destructive')
+                            const titleClass = cn(
+                              'text-sm font-medium truncate leading-snug',
+                              isQuarantine ? 'text-foreground' : 'text-destructive',
+                            )
+                            const messageClass = cn(
+                              'mt-1 line-clamp-2 text-xs leading-5 [overflow-wrap:anywhere]',
+                              isQuarantine ? 'text-muted-foreground' : 'text-destructive/80',
+                            )
+                            const retryClass = cn(
+                              'size-8 shrink-0 max-md:size-11',
+                              isQuarantine
+                                ? 'text-warning/80 hover:text-warning'
+                                : 'text-destructive/80 hover:text-destructive',
+                            )
+
+                            return (
+                              <div key={doc.id} className={containerClass}>
+                                <div className={iconClass}>
+                                  <AlertCircle className="h-4 w-4" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className={titleClass} title={doc.filename}>
+                                    {doc.filename}
+                                  </p>
+                                  <p
+                                    className={messageClass}
+                                    title={
+                                      doc.error_message ||
+                                      (isQuarantine ? t('fallbackQuarantined') : t('fallbackFailed'))
+                                    }
+                                  >
+                                    {doc.error_message ||
+                                      (isQuarantine ? t('fallbackQuarantined') : t('fallbackFailed'))}
+                                  </p>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className={retryClass}
+                                  disabled={isActing}
+                                  onClick={() => handleTaskAction(doc.id, 'retry')}
+                                  aria-label={t('retryTask')}
+                                  title={commonT('retry')}
+                                >
+                                  <RotateCcw className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </section>
+                    ),
+                )}
+              </div>
+            </ScrollArea>
+          )}
         </div>
       )}
 
@@ -406,13 +490,17 @@ export function TaskCenter() {
           'group relative size-12 border-foreground/15 bg-background transition-colors duration-200 motion-reduce:transition-none hover:border-foreground/30',
           isOpen && 'bg-muted/40',
         )}
-        onClick={() => (isOpen ? closePanel() : setIsOpen(true))}
+        onClick={isOpen ? closePanel : openPanel}
         aria-label={t('title')}
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
-        title={t('title')}
+        title={showRetry ? formatApiError(summary.error, commonT('error')) : t('title')}
       >
-        <Settings2 className="h-6 w-6 text-primary transition-transform duration-200 motion-reduce:transition-none group-hover:rotate-90" />
+        {showRetry ? (
+          <AlertCircle className="size-5 text-warning" aria-hidden="true" />
+        ) : (
+          <Settings2 className="h-6 w-6 text-primary transition-transform duration-200 motion-reduce:transition-none group-hover:rotate-90" />
+        )}
         <span
           className={cn(
             'absolute -right-2 -top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-md border px-1 text-xs tabular-nums',

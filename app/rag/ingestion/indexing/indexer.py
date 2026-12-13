@@ -15,6 +15,7 @@ from typing import Any, NoReturn, TypeVar
 from uuid import UUID
 
 from langchain_core.documents import Document as LCDocument
+from sqlalchemy import tuple_
 from sqlalchemy.orm import Query, Session, aliased
 
 from app.infrastructure.config import settings
@@ -69,6 +70,7 @@ from app.types.indexing import (
 logger = logging.getLogger("indexer")
 _INDEXER_FALLBACK_LOG_MESSAGE = "Ignoring non-critical indexer fallback failure: %s"
 _CHUNK_METADATA_SCAN_BATCH_SIZE = 256
+_ENTITY_LOOKUP_BATCH_SIZE = 1000
 
 _INGEST_GATE_ACTION = "document.ingest_gate"
 _VectorItem = TypeVar("_VectorItem", KgSourceEvent, KgEntity)
@@ -680,6 +682,13 @@ def _enrich_entity_best_effort(
         entity.vector = vector
     if extra_data and not entity.extra_data:
         entity.extra_data = extra_data
+
+
+def _event_entity_identity(ent: EventEntityInput) -> tuple[str, str, str] | None:
+    name = ent.name.strip()
+    if not name:
+        return None
+    return name, (ent.normalized_name or name.lower()).strip(), (ent.type or "unknown").strip() or "unknown"
 
 
 def _metadata_page_number(meta: dict[str, Any]) -> Any:
@@ -1657,12 +1666,12 @@ class Indexer:
         tenant_id: UUID,
         ent: EventEntityInput,
         entity_cache: dict[tuple[str, str, str], KgEntity],
+        existing_entities: dict[tuple[str, str], KgEntity],
     ) -> KgEntity | None:
-        name = ent.name.strip()
-        if not name:
+        identity = _event_entity_identity(ent)
+        if identity is None:
             return None
-        normalized = (ent.normalized_name or name.lower()).strip()
-        ent_type = (ent.type or "unknown").strip() or "unknown"
+        name, normalized, ent_type = identity
         cache_key = (str(tenant_id), normalized, ent_type)
         entity_obj = entity_cache.get(cache_key)
         if entity_obj is None:
@@ -1672,6 +1681,7 @@ class Indexer:
                 normalized_name=normalized,
                 type_=ent_type,
                 description=ent.description,
+                existing_entities=existing_entities,
             )
             entity_cache[cache_key] = entity_obj
         if ent.vector and not entity_obj.vector:
@@ -1685,6 +1695,13 @@ class Indexer:
         events: Sequence[EventInput],
     ) -> tuple[list[KgSourceEvent], dict[tuple[str, str, str], KgEntity]]:
         entity_cache: dict[tuple[str, str, str], KgEntity] = {}
+        entity_keys = [
+            (identity[1], identity[2])
+            for item in events
+            for ent in item.entities
+            if (identity := _event_entity_identity(ent)) is not None
+        ]
+        existing_entities = self._load_existing_entities(tenant_id=tenant_id, keys=entity_keys)
         db_events: list[KgSourceEvent] = []
         for item in events:
             refs = {} if item.references is None else item.references
@@ -1708,7 +1725,9 @@ class Indexer:
                 references=refs,
             )
             for ent in item.entities:
-                entity_obj = self._entity_for_event(tenant_id=tenant_id, ent=ent, entity_cache=entity_cache)
+                entity_obj = self._entity_for_event(
+                    tenant_id=tenant_id, ent=ent, entity_cache=entity_cache, existing_entities=existing_entities
+                )
                 if entity_obj is None:
                     continue
                 link_extra = self._event_link_extra(ent=ent, link_extra_data=link_extra_data)
@@ -1846,11 +1865,12 @@ class Indexer:
 
         # Keep insertion order stable while deduplicating by (normalized_name, type).
         unique: dict[tuple[str, str], KgEntity] = {}
+        items = [item for raw in entities if (item := _coerce_entity_upsert_input(raw)) is not None]
+        existing_entities = self._load_existing_entities(
+            tenant_id=tenant_id, keys=[(item["normalized_name"], item["type"]) for item in items]
+        )
 
-        for raw in entities:
-            item = _coerce_entity_upsert_input(raw)
-            if item is None:
-                continue
+        for item in items:
             key = (item["normalized_name"], item["type"])
             ent = unique.get(key)
             if ent is None:
@@ -1860,6 +1880,7 @@ class Indexer:
                     normalized_name=item["normalized_name"],
                     type_=item["type"],
                     description=item["description"],
+                    existing_entities=existing_entities,
                 )
                 unique[key] = ent
 
@@ -2589,6 +2610,26 @@ class Indexer:
 
         get_corpus_index().upsert(self._db, tenant_id=tenant_id, documents=bm25_docs)
 
+    def _load_existing_entities(
+        self, *, tenant_id: UUID, keys: Sequence[tuple[str, str]]
+    ) -> dict[tuple[str, str], KgEntity]:
+        unique_keys = list(dict.fromkeys(keys))
+        existing: dict[tuple[str, str], KgEntity] = {}
+        for start in range(0, len(unique_keys), _ENTITY_LOOKUP_BATCH_SIZE):
+            rows = (
+                self._db.query(KgEntity)
+                .filter(
+                    KgEntity.tenant_id == tenant_id,
+                    tuple_(KgEntity.normalized_name, KgEntity.type).in_(
+                        unique_keys[start : start + _ENTITY_LOOKUP_BATCH_SIZE]
+                    ),
+                )
+                .all()
+            )
+            for entity in rows:
+                existing.setdefault((entity.normalized_name, entity.type), entity)
+        return existing
+
     def _get_or_create_entity(
         self,
         *,
@@ -2596,18 +2637,12 @@ class Indexer:
         name: str,
         normalized_name: str,
         type_: str,
+        existing_entities: dict[tuple[str, str], KgEntity],
         description: str | None = None,
     ) -> KgEntity:
-        existing = (
-            self._db.query(KgEntity)
-            .filter(
-                KgEntity.tenant_id == tenant_id,
-                KgEntity.normalized_name == normalized_name,
-                KgEntity.type == type_,
-            )
-            .first()
-        )
-        if existing:
+        key = (normalized_name, type_)
+        existing = existing_entities.get(key)
+        if existing is not None:
             return existing
 
         entity = KgEntity(
@@ -2620,7 +2655,7 @@ class Indexer:
             extra_data=None,
         )
         self._db.add(entity)
-        self._db.flush()
+        existing_entities[key] = entity
         return entity
 
     def _index_event_vectors(self, events: Iterable[KgSourceEvent]) -> list[str]:

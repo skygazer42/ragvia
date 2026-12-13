@@ -43,11 +43,12 @@ vi.mock('@/store/command-menu', () => ({
     }),
 }))
 vi.mock('@/store/document-view', () => ({
-  useDocumentView: () => ({
-    lastOpenedTarget: null,
-    openDocument: mocks.openDocument,
-    reopenLastDocument: mocks.reopenLastDocument,
-  }),
+  useDocumentView: (select: (state: unknown) => unknown) =>
+    select({
+      lastOpenedTarget: null,
+      openDocument: mocks.openDocument,
+      reopenLastDocument: mocks.reopenLastDocument,
+    }),
 }))
 
 import { CommandMenu } from './command-menu'

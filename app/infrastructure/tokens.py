@@ -5,12 +5,14 @@ Provides token counting and truncation functionality based on tiktoken.
 Supports cl100k_base encoding (GPT-4, GPT-3.5-turbo, etc.).
 """
 
+import re
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from tiktoken import Encoding
 
 _encoder: "Encoding | Literal[False] | None" = None
+_CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")
 
 
 def _get_encoder() -> "Encoding | Literal[False]":
@@ -143,17 +145,8 @@ def estimate_tokens(text: str) -> int:
     if text.isascii():
         return max(1, len(text) // 4)
 
-    cjk = 0
-    for char in text:
-        codepoint = ord(char)
-        if (
-            0x4E00 <= codepoint <= 0x9FFF  # CJK Unified Ideographs
-            or 0x3040 <= codepoint <= 0x30FF  # Hiragana + Katakana
-            or 0xAC00 <= codepoint <= 0xD7AF  # Hangul Syllables
-        ):
-            cjk += 1
-
-    non_cjk = len(text) - cjk
+    non_cjk = len(_CJK_RUN_RE.sub("", text))
+    cjk = len(text) - non_cjk
     return max(1, cjk + (non_cjk // 4))
 
 

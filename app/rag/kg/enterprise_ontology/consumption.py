@@ -4,9 +4,10 @@ import asyncio
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -45,6 +46,10 @@ from app.services.documents.read_scope import list_accessible_document_ids
 
 _CHINESE_DATE = r"([0-9]{4})\s{0,3}年\s{0,3}([0-9]{1,2})\s{0,3}月\s{0,3}([0-9]{1,2})\s{0,3}日"
 _ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+_DAY_RANGE = re.compile(
+    rf"(?<![0-9A-Za-z_-])({_ISO_DATE})\s*(?:至|到|~|～|through|to)\s*({_ISO_DATE})(?![0-9A-Za-z_:/-]|\s+\d{{1,2}}:)",
+    re.IGNORECASE,
+)
 _ISO_TIME = r"[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
 _AS_OF_PREFIX = r"(?:\bas\s+(?:of|at)\b|截至|截止(?:到|至)?)\s*[:：]?\s*"
 _AS_OF_BOUNDARY = r"(?![0-9A-Za-z_+:/-])"
@@ -67,6 +72,23 @@ _POLICY_OBSERVATION_DAY = re.compile(
     rf"(?P<date>{_ISO_DATE}|{_CHINESE_DATE})\s*(?:当天|当日|那天)(?!\s*(?:到期|发生|新增))"
 )
 _GROUP_REQUEST = re.compile(r"分组|拆[开分]|分别|分维度|分布|\b(?:group(?:ed)? by|breakdown|per)\b", re.IGNORECASE)
+_CURRENT_MONTH_REQUEST = re.compile(r"本月|当月|这个月|\bthis\s+month\b|\bcurrent_month\b", re.IGNORECASE)
+_METRIC_WINDOW_REQUEST = re.compile(
+    r"[0-9]{4}\s*年|[0-9]{1,2}\s*月|"
+    r"(?<![A-Za-z0-9_-])[0-9]{4}[-/.][0-9]{1,2}(?:[-/.][0-9]{1,2})?(?![A-Za-z0-9_-])|"
+    r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|"
+    r"本月|当月|这个月|上个?月|下个?月|本周|上周|下周|本年|今年|去年|明年|季度|同比|环比|"
+    r"今天|今日|昨天|昨日|明天|最近|(?:近|前|过去|未来)\s*[0-9一二三四五六七八九十]+\s*[天日周月年]|"
+    r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+    r"(?=\s+[0-9]|\s*[,.?!]|\s*$)|"
+    r"\b(?:today|yesterday|tomorrow|recent|current_month|(?:month|year)[ -]over[ -](?:month|year)|"
+    r"(?:this|last|next|past|previous|within)\s+(?:[0-9]+\s+)?(?:days?|weeks?|months?|quarters?|years?|periods?)|"
+    r"(?:in|during|since|from)\s+[0-9]{4})\b",
+    re.IGNORECASE,
+)
+_HISTORICAL_STATE_REQUEST = re.compile(
+    r"历史|当时|过去|曾经|截至|截止|\bas\s+(?:of|at)\b|\bhistorical\b", re.IGNORECASE
+)
 _ACTION_PREVIEW_DECLINED = re.compile(
     r"(?:不要|不必|无需|禁止|先别)(?:为[^，。！？；\n]{1,80})?\s*(?:预演|准备)"
     r"|只(?:是)?(?:我)?(?:想)?(?:了解|说明|查询|核对|查看)"
@@ -105,6 +127,10 @@ class OntologyPlannerTimeoutError(MimirQError):
 class MultipleObservationTimes(HTTPException):
     def __init__(self) -> None:
         super().__init__(status_code=422, detail=MULTIPLE_OBSERVATION_TIMES_DETAIL)
+
+
+class _UnsupportedMetricSpecificityError(ValueError):
+    pass
 
 
 class OntologyQuestion(BaseModel):
@@ -259,9 +285,19 @@ def _key_pattern(value: str) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(value) + r"(?![A-Za-z0-9_-])", re.IGNORECASE)
 
 
+def _search_text(text: str) -> str:
+    # Keep the extra i/s/k spellings matched by Python's Unicode IGNORECASE.
+    return text.replace("İ", "i").replace("ı", "i").casefold()
+
+
+def _mentions_key(name: str, question: str, folded: str) -> bool:
+    return _search_text(name) in folded and _key_pattern(name).search(question) is not None
+
+
 def asks_for_ontology_metric(definition: OntologyDefinition, question: str) -> bool:
+    folded = _search_text(question)
     return _COUNT_REQUEST.search(question) is not None or any(
-        _key_pattern(name).search(question)
+        _mentions_key(name, question, folded)
         for catalog in (definition.metrics, definition.functions)
         for key, item in catalog.items()
         for name in (key, item.label)
@@ -271,14 +307,134 @@ def asks_for_ontology_metric(definition: OntologyDefinition, question: str) -> b
 
 def _explicit_subject(definition: OntologyDefinition, question: str) -> tuple[str, str] | None:
     matches = set()
+    folded = _search_text(question)
     for type_id, obj in definition.object_types.items():
-        if obj.key_prefix is not None:
+        if obj.key_prefix is not None and obj.key_prefix in question:
             pattern = re.escape(obj.key_prefix) + r"[A-Za-z0-9_-]+"
             matches.update((type_id, match[0]) for match in re.finditer(pattern, question))
         for label in (obj.label or type_id, *obj.aliases):
+            if _search_text(label) not in folded:
+                continue
             pattern = re.escape(label) + r"\s+([A-Za-z0-9_-]*[0-9][A-Za-z0-9_-]*)(?![A-Za-z0-9_-])"
             matches.update((type_id, match[1]) for match in re.finditer(pattern, question, re.IGNORECASE))
     return next(iter(matches)) if len(matches) == 1 else None
+
+
+def _exact_metric_lookup(definition: OntologyDefinition, request: OntologyQuestion) -> QuestionPlan | None:
+    if request.history or _METRIC_WINDOW_REQUEST.search(request.question) or _GROUP_REQUEST.search(request.question):
+        return None
+    subject = _explicit_subject(definition, request.question)
+    if subject is None:
+        return None
+    object_type, business_key = subject
+    obj = definition.object_types[object_type]
+    folded = _search_text(request.question)
+    if len(obj.key) != 1 or any(
+        name and _mentions_key(name, request.question, folded)
+        for catalogue in (
+            definition.named_queries,
+            definition.functions,
+            definition.rules,
+            definition.relations,
+            definition.actions,
+            definition.concepts,
+        )
+        for item_id, item in catalogue.items()
+        for name in (item_id, item.label)
+    ):
+        return None
+    labels = "|".join(re.escape(name) for name in (object_type, obj.label, *obj.aliases) if name)
+    matches = []
+    for metric_id, metric in definition.metrics.items():
+        if _search_text(metric_id) not in folded and (not metric.label or _search_text(metric.label) not in folded):
+            continue
+        names = "|".join(re.escape(name) for name in (metric_id, metric.label) if name)
+        unit = re.escape(metric.unit) if metric.unit else ""
+        pattern = (
+            rf"\s*(?:请(?:问)?\s*)?(?:(?:查询|查看|查)\s*)?(?:(?:{labels})\s*)?"
+            rf"{re.escape(business_key)}\s*的?\s*(?:{names})\s*"
+            rf"(?:(?:是|为|有)?\s*多少\s*(?:{unit})?)?\s*[？?。.!！]?\s*"
+        )
+        if re.fullmatch(pattern, request.question, re.IGNORECASE):
+            matches.append(metric_id)
+    if len(matches) != 1:
+        return None
+    return QuestionPlan(object_type=object_type, business_key=business_key, metric_id=matches[0])
+
+
+def _metric_window_context(request: OntologyQuestion) -> str:
+    context = "\n".join(
+        [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
+    )
+    if _CONFIRMED_POLICY_REQUEST.search(context):
+        context = _POLICY_OBSERVATION_DAY.sub("", context)
+    return _AS_OF_NOW.sub("", _AS_OF.sub("", context))
+
+
+def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
+    context = _metric_window_context(request)
+    day_ranges = _DAY_RANGE.findall(request.question)
+    if day_ranges or not _CURRENT_MONTH_REQUEST.search(context):
+        plan.metric_period = None
+    metric_id = plan.metric_id
+    if plan.function_id in definition.functions:
+        metric_id = definition.functions[plan.function_id].metric
+    if len(day_ranges) == 1 and metric_id in definition.metrics and not plan.metric_ids:
+        query = plan.metric_query or MetricQuery()
+        if query.comparison is None:
+            # Day ranges are inclusive in the question, exclusive at the SQL upper bound.
+            first, last = day_ranges[0]
+            zone = ZoneInfo(definition.metrics[metric_id].timezone)
+            try:
+                start = datetime.fromisoformat(first).replace(tzinfo=zone)
+                end = datetime.fromisoformat(last).replace(tzinfo=zone) + timedelta(days=1)
+            except (ValueError, OverflowError) as exc:
+                raise InvalidOntologyPlanError() from exc
+            if start >= end:
+                raise InvalidOntologyPlanError()
+            query.start, query.end = start, end
+            plan.metric_query = query
+    if not _METRIC_WINDOW_REQUEST.search(context) and plan.metric_query is not None:
+        plan.metric_query.start = None
+        plan.metric_query.end = None
+        plan.metric_query.comparison = None
+        if plan.as_of is None and not _HISTORICAL_STATE_REQUEST.search(context):
+            plan.metric_query.historical_state = False
+
+
+def _check_metric_specificity(
+    definition: OntologyDefinition, metric_id: str, plan: QuestionPlan, request: OntologyQuestion
+) -> None:
+    metric = definition.metrics[metric_id]
+    query = plan.metric_query
+    planned_window = plan.metric_period is not None or (
+        query is not None and (query.start is not None or query.end is not None or query.comparison is not None)
+    )
+    context = _metric_window_context(request)
+    properties = definition.object_types[metric.object_type].properties
+    if query is not None:
+        for field, value in query.filters.items():
+            if (
+                field in metric.allowed_filters
+                and properties[field].type in {"date", "datetime"}
+                and isinstance(value, str)
+            ):
+                context = context.replace(value, "")
+    requested_window = _METRIC_WINDOW_REQUEST.search(context) is not None
+    label = metric.label or metric_id
+    if metric.time_property is None and (requested_window or planned_window):
+        raise _UnsupportedMetricSpecificityError(
+            f"{label}未配置时间字段，无法按所请求的时间范围统计。请查询不限定时间的该指标，或先配置时间字段。"
+        )
+    if requested_window and not planned_window:
+        raise _UnsupportedMetricSpecificityError(f"{label}的时间范围尚未明确，无法核验。请明确起止日期后重试。")
+    if (
+        query is not None
+        and query.comparison is not None
+        and plan.metric_period is None
+        and (query.start is None or query.end is None)
+    ):
+        raise _UnsupportedMetricSpecificityError(f"{label}的对比统计需要明确本期和对比期的起止日期后重试。")
 
 
 def _grounded_as_of(question: str, candidate: str | None) -> str | None:
@@ -485,17 +641,25 @@ def _path_citations(
                 if subject_key is not None and target_key is not None and (step > 0 or subject_key == root_identity):
                     edges[step][subject_key].append((target_key, source, edge))
 
+    remaining_predicates = [frozenset(path[step:]) for step in range(len(path))]
+    failed: set[tuple[int, tuple[Fact, ...], frozenset[tuple[UUID, str, str, str]]]] = set()
+
     def follow(
         step: int, identity: tuple[Fact, ...], used: set[tuple[UUID, str, str, str]]
     ) -> list[OntologyCitation] | None:
         if step == len(path):
             return []
+        blocked_edges = frozenset(marker for marker in used if marker[1] in remaining_predicates[step])
+        state = (step, identity, blocked_edges)
+        if state in failed:
+            return None
         for target_key, source, edge in edges[step].get(identity, ()):
             marker = (source.chunk.id, edge.predicate, edge.subject_id, edge.object_id)
             if marker not in used:
                 tail = follow(step + 1, target_key, used | {marker})
                 if tail is not None:
                     return [source.cite(edge.evidence), *tail]
+        failed.add(state)
         return None
 
     return follow(0, root_identity, set()) or [], None
@@ -611,10 +775,26 @@ def read_ontology_citations(
     return [*concept_citations, *citations], unavailable
 
 
+PlanningClient = BaseLLMClient | Callable[[], Awaitable[BaseLLMClient]]
+
+
+@asynccontextmanager
+async def _planning_client(source: PlanningClient) -> AsyncIterator[BaseLLMClient]:
+    # The caller owns an existing client; the planner owns a client it constructs.
+    if callable(source):
+        async with aclosing(await source()) as client:
+            yield client
+    else:
+        yield source
+
+
 async def plan_question(
-    definition: OntologyDefinition, request: OntologyQuestion, llm_client: BaseLLMClient
+    definition: OntologyDefinition, request: OntologyQuestion, llm_client: PlanningClient
 ) -> QuestionPlan:
     explicit_as_of = _grounded_as_of(request.question, None)
+    exact_metric = _exact_metric_lookup(definition, request)
+    if exact_metric is not None:
+        return exact_metric
     concept_ids = [
         concept_id
         for concept_id, concept in definition.concepts.items()
@@ -631,8 +811,9 @@ async def plan_question(
         for query_id, query in definition.named_queries.items()
         for phrase in (query_id, query.label)
     )
+    folded = _search_text(request.question)
     names_relation_or_rule = any(
-        _key_pattern(phrase).search(request.question)
+        _mentions_key(phrase, request.question, folded)
         for catalog in (definition.relations, definition.rules)
         for item_id, item in catalog.items()
         for phrase in (item_id, item.label)
@@ -688,7 +869,10 @@ async def plan_question(
         "relations": {
             key: item.model_dump(by_alias=True, exclude_defaults=True) for key, item in definition.relations.items()
         },
-        "functions": {key: item.model_dump(exclude_defaults=True) for key, item in definition.functions.items()},
+        "functions": {
+            key: item.model_dump(mode="json", exclude={"generated_candidate_id"}, exclude_defaults=True)
+            for key, item in definition.functions.items()
+        },
         "actions": {
             key: {"object_type": item.object_type, "label": item.label, "parameters": item.model_dump()["parameters"]}
             for key, item in definition.actions.items()
@@ -748,7 +932,9 @@ async def plan_question(
                 "action_parameters the user supplied. Copy textual values verbatim and omit missing parameters. "
                 "Leave action_id unset for explanations, read-only checks, or requests to keep the object unchanged. "
                 "A user-requested preview counts as an action proposal. "
-                "Use metric_period=current_month for 本月/this month and omit start/end. "
+                "Use metric_period=current_month only for explicit 本月/this month requests and omit start/end. "
+                "Without a user-requested time range, leave metric_period, start, end and comparison unset. "
+                "A metric's before_observation policy does not imply a month or another time range. "
                 "Use ISO datetimes in the metric timezone for explicit date ranges. Omit metric_query.observed_at. "
                 "For a requested period comparison, set metric_query.start and end for the newer interval and "
                 "metric_query.comparison with start and end for the earlier interval, without grouping. "
@@ -763,16 +949,11 @@ async def plan_question(
         LLMMessage(role=LLMRole.USER, content=request.question),
     ]
     try:
-        async with asyncio.timeout(_PLANNER_TIMEOUT_SECONDS):
-            plan = await _request_question_plan(llm_client, messages, definition=definition, request=request)
+        async with asyncio.timeout(_PLANNER_TIMEOUT_SECONDS), _planning_client(llm_client) as client:
+            plan = await _request_question_plan(client, messages, definition=definition, request=request)
     except TimeoutError as exc:
         raise OntologyPlannerTimeoutError() from exc
     plan.as_of = explicit_as_of or _grounded_as_of(request.question, plan.as_of)
-    for field in ("rule_id", "metric_id", "function_id"):
-        selected = getattr(plan, field)
-        if selected in definition.named_queries:
-            plan.query_ids = list(dict.fromkeys([*plan.query_ids, selected]))
-            setattr(plan, field, None)
     if plan.as_of is None and plan.metric_query is not None and _AS_OF_NOW.search(request.question):
         plan.metric_query.historical_state = False
     explicit_subject = _explicit_subject(definition, request.question)
@@ -785,7 +966,7 @@ async def plan_question(
         ("function_id", definition.functions),
         ("metric_id", definition.metrics),
     ):
-        explicit = [key for key in catalog if _key_pattern(key).search(request.question)]
+        explicit = [key for key in catalog if _mentions_key(key, request.question, folded)]
         if len(explicit) == 1:
             setattr(plan, field, explicit[0])
     if _ACTION_PREVIEW_DECLINED.search(request.question):
@@ -842,7 +1023,7 @@ async def plan_question(
             prop.parse(value)
         except ValueError as exc:
             raise InvalidOntologyPlanError() from exc
-    if plan.business_key and plan.metric_query is not None and not _GROUP_REQUEST.search(request.question):
+    if plan.business_key and plan.metric_query is not None and not _GROUP_REQUEST.search(user_context):
         plan.metric_query.group_by = [
             field for field in plan.metric_query.group_by if plan.metric_query.filters.get(field) != plan.business_key
         ]
@@ -857,6 +1038,8 @@ async def plan_question(
         plan.include_documents = True
     elif plan.relation_id in definition.relations and plan.relation_id not in definition.relation_bindings:
         plan.include_documents = True
+    _ground_metric_time(definition, request, plan)
+    _validate_plan_catalogue(definition, plan)
     return plan
 
 
@@ -908,6 +1091,54 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
                 raise InvalidOntologyPlanError()
 
 
+def _question_plan_schema(definition: OntologyDefinition) -> dict:
+    schema = QuestionPlan.model_json_schema()
+    for fields, catalogue in (
+        (("object_type",), definition.object_types),
+        (("metric_id", "metric_ids", "metric_candidates"), definition.metrics),
+        (("query_ids",), definition.named_queries),
+        (("concept_ids",), definition.concepts),
+        (("function_id",), definition.functions),
+        (("rule_id",), definition.rules),
+        (("action_id",), definition.actions),
+        (("relation_id", "relation_path"), definition.relations),
+    ):
+        for field in fields:
+            prop = schema["properties"][field]
+            target = prop["anyOf"][0] if "anyOf" in prop else prop
+            target = target["items"] if target.get("type") == "array" else target
+            target["enum"] = sorted(catalogue)
+    schema["properties"]["query_parameters"]["propertyNames"] = {"enum": sorted(definition.named_queries)}
+    return schema
+
+
+def _validate_plan_catalogue(definition: OntologyDefinition, plan: QuestionPlan) -> None:
+    for fields, catalogue in (
+        (("object_type",), definition.object_types),
+        (("metric_id", "metric_ids", "metric_candidates"), definition.metrics),
+        (("function_id",), definition.functions),
+        (("rule_id",), definition.rules),
+        (("action_id",), definition.actions),
+        (("relation_id", "relation_path"), definition.relations),
+    ):
+        for field in fields:
+            value = getattr(plan, field)
+            identifiers = value if isinstance(value, list) else ([] if value is None else [value])
+            if set(identifiers) - catalogue.keys():
+                raise InvalidOntologyPlanError()
+    if plan.relation_path is not None:
+        current = plan.object_type
+        for relation_id in plan.relation_path:
+            relation = definition.relations[relation_id]
+            if current != relation.source_type:
+                raise InvalidOntologyPlanError()
+            current = relation.target_type
+    elif plan.relation_id is not None and plan.object_type is not None:
+        relation = definition.relations[plan.relation_id]
+        if plan.object_type not in {relation.source_type, relation.target_type}:
+            raise InvalidOntologyPlanError()
+
+
 async def _request_question_plan(
     llm_client: BaseLLMClient,
     messages: list[LLMMessage],
@@ -915,11 +1146,12 @@ async def _request_question_plan(
     definition: OntologyDefinition,
     request: OntologyQuestion,
 ) -> QuestionPlan:
-    schema = QuestionPlan.model_json_schema()
+    schema = _question_plan_schema(definition)
     try:
         plan = QuestionPlan.model_validate(
             await llm_client.chat_with_schema(messages, response_schema=schema, temperature=0.1)
         )
+        _validate_plan_catalogue(definition, plan)
         _validate_query_parameters(definition, request, plan)
         return plan
     except (ValueError, InvalidOntologyPlanError) as error:
@@ -927,8 +1159,9 @@ async def _request_question_plan(
             invalid = ", ".join(".".join(map(str, item["loc"])) for item in error.errors(include_input=False))
         elif isinstance(error, InvalidOntologyPlanError):
             invalid = (
-                "concept_ids/query_ids must be declared; preserve explicit enum filters and copy user values "
-                "without adding a timezone"
+                "Use only declared object, metric, query, concept, function, rule, action and relation IDs; "
+                "relation_path must follow connected source-to-target hops from object_type. "
+                "Preserve explicit enum filters and copy user values without adding a timezone"
             )
         else:
             invalid = "JSON object"
@@ -943,6 +1176,7 @@ async def _request_question_plan(
         plan = QuestionPlan.model_validate(
             await llm_client.chat_with_schema(messages, response_schema=schema, temperature=0)
         )
+        _validate_plan_catalogue(definition, plan)
         _validate_query_parameters(definition, request, plan)
         return plan
     except (ValueError, InvalidOntologyPlanError) as exc:
@@ -1050,6 +1284,7 @@ def _read_planned_behaviors(
     tenant_id: UUID,
     account_id: str,
     observed_at: datetime,
+    request: OntologyQuestion,
 ) -> list[str]:
     plan = result.plan
     parts = []
@@ -1074,6 +1309,7 @@ def _read_planned_behaviors(
     if plan.function_id:
         try:
             function = definition.functions[plan.function_id]
+            _check_metric_specificity(definition, function.metric, plan, request)
             query = _scope_metric_to_object(
                 db,
                 definition,
@@ -1100,6 +1336,8 @@ def _read_planned_behaviors(
                     if result.function.result.reason == "historical_state_unavailable"
                     else "函数所需数据覆盖不足"
                 )
+        except _UnsupportedMetricSpecificityError as exc:
+            result.unavailable.append(str(exc))
         except (HTTPException, PermissionError, ValueError, FileNotFoundError, KeyError):
             result.unavailable.append("函数或数据来源不可用")
     return parts
@@ -1113,7 +1351,7 @@ async def answer_ontology_question(
     tenant_id: UUID,
     account_id: str,
     request: OntologyQuestion,
-    llm_client: BaseLLMClient,
+    llm_client: PlanningClient,
     require_active: bool = True,
     documents_only: bool = False,
 ) -> OntologyAnswer:
@@ -1284,6 +1522,7 @@ def execute_question_plan(
         parts.append(item.answer)
     if plan.metric_id is not None:
         try:
+            _check_metric_specificity(definition, plan.metric_id, plan, request)
             metric_query = _planned_metric_query(definition, plan.metric_id, plan, observed_at)
             metric_query = _scope_metric_to_object(
                 db,
@@ -1332,6 +1571,8 @@ def execute_question_plan(
                     parts.append(f"对比期为 {comparison.value}{configured.unit or ''}，变化 {comparison.change:+}。")
                     if comparison.change_percent is not None:
                         parts.append(f"变化率 {comparison.change_percent:+.2f}%。")
+        except _UnsupportedMetricSpecificityError as exc:
+            result.unavailable.append(str(exc))
         except EdoSourceError as exc:
             result.unavailable.append(
                 "EDO 工作修订已变化，数据绑定待复核" if exc.code == "edo_revision_drift" else "EDO 数据来源不可用"
@@ -1382,6 +1623,7 @@ def execute_question_plan(
             tenant_id=tenant_id,
             account_id=account_id,
             observed_at=observed_at,
+            request=request,
         )
     )
     if plan.action_id is not None:

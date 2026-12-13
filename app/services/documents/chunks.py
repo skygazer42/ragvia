@@ -23,6 +23,8 @@ from app.infrastructure.config import settings
 from app.models.documents.records import Document as DBDocument
 from app.models.documents.records import DocumentChunk
 from app.rag.ingestion.indexing.indexer import Indexer
+from app.rag.kg.enterprise_ontology.documents import invalidate_chunk_evidence
+from app.rag.kg.enterprise_ontology.preview import chunk_source_hash
 from app.services.documents.pipeline_versions import get_active_pipeline_hash
 from app.services.indexing.audit import build_index_drift_marker
 from app.services.observability.audit_log import audit_log_event
@@ -183,6 +185,7 @@ def patch_chunk(
         chunk_id=chunk_id,
         active_key=active_key,
     )
+    previous_source = chunk_source_hash(chunk)
     _apply_chunk_payload_updates(
         chunk=chunk,
         payload=payload,
@@ -190,6 +193,8 @@ def patch_chunk(
         document_id=document_id,
         active_key=active_key,
     )
+    if chunk_source_hash(chunk) != previous_source:
+        invalidate_chunk_evidence(chunk)
     document.updated_at = datetime.now(UTC)
     db.commit()
     db.refresh(chunk)
@@ -355,6 +360,7 @@ async def disable_chunk(
 
     if chunk.disabled_at is None:
         chunk.disabled_at = datetime.now(UTC)
+        invalidate_chunk_evidence(chunk)
     chunk.vector_id = None
     document.updated_at = datetime.now(UTC)
 
@@ -417,6 +423,7 @@ def enable_chunk(
 
     if chunk.disabled_at is not None:
         chunk.disabled_at = None
+        invalidate_chunk_evidence(chunk)
     document.updated_at = datetime.now(UTC)
 
     audit_log_event(

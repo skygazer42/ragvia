@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { enterpriseOntologyApi } from '@/lib/api/enterprise-ontology'
+import { useOntologyBinding } from '@/hooks/use-ontology-binding'
 import { datasetApi } from '@/lib/api/datasets'
 import { queryKeys } from '@/lib/query-keys'
 import type {
@@ -45,6 +46,7 @@ export function useOntologyWorkspace(
   const [assetDatasetId, setAssetDatasetId] = useState(initialDataset?.id ?? '')
   const [manualSuggestionAssets, setSuggestionAssets] = useState<string[] | null>(null)
   const [pendingBindDataset, setPendingBindDataset] = useState(initialDataset)
+  const binding = useOntologyBinding(sessionKey, pendingBindDataset?.id ?? '')
   const [bindableVersion, setBindableVersion] = useState<Version | null>(null)
   const [suggestionSample, setSuggestionSample] = useState('')
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
@@ -170,6 +172,17 @@ export function useOntologyWorkspace(
       setNotice('修改已保存（v' + updated.draft_revision + '）')
     })
   }
+  function acceptCandidateDraft(updated: Workspace) {
+    if (workspace?.id !== updated.id) return
+    setWorkspace(updated)
+    setDefinition(updated.draft)
+    setDefinitionText(null)
+    client.setQueryData<Workspace[]>(workspaceKey, (items = []) => [
+      ...items.filter((item) => item.id !== updated.id),
+      updated,
+    ])
+    setNotice('函数已审核并应用到草稿 v' + updated.draft_revision + '，可生成运行版本。')
+  }
   async function publish() {
     if (!workspace) return
     await run('生成运行版本', async () => {
@@ -189,9 +202,7 @@ export function useOntologyWorkspace(
     if (!pendingBindDataset || !bindableVersion || workspace?.id !== bindableVersion.ontology_id) return
     const { id, name } = pendingBindDataset
     void run('绑定知识库', async () => {
-      const result = await enterpriseOntologyApi.bindDataset(workspace.id, bindableVersion.id, id, {
-        headers: edoHeaders,
-      })
+      const result = await binding.bind(workspace.id, bindableVersion.id, edoHeaders)
       const key = queryKeys.ontology.datasetBinding(sessionKey, id)
       await client.cancelQueries({ queryKey: key })
       client.setQueryData(key, result)
@@ -285,12 +296,13 @@ export function useOntologyWorkspace(
     applyDefinition,
     openWorkspace,
     save,
+    acceptCandidateDraft,
     publish,
     pendingBindDataset,
     bindableVersion,
     bindGeneratedVersion,
     run,
-    busy,
+    busy: binding.progress || busy,
     issue,
     setIssue,
     notice,

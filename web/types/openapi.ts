@@ -3416,6 +3416,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kg/ontologies/{ontology_id}/function-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Function Candidates Route */
+        get: operations["list_function_candidates_route_api_v1_kg_ontologies__ontology_id__function_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/function-candidates/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Function Candidate Route */
+        post: operations["generate_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/function-candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Function Candidate Route */
+        put: operations["edit_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/function-candidates/{candidate_id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Function Candidate Route */
+        post: operations["test_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/function-candidates/{candidate_id}/review-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Apply Function Candidate Route */
+        post: operations["review_apply_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__review_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kg/ontologies/{ontology_id}/versions/{version_id}/skill": {
         parameters: {
             query?: never;
@@ -3837,6 +3922,40 @@ export interface paths {
         get?: never;
         /** Activate Dataset Route */
         put: operations["activate_dataset_route_api_v1_kg_ontologies__ontology_id__versions__version_id__datasets__dataset_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/versions/{version_id}/datasets/{dataset_id}/bind-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Binding Job Route */
+        post: operations["start_binding_job_route_api_v1_kg_ontologies__ontology_id__versions__version_id__datasets__dataset_id__bind_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/versions/{version_id}/datasets/{dataset_id}/bind-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Binding Job Route */
+        get: operations["read_binding_job_route_api_v1_kg_ontologies__ontology_id__versions__version_id__datasets__dataset_id__bind_jobs__job_id__get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -9155,6 +9274,8 @@ export interface components {
             metadata_candidates?: components["schemas"]["DocumentMetadataCandidate"][];
             /** Extracted At */
             extracted_at?: string | null;
+            /** Source Hash */
+            source_hash?: string | null;
         };
         /** ChunkPreviewByShaForm */
         ChunkPreviewByShaForm: {
@@ -11632,6 +11753,37 @@ export interface components {
              * @default unavailable
              */
             status: string;
+        };
+        /** DatasetOntologyBindJob */
+        DatasetOntologyBindJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "succeeded" | "failed";
+            /** Total */
+            total: number;
+            /** Prepared */
+            prepared: number;
+            /** Reused */
+            reused: number;
+            /** Error */
+            error?: string | null;
         };
         /** DatasetOntologyBindResult */
         DatasetOntologyBindResult: {
@@ -17384,6 +17536,124 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** FunctionCandidateCase */
+        "FunctionCandidateCase-Input": {
+            /** Name */
+            name: string;
+            query: components["schemas"]["MetricQuery"];
+            /** Expected Value */
+            expected_value: number | string | null;
+            /** Expected Comparison Value */
+            expected_comparison_value?: number | string | null;
+        };
+        /** FunctionCandidateCase */
+        "FunctionCandidateCase-Output": {
+            /** Name */
+            name: string;
+            query: components["schemas"]["MetricQuery"];
+            /** Expected Value */
+            expected_value: string | null;
+            /** Expected Comparison Value */
+            expected_comparison_value?: string | null;
+        };
+        /** FunctionCandidateCaseResult */
+        FunctionCandidateCaseResult: {
+            case: components["schemas"]["FunctionCandidateCase-Output"];
+            result: components["schemas"]["MetricResult"];
+            /** Passed */
+            passed: boolean;
+        };
+        /** FunctionCandidateGenerate */
+        FunctionCandidateGenerate: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Requirement */
+            requirement: string;
+            /** Version Id */
+            version_id?: string | null;
+        };
+        /** FunctionCandidateReview */
+        FunctionCandidateReview: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Candidate Revision */
+            candidate_revision: number;
+        };
+        /** FunctionCandidateTestRequest */
+        FunctionCandidateTestRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Candidate Revision */
+            candidate_revision: number;
+            /** Cases */
+            cases: components["schemas"]["FunctionCandidateCase-Input"][];
+        };
+        /** FunctionCandidateTestRun */
+        FunctionCandidateTestRun: {
+            /** Dependency Digest */
+            dependency_digest: string;
+            /** Tested By */
+            tested_by: string;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+            /** Passed */
+            passed: boolean;
+            /** Results */
+            results: components["schemas"]["FunctionCandidateCaseResult"][];
+        };
+        /** FunctionCandidateUpdate */
+        FunctionCandidateUpdate: {
+            /** Function Id */
+            function_id: string;
+            function: components["schemas"]["FunctionDefinition"];
+            /** Explanation */
+            explanation: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Candidate Revision */
+            candidate_revision: number;
+        };
+        /** FunctionCandidateView */
+        FunctionCandidateView: {
+            /** Function Id */
+            function_id: string;
+            function: components["schemas"]["FunctionDefinition"];
+            /** Explanation */
+            explanation: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Ontology Id
+             * Format: uuid
+             */
+            ontology_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Candidate Revision */
+            candidate_revision: number;
+            /** Requirement */
+            requirement: string;
+            /** Stale */
+            stale: boolean;
+            test_run: components["schemas"]["FunctionCandidateTestRun"] | null;
+            /**
+             * Test Run Restricted
+             * @default false
+             */
+            test_run_restricted: boolean;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Applied Revision */
+            applied_revision: number | null;
+        };
         /** FunctionDefinition */
         FunctionDefinition: {
             /** Metric */
@@ -17402,6 +17672,8 @@ export interface components {
             returns: "number";
             /** Label */
             label?: string | null;
+            /** Generated Candidate Id */
+            generated_candidate_id?: string | null;
         };
         /** FunctionResult */
         FunctionResult: {
@@ -20944,6 +21216,8 @@ export interface components {
             role: "primary" | "enrichment" | "document_evidence";
             /** Asset Id */
             asset_id: string;
+            /** Additional Asset Ids */
+            additional_asset_ids?: string[];
             /** Asset Revision */
             asset_revision?: string | null;
             /** Identity Namespace */
@@ -41237,6 +41511,190 @@ export interface operations {
             };
         };
     };
+    list_function_candidates_route_api_v1_kg_ontologies__ontology_id__function_candidates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionCandidateView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates_generate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionCandidateGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionCandidateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionCandidateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionCandidateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__tests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionCandidateTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionCandidateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_apply_function_candidate_route_api_v1_kg_ontologies__ontology_id__function_candidates__candidate_id__review_apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionCandidateReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyDraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_question_skill_route_api_v1_kg_ontologies__ontology_id__versions__version_id__skill_get: {
         parameters: {
             query?: never;
@@ -42250,6 +42708,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetOntologyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_binding_job_route_api_v1_kg_ontologies__ontology_id__versions__version_id__datasets__dataset_id__bind_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                version_id: string;
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOntologyBindJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_binding_job_route_api_v1_kg_ontologies__ontology_id__versions__version_id__datasets__dataset_id__bind_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                version_id: string;
+                dataset_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOntologyBindJob"];
                 };
             };
             /** @description Validation Error */

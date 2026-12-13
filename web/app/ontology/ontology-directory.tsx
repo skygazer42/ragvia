@@ -17,13 +17,17 @@ import {
   Search,
   ChevronDown,
   Plus,
+  PanelLeftClose,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { assetCategories, getAssets } from './ontology-model'
 import { NewOntologyObjectDialog } from './ontology-objects'
+import { bindingTitle, type AssetSelection } from './ontology-canvas-model'
 import type { OntologyController } from './use-ontology-workspace'
 import styles from './ontology.module.css'
+
+const directoryPageSize = 50
 
 const icons = {
   object_types: Box,
@@ -39,14 +43,27 @@ const icons = {
   document_templates: Document,
 }
 
-export function OntologyDirectory({ controller: c }: { controller: OntologyController }) {
+export function OntologyDirectory({
+  controller: c,
+  className,
+  hidden = false,
+  onSelect,
+  onCollapse,
+}: {
+  controller: OntologyController
+  className?: string
+  hidden?: boolean
+  onSelect?: (selection: AssetSelection) => void
+  onCollapse?: () => void
+}) {
   const [query, setQuery] = useState('')
+  const [limits, setLimits] = useState<Record<string, number>>({})
   const [creating, setCreating] = useState(false)
   const createDisabled = Boolean(c.busy) || c.unappliedDefinition
   const needle = query.trim().toLocaleLowerCase()
   return (
-    <aside className={styles.directory} aria-label="资产目录">
-      <div className={styles.mobileDirectory}>
+    <aside className={[styles.directory, className].filter(Boolean).join(' ')} aria-label="资产目录" hidden={hidden}>
+      <div className={styles.mobileDirectory} data-directory-mobile>
         <label className={styles.field}>
           资产目录
           <Select
@@ -102,29 +119,47 @@ export function OntologyDirectory({ controller: c }: { controller: OntologyContr
           </Button>
         )}
       </div>
-      <div className={styles.directoryHeading}>
+      <div className={styles.directoryHeading} data-directory-heading>
         <h2>资产目录</h2>
         <span>
           {assetCategories.reduce((sum, category) => sum + getAssets(c.definition, category.id).length, 0)} 项
         </span>
+        {onCollapse && (
+          <Button data-directory-close variant="ghost" size="iconSm" aria-label="收起资产目录" onClick={onCollapse}>
+            <PanelLeftClose aria-hidden="true" />
+          </Button>
+        )}
       </div>
-      <div className={styles.directorySearch}>
+      <div className={styles.directorySearch} data-directory-search>
         <Search aria-hidden="true" />
         <Input
           type="search"
           aria-label="搜索资产名称或标识"
           placeholder="搜索资产名称或标识"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setLimits({})
+          }}
         />
       </div>
       <nav className={styles.categoryList} aria-label="本体资产类型">
         {assetCategories.map((category) => {
-          const all = getAssets(c.definition, category.id)
+          const all = getAssets(c.definition, category.id).map((asset) => {
+            if (category.id !== 'bindings') return asset
+            const label = bindingTitle(c.definition, Number(asset.id), c.assets?.data)
+            return { ...asset, label, detail: asset.detail === label ? undefined : asset.detail }
+          })
           const filtered = all.filter((item) =>
-            [item.id, item.label, item.detail ?? ''].some((value) => value.toLocaleLowerCase().includes(needle)),
+            [
+              item.id,
+              item.label,
+              item.detail ?? '',
+              category.id === 'bindings' ? c.definition.bindings[Number(item.id)].asset_id : '',
+            ].some((value) => value.toLocaleLowerCase().includes(needle)),
           )
           const expanded = c.category === category.id || Boolean(needle)
+          const limit = limits[category.id] ?? directoryPageSize
           const Icon = icons[category.id]
           return (
             <div key={category.id} className={styles.category}>
@@ -145,9 +180,11 @@ export function OntologyDirectory({ controller: c }: { controller: OntologyContr
                     <Icon appearance="color" />
                   </span>
                   <span>{category.label}</span>
-                  <small data-populated={all.length > 0} aria-label={all.length + ' 项'}>
-                    {all.length}
-                  </small>
+                  {all.length > 0 && (
+                    <small data-populated aria-label={all.length + ' 项'}>
+                      {all.length}
+                    </small>
+                  )}
                 </button>
                 {category.id === 'object_types' && (
                   <Button
@@ -166,7 +203,7 @@ export function OntologyDirectory({ controller: c }: { controller: OntologyContr
               </div>
               {expanded && (
                 <ul className={styles.assetList}>
-                  {filtered.map((asset) => (
+                  {filtered.slice(0, limit).map((asset) => (
                     <li key={asset.id}>
                       <button
                         aria-current={
@@ -176,14 +213,32 @@ export function OntologyDirectory({ controller: c }: { controller: OntologyContr
                             : undefined
                         }
                         title={asset.label + ' · ' + asset.id}
-                        onClick={() => c.chooseAsset(category.id, asset.id)}
+                        onClick={() => {
+                          c.chooseAsset(category.id, asset.id)
+                          onSelect?.({ category: category.id, id: asset.id })
+                        }}
                       >
                         <span>{asset.label}</span>
-                        <small>{asset.detail || asset.id}</small>
+                        {asset.detail && <small>{asset.detail}</small>}
                       </button>
                     </li>
                   ))}
-                  {!filtered.length && <li className={styles.directoryEmpty}>{needle ? '无匹配资产' : '尚未配置'}</li>}
+                  {filtered.length > limit && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLimits((current) => ({
+                            ...current,
+                            [category.id]: limit + directoryPageSize,
+                          }))
+                        }
+                      >
+                        显示更多（{limit} / {filtered.length}）
+                      </button>
+                    </li>
+                  )}
+                  {!filtered.length && needle && <li className={styles.directoryEmpty}>无匹配资产</li>}
                 </ul>
               )}
             </div>

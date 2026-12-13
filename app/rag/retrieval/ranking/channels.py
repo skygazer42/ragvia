@@ -920,44 +920,6 @@ class FusionMixin:
         reranked.sort(key=lambda x: x["score"], reverse=True)
         return reranked
 
-    def _mmr_doc_similarity(
-        self,
-        tokens_map: dict[int, set[str]],
-        doc_a: dict[str, Any],
-        doc_b: dict[str, Any],
-    ) -> float:
-        return self._jaccard(tokens_map[id(doc_a)], tokens_map[id(doc_b)])
-
-    def _mmr_diversity_penalty(
-        self,
-        doc: dict[str, Any],
-        selected: list[dict[str, Any]],
-        tokens_map: dict[int, set[str]],
-    ) -> float:
-        if not selected:
-            return 0.0
-        similarities = [self._mmr_doc_similarity(tokens_map, doc, selected_doc) for selected_doc in selected]
-        return max(similarities)
-
-    def _best_mmr_candidate(
-        self,
-        candidates: list[dict[str, Any]],
-        selected: list[dict[str, Any]],
-        *,
-        tokens_map: dict[int, set[str]],
-        lambda_mult: float,
-    ) -> tuple[int, dict[str, Any]] | None:
-        best: tuple[int, dict[str, Any]] | None = None
-        best_score = -1e9
-        for index, doc in enumerate(candidates):
-            relevance = float(doc.get("score", 0.0))
-            diversity_penalty = self._mmr_diversity_penalty(doc, selected, tokens_map)
-            mmr_score = lambda_mult * relevance - (1 - lambda_mult) * diversity_penalty
-            if mmr_score > best_score:
-                best_score = mmr_score
-                best = (index, doc)
-        return best
-
     def _mmr_rerank(
         self,
         documents: list[dict[str, Any]],
@@ -978,18 +940,28 @@ class FusionMixin:
         candidates = list(documents)
         # Pre-cache tokens to avoid multiple tokenizations
         tokens_map = {id(doc): self._tokenize_for_similarity(doc["content"]) for doc in candidates}
+        max_similarities = dict.fromkeys(tokens_map, 0.0)
 
         while candidates and len(selected) < top_k:
-            best = self._best_mmr_candidate(
-                candidates,
-                selected,
-                tokens_map=tokens_map,
-                lambda_mult=lambda_mult,
-            )
-            if best is None:
+            best_index = None
+            best_score = -1e9
+            for index, doc in enumerate(candidates):
+                relevance = float(doc.get("score", 0.0))
+                mmr_score = lambda_mult * relevance - (1 - lambda_mult) * max_similarities[id(doc)]
+                if mmr_score > best_score:
+                    best_score = mmr_score
+                    best_index = index
+            if best_index is None:
                 break
-            idx, doc = best
-            selected.append(doc)
-            candidates.pop(idx)
+            chosen = candidates.pop(best_index)
+            selected.append(chosen)
+            if len(selected) >= top_k:
+                break
+            # Only the newly selected document can increase a candidate's penalty.
+            chosen_tokens = tokens_map[id(chosen)]
+            for doc in candidates:
+                key = id(doc)
+                similarity = self._jaccard(tokens_map[key], chosen_tokens)
+                max_similarities[key] = max(max_similarities[key], similarity)
 
         return selected

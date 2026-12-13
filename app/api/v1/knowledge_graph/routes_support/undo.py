@@ -50,7 +50,7 @@ def _restore_updated_assocs(
     restored = 0
     if not assoc_ids:
         return restored
-    for assoc in db.query(event_entity_model).all():
+    for assoc in db.query(event_entity_model).filter(event_entity_model.id.in_(_uuid_list(list(assoc_ids)))).all():
         assoc_id = str(assoc.id)
         if assoc_id and assoc_id in assoc_ids:
             assoc.entity_id = entity_id
@@ -93,7 +93,12 @@ def _restore_updated_relations(
     restored = 0
     if not relation_ids:
         return restored
-    for relation in db.query(relation_model).filter_by(tenant_id=tenant_id).all():
+    for relation in (
+        db.query(relation_model)
+        .filter_by(tenant_id=tenant_id)
+        .filter(relation_model.id.in_(_uuid_list(list(relation_ids))))
+        .all()
+    ):
         relation_id = str(relation.id)
         if not relation_id or relation_id not in relation_ids:
             continue
@@ -318,7 +323,12 @@ def _restore_split_relations(
     restored = 0
     if not moved_relation_ids:
         return restored
-    for relation in db.query(relation_model).filter_by(tenant_id=tenant_id).all():
+    for relation in (
+        db.query(relation_model)
+        .filter_by(tenant_id=tenant_id)
+        .filter(relation_model.id.in_(_uuid_list(list(moved_relation_ids))))
+        .all()
+    ):
         relation_id = str(relation.id)
         if not relation_id or relation_id not in moved_relation_ids:
             continue

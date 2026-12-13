@@ -4,7 +4,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import datetime
 from math import isfinite
+from threading import Lock
 from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -16,7 +18,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstrai
 from app.infrastructure.config import settings
 from app.rag.kg.enterprise_ontology.definition import ObjectBinding, PropertyDefinition, Scalar
 
-_authorization: ContextVar[str | None] = ContextVar("edo_authorization", default=None)
+_read_context: ContextVar["_EdoReadContext | None"] = ContextVar("edo_read_context", default=None)
 _Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
 _COLUMN_TYPES = {
     "string": {"STRING"},
@@ -36,11 +38,11 @@ _COVERAGE_FAILURES = {
 
 @contextmanager
 def edo_authorization(authorization: str | None) -> Iterator[None]:
-    token = _authorization.set(authorization)
+    token = _read_context.set(_EdoReadContext(authorization))
     try:
         yield
     finally:
-        _authorization.reset(token)
+        _read_context.reset(token)
 
 
 class EdoSourceError(HTTPException):
@@ -58,6 +60,44 @@ class EdoProvenance(BaseModel):
     synced_at: AwareDatetime | None
     status: str
     reason_code: str | None
+
+
+@dataclass(frozen=True)
+class _EdoSnapshot:
+    working_revision: int
+    projection_id: str
+    synced_at: datetime
+
+
+@dataclass(frozen=True)
+class _EdoTableObservation:
+    source_data_ids: frozenset[str]
+    loaded_row_count: int
+
+
+class _EdoReadContext:
+    def __init__(self, authorization: str | None) -> None:
+        self.authorization = authorization
+        self._snapshots: dict[tuple[UUID, str], _EdoSnapshot] = {}
+        self._tables: dict[tuple[UUID, str, str], _EdoTableObservation] = {}
+        self._lock = Lock()
+
+    def observe(
+        self, workspace: tuple[UUID, str], table: str, snapshot: _EdoSnapshot, observation: _EdoTableObservation
+    ) -> None:
+        with self._lock:
+            previous = self._snapshots.get(workspace)
+            if previous is not None:
+                if previous.working_revision != snapshot.working_revision:
+                    raise EdoSourceError("edo_revision_drift", 409)
+                if previous != snapshot:
+                    raise EdoSourceError("edo_projection_unavailable", 409)
+            table_key = (*workspace, table)
+            previous_table = self._tables.get(table_key)
+            if previous_table is not None and previous_table != observation:
+                raise EdoSourceError("edo_projection_unavailable", 409)
+            self._snapshots[workspace] = snapshot
+            self._tables[table_key] = observation
 
 
 class _Envelope(BaseModel):
@@ -176,6 +216,8 @@ class EdoTable:
     working_revision: int
     _url: str = field(repr=False)
     _credential: str = field(repr=False)
+    _tenant_id: UUID = field(repr=False)
+    _context: _EdoReadContext = field(repr=False)
 
     def select(self, columns: list[str], sql: str, parameters: tuple[Scalar, ...] = ()) -> EdoResult:
         selected = list(dict.fromkeys(columns))
@@ -236,6 +278,12 @@ class EdoTable:
             or any(row.keys() != column_names for row in data.rows)
         ):
             raise EdoSourceError("edo_invalid_response")
+        self._context.observe(
+            (self._tenant_id, self._url),
+            self.name,
+            _EdoSnapshot(result.working_revision, result.projection_id, result.synced_at),
+            _EdoTableObservation(frozenset(result.source_data_ids), data.loaded_row_count),
+        )
         rows = [tuple(row[column] for column in data.columns) for row in data.rows]
         complete = not (result.truncated or data.truncated or result.status == "partial")
         return EdoResult(rows, data.loaded_row_count, complete, provenance)
@@ -245,9 +293,10 @@ def authorized_edo_table(*, tenant_id: UUID, binding: ObjectBinding) -> EdoTable
     source = binding.edo_binding
     if source is None:
         raise ValueError("An EDO binding is required")
-    authorization = _authorization.get()
-    if authorization is None or not authorization.strip():
+    context = _read_context.get()
+    if context is None or context.authorization is None or not context.authorization.strip():
         raise EdoSourceError("edo_authorization_required", 403)
+    authorization = context.authorization
     endpoint = settings.ONTOLOGY_EDO_ENDPOINTS.get(str(tenant_id), {}).get(source.endpoint)
     if endpoint is None:
         raise EdoSourceError("edo_endpoint_unavailable", 409)
@@ -284,4 +333,13 @@ def authorized_edo_table(*, tenant_id: UUID, binding: ObjectBinding) -> EdoTable
     columns = {column.name: column.type for column in table.columns}
     if len(columns) != len(table.columns):
         raise EdoSourceError("edo_invalid_response")
-    return EdoTable(table.name, columns, source.ontology_id, source.working_revision, url, authorization)
+    return EdoTable(
+        name=table.name,
+        columns=columns,
+        ontology_id=source.ontology_id,
+        working_revision=source.working_revision,
+        _url=url,
+        _credential=authorization,
+        _tenant_id=tenant_id,
+        _context=context,
+    )

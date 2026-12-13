@@ -11,7 +11,7 @@ import re
 import sqlite3
 import threading
 from collections.abc import AsyncIterator, Iterator, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -287,40 +287,44 @@ class SqliteSaver(BaseCheckpointSaver[str]):
         remaining = limit
 
         for thread_id in thread_ids:
-            ns_rows = conn.execute(
-                f"SELECT DISTINCT checkpoint_ns FROM {self._checkpoints_table} WHERE thread_id = ?",  # noqa: S608 - SQL identifiers are quoted/validated; values stay parameterized.
-                (thread_id,),
-            ).fetchall()
-            namespaces = [r["checkpoint_ns"] for r in ns_rows]
+            if config_checkpoint_ns is not None:
+                namespaces = [config_checkpoint_ns]
+            else:
+                ns_rows = conn.execute(
+                    f"SELECT DISTINCT checkpoint_ns FROM {self._checkpoints_table} WHERE thread_id = ?",  # noqa: S608 - SQL identifiers are quoted/validated; values stay parameterized.
+                    (thread_id,),
+                ).fetchall()
+                namespaces = [r["checkpoint_ns"] for r in ns_rows]
 
             for checkpoint_ns in namespaces:
-                if config_checkpoint_ns is not None and checkpoint_ns != config_checkpoint_ns:
-                    continue
+                sql = (
+                    "SELECT checkpoint_id, checkpoint_type, checkpoint_blob, metadata_type, "  # noqa: S608 - table_prefix is validated at initialization.
+                    "metadata_blob, parent_checkpoint_id "
+                    f"FROM {self._checkpoints_table} "
+                    "WHERE thread_id = ? AND checkpoint_ns = ?"
+                )
+                parameters: list[Any] = [thread_id, checkpoint_ns]
+                if config_checkpoint_id:
+                    sql += " AND checkpoint_id = ?"
+                    parameters.append(config_checkpoint_id)
+                if before_checkpoint_id:
+                    sql += " AND checkpoint_id < ?"
+                    parameters.append(before_checkpoint_id)
+                sql += " ORDER BY checkpoint_id DESC"
+                # Metadata predicates need to run before the global result limit.
+                if not filter and remaining is not None:
+                    sql += " LIMIT ?"
+                    parameters.append(remaining)
 
-                rows = conn.execute(
-                    (
-                        "SELECT checkpoint_id, checkpoint_type, checkpoint_blob, metadata_type, "  # noqa: S608 - table_prefix is validated at initialization.
-                        "metadata_blob, parent_checkpoint_id "
-                        f"FROM {self._checkpoints_table} "
-                        "WHERE thread_id = ? AND checkpoint_ns = ? "
-                        "ORDER BY checkpoint_id DESC"
-                    ),
-                    (thread_id, checkpoint_ns),
-                ).fetchall()
-
+                # End this read snapshot before loading independently committed pending writes.
+                with closing(conn.execute(sql, parameters)) as cursor:
+                    rows = cursor.fetchall()
                 for row in rows:
                     checkpoint_id = row["checkpoint_id"]
-                    if config_checkpoint_id and checkpoint_id != config_checkpoint_id:
-                        continue
-                    if before_checkpoint_id and checkpoint_id >= before_checkpoint_id:
-                        continue
-
                     metadata: CheckpointMetadata = self.serde.loads_typed((row["metadata_type"], row["metadata_blob"]))
                     if filter and not all(metadata.get(k) == v for k, v in filter.items()):
                         continue
 
-                    if remaining is not None and remaining <= 0:
-                        return
                     if remaining is not None:
                         remaining -= 1
 
@@ -342,6 +346,8 @@ class SqliteSaver(BaseCheckpointSaver[str]):
                         parent_checkpoint_id=parent_checkpoint_id,
                         pending_writes=pending_writes,
                     )
+                    if remaining == 0:
+                        return
 
     def put(
         self,

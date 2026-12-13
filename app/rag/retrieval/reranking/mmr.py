@@ -14,7 +14,7 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     inter = len(a & b)
-    union = len(a | b)
+    union = len(a) + len(b) - inter
     return float(inter) / float(union)
 
 
@@ -37,6 +37,7 @@ class MMRReranker(BaseReranker):
         remaining = [doc.id for doc in docs]
         selected: list[str] = []
         score_map: dict[str, float] = {}
+        max_similarities = dict.fromkeys(doc_tokens, 0.0)
         while remaining and len(selected) < top_n:
             best_id = ""
             best_score = float("-inf")
@@ -45,9 +46,7 @@ class MMRReranker(BaseReranker):
                 if not selected:
                     mmr_score = rel
                 else:
-                    diversity_penalty = max(
-                        _jaccard(doc_tokens[candidate_id], doc_tokens[selected_id]) for selected_id in selected
-                    )
+                    diversity_penalty = max_similarities[candidate_id]
                     mmr_score = self.lambda_mult * rel - (1.0 - self.lambda_mult) * diversity_penalty
                 if mmr_score > best_score:
                     best_score = mmr_score
@@ -57,6 +56,12 @@ class MMRReranker(BaseReranker):
             selected.append(best_id)
             score_map[best_id] = best_score
             remaining = [candidate_id for candidate_id in remaining if candidate_id != best_id]
+            if len(selected) >= top_n:
+                break
+            # Maintain max similarity to the selected set incrementally.
+            for candidate_id in remaining:
+                similarity = _jaccard(doc_tokens[candidate_id], doc_tokens[best_id])
+                max_similarities[candidate_id] = max(max_similarities[candidate_id], similarity)
 
         return RerankResult(
             ordered_ids=selected,

@@ -59,6 +59,7 @@ def generation_skill_system_prompt() -> str:
     return _GENERATION_SKILL.read_text(encoding="utf-8")
 
 
+@cache
 def build_generation_skill_package() -> OntologySkillPackage:
     files = {
         "SKILL.md": generation_skill_system_prompt(),
@@ -136,6 +137,14 @@ def _with_manifest(files: dict[str, str], skill_name: str, kind: str, **metadata
 def _question_instructions(
     definition: OntologyDefinition, workspace: EnterpriseOntology, version: EnterpriseOntologyVersion, base: str
 ) -> str:
+    guidance = []
+    if definition.named_queries:
+        guidance.append("- `references/queries.md`：具名业务查询的口径、逻辑对象和参数。向 `/ask` 表达查询需求与筛选值，由平台执行保存的查询。")
+    if definition.concepts:
+        guidance.append("- `references/concepts.md`：知识概念的名称、别名和说明。使用 `/ask/knowledge` 时指定知识库范围，按返回引文取证。")
+    if definition.document_metadata:
+        guidance.append("- `references/document-metadata.md`：文档属性的类型、必填要求和提取方式，用于核对文档证据口径。")
+    references = "\n".join(guidance)
     return f"""---
 name: ontology-question
 description: 按固定的 MimirQ 企业本体运行版本问数和查询业务语义。
@@ -147,6 +156,8 @@ description: 按固定的 MimirQ 企业本体运行版本问数和查询业务�
 - 运行版本：版本 {version.number}，version_id `{version.id}`
 
 先阅读 `references/index.md`，再按问题读取相关对象、关系、指标、规则或函数的资料。使用其中定义的语义标识、业务主键、指标单位与筛选口径。
+
+{references}
 
 ## 运行接口
 
@@ -171,6 +182,9 @@ def _reference_index(definition: OntologyDefinition, number: int, files: dict[st
         ("指标", definition.metrics, "metrics.md"),
         ("规则", definition.rules, "rules.md"),
         ("函数", definition.functions, "functions.md"),
+        ("具名查询", definition.named_queries, "queries.md"),
+        ("知识概念", definition.concepts, "concepts.md"),
+        ("文档属性", definition.document_metadata, "document-metadata.md"),
     )
     lines = [f"# `{definition.ontology}` · 版本 {number}", "", "## 文件", ""]
     lines.extend(f"- `{path}`" for path in sorted([*files, "manifest.json", "references/index.md"]))
@@ -200,16 +214,18 @@ def _reference_files(definition: OntologyDefinition) -> dict[str, str]:
             f"- 终点：[`{relation.target_type}`](../objects/{relation.target_type}.md)\n"
             f"- 基数：`{relation.cardinality}`\n"
         )
-    if definition.metrics:
-        files["references/metrics.md"] = "# 指标\n" + "".join(
-            _detail(key, metric.label or key, metric.model_dump(mode="json", exclude={"label"}, exclude_none=True))
-            for key, metric in sorted(definition.metrics.items())
-        )
-    if definition.rules:
-        files["references/rules.md"] = "# 规则\n" + "".join(
-            _detail(key, rule.label or key, rule.model_dump(mode="json", exclude={"label"}, exclude_none=True))
-            for key, rule in sorted(definition.rules.items())
-        )
+    for title, catalog, path, excluded in (
+        ("指标", definition.metrics, "references/metrics.md", {"label"}),
+        ("规则", definition.rules, "references/rules.md", {"label"}),
+        ("具名查询", definition.named_queries, "references/queries.md", {"label", "sql", "sources"}),
+        ("知识概念", definition.concepts, "references/concepts.md", {"label", "sources"}),
+        ("文档属性", definition.document_metadata, "references/document-metadata.md", {"label"}),
+    ):
+        if catalog:
+            files[path] = f"# {title}\n" + "".join(
+                _detail(key, item.label or key, item.model_dump(mode="json", exclude=excluded, exclude_none=True))
+                for key, item in sorted(catalog.items())
+            )
     if definition.functions:
         files["references/functions.md"] = "# 函数\n" + "".join(
             f"\n## {_cell(function.label or key)}\n\n"
@@ -232,13 +248,14 @@ def _object_reference(key: str, obj: ObjectDefinition, bindings: list[ObjectBind
         f"- 标识：`{key}`",
         f"- 业务主键（有序）：{business_key}",
         "",
-        "| 标识 | 显示名 | 类型 | 枚举值 |",
-        "| --- | --- | --- | --- |",
+        "| 标识 | 显示名 | 类型 | 必填 | 枚举值 |",
+        "| --- | --- | --- | --- | --- |",
     ]
     for field, prop in sorted(obj.properties.items()):
         values = "、".join(_cell(value) for value in prop.enum) or "—"
         prop_type = f"{prop.type}（多值）" if prop.multiple else prop.type
-        lines.append(f"| `{field}` | {_cell(prop.label or field)} | {prop_type} | {values} |")
+        required = "是" if prop.required or field in obj.key else "否"
+        lines.append(f"| `{field}` | {_cell(prop.label or field)} | {prop_type} | {required} | {values} |")
     lines.extend(["", "## 绑定来源", ""])
     lines.extend(sorted(_binding_summary(binding) for binding in bindings) or ["暂无绑定来源。"])
     return "\n".join(lines) + "\n"

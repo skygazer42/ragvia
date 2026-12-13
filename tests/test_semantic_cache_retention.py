@@ -33,6 +33,9 @@ class _FakeRedis:
         self.get_calls.append(key)
         return self.values.get(key)
 
+    def mget(self, keys: list[str]) -> list[bytes | None]:
+        return [self.get(key) for key in keys]
+
 
 class _FakeMaintenanceIterator:
     def __init__(

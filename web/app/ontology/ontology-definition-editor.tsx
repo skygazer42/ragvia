@@ -5,7 +5,13 @@ import { Textarea } from '@/components/ui/textarea'
 import type { OntologyController } from './use-ontology-workspace'
 import styles from './ontology.module.css'
 
-export function OntologyDefinitionEditor({ controller: c }: { controller: OntologyController }) {
+export function OntologyDefinitionEditor({
+  controller: c,
+  showActions = true,
+}: {
+  controller: OntologyController
+  showActions?: boolean
+}) {
   return (
     <section className={styles.definitionEditor} aria-label="高级定义编辑器">
       <label className={styles.field}>
@@ -43,27 +49,29 @@ export function OntologyDefinitionEditor({ controller: c }: { controller: Ontolo
         概念来源用于定位适用原文，不代替计算或动作。指标的 <code>dimensions</code>{' '}
         声明可分组的单值属性。校验并应用后，再保存修改。
       </p>
-      <div className={styles.actions}>
-        <Button
-          variant="outline"
-          disabled={Boolean(c.busy) || !c.definitionText?.trim()}
-          onClick={() => {
-            if (c.definitionText) void c.run('校验高级定义', () => c.applyDefinition(c.definitionText!))
-          }}
-        >
-          校验并应用定义
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={Boolean(c.busy) || !c.unappliedDefinition}
-          onClick={() => {
-            c.setDefinitionText(null)
-            c.setIssue('')
-          }}
-        >
-          还原编辑区内容
-        </Button>
-      </div>
+      {showActions && (
+        <div className={styles.actions}>
+          <Button
+            variant="outline"
+            disabled={Boolean(c.busy) || !c.definitionText?.trim()}
+            onClick={() => {
+              if (c.definitionText) void c.run('校验高级定义', () => c.applyDefinition(c.definitionText!))
+            }}
+          >
+            校验并应用定义
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={Boolean(c.busy) || !c.unappliedDefinition}
+            onClick={() => {
+              c.setDefinitionText(null)
+              c.setIssue('')
+            }}
+          >
+            还原编辑区内容
+          </Button>
+        </div>
+      )}
     </section>
   )
 }

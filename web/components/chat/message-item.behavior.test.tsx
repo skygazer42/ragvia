@@ -27,7 +27,10 @@ vi.mock('@/lib/api/feedback', () => ({
   feedbackApi: { create: boundary.createFeedback, toRegressionCase: boundary.toRegressionCase },
 }))
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: boundary.push }) }))
-vi.mock('@/store/document-view', () => ({ useDocumentView: () => ({ openDocument: boundary.openDocument }) }))
+vi.mock('@/store/document-view', () => ({
+  useDocumentView: (select = (state: { openDocument: typeof boundary.openDocument }) => state) =>
+    select({ openDocument: boundary.openDocument }),
+}))
 vi.mock('@/lib/document-view-prefetch', () => ({ prefetchDocumentView: boundary.prefetch }))
 vi.mock('@/lib/client-logging', () => ({ reportClientError: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: boundary.success, error: boundary.error } }))

@@ -111,6 +111,7 @@ class ObjectBinding(DefinitionModel):
     object_type: SemanticId
     role: Literal["primary", "enrichment", "document_evidence"]
     asset_id: Name
+    additional_asset_ids: list[Name] = Field(default_factory=list, max_length=8, exclude_if=lambda value: not value)
     asset_revision: Name | None = None
     identity_namespace: Name | None = None
     row_access_column: Name | None = None
@@ -130,6 +131,13 @@ class ObjectBinding(DefinitionModel):
 
     @model_validator(mode="after")
     def check_source(self) -> Self:
+        if self.additional_asset_ids:
+            if self.role != "primary" or self.edo_binding is not None or self.asset_id.startswith("catalog:"):
+                raise ValueError("Additional assets require a primary Table Store binding")
+            if self.asset_id in self.additional_asset_ids or len(set(self.additional_asset_ids)) != len(
+                self.additional_asset_ids
+            ):
+                raise ValueError("Additional asset IDs must be unique and exclude the primary asset")
         if len(set(self.identity_columns)) != len(self.identity_columns):
             raise ValueError("Identity columns must be unique")
         if self.role == "document_evidence" and self.edo_binding is not None:
@@ -311,6 +319,7 @@ class FunctionDefinition(DefinitionModel):
     executor: Literal["metric"] = "metric"
     returns: Literal["number"] = "number"
     label: Name | None = None
+    generated_candidate_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ActionDefinition(DefinitionModel):
@@ -425,11 +434,15 @@ class OntologyDefinition(DefinitionModel):
                     raise ValueError(f"Contradictory conditions for {field} in rule {rule_id}")
 
     def _validate_behaviors(self, primary: dict[str, ObjectBinding]) -> None:
+        available_by_type: dict[str, set[str]] = {rule.object_type: set() for rule in self.rules.values()}
+        if available_by_type:
+            for source in self.bindings:
+                available = available_by_type.get(source.object_type)
+                if available is not None:
+                    available.update(source.columns)
         for rule_id, rule in self.rules.items():
             binding = primary.get(rule.object_type)
-            available = {
-                key for source in self.bindings if source.object_type == rule.object_type for key in source.columns
-            }
+            available = available_by_type[rule.object_type]
             for condition in rule.conditions:
                 if binding is None or condition.property not in available:
                     raise ValueError(f"Unbound property {condition.property} in rule {rule_id}")

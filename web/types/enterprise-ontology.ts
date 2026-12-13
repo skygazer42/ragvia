@@ -38,6 +38,11 @@ export type EnterpriseOntologyBindingPreview = OpenApiSchema<'BindingPreview'>
 export type EnterpriseOntologyExtractionPreview = OpenApiSchema<'ChunkPreview'>
 export type EnterpriseOntologyDraftUpdateRequest = OpenApiSchema<'OntologyDraftUpdate'>
 export type EnterpriseOntologyPublishRequest = OpenApiSchema<'OntologyPublishRequest'>
+export type EnterpriseOntologyFunctionCandidate = OpenApiSchema<'FunctionCandidateView'>
+export type EnterpriseOntologyFunctionGenerate = OpenApiSchema<'FunctionCandidateGenerate'>
+export type EnterpriseOntologyFunctionUpdate = OpenApiSchema<'FunctionCandidateUpdate'>
+export type EnterpriseOntologyFunctionTests = OpenApiSchema<'FunctionCandidateTestRequest'>
+export type EnterpriseOntologyFunctionReview = OpenApiSchema<'FunctionCandidateReview'>
 export type EnterpriseOntologyImportRequest = OpenApiSchema<'OntologyImportRequest'>
 export type EnterpriseOntologySuggestionRequest = OpenApiSchema<'SuggestionRequest'>
 export type EnterpriseOntologyPreviewRequest = OpenApiSchema<'OntologyPreviewRequest'>
@@ -52,6 +57,7 @@ export type EnterpriseOntologyDocumentRequest = OpenApiSchema<'OntologyDocumentR
 export type EnterpriseOntologyPreparedDocument = OpenApiSchema<'OntologyDocumentView'>
 export type EnterpriseOntologyDatasetBinding = Required<OpenApiSchema<'DatasetOntologyView'>>
 export type EnterpriseOntologyDatasetBindResult = Required<OpenApiSchema<'DatasetOntologyBindResult'>>
+export type EnterpriseOntologyDatasetBindJob = OpenApiSchema<'DatasetOntologyBindJob'>
 export type EnterpriseOntologyDocumentGraph = Omit<OpenApiSchema<'OntologyDocumentGraph'>, 'object_types'> & {
   object_types: Record<
     string,

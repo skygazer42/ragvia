@@ -76,10 +76,7 @@ def _truncate_asset_uniform_chunks(
     max_chunks: int,
     asset_indices: list[int],
 ) -> tuple[list[Document], dict[str, Any]]:
-    must_keep = [0]
-    for idx in asset_indices:
-        if idx not in must_keep:
-            must_keep.append(idx)
+    must_keep = list(dict.fromkeys([0, *asset_indices]))
     if len(must_keep) > max_chunks:
         must_keep = must_keep[:max_chunks]
 

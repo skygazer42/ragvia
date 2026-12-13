@@ -1,93 +1,187 @@
 'use client'
 
-import { Box } from '@/components/icons'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useEffect, useMemo, useReducer, useState } from 'react'
+import { Plus, Braces, PanelLeftOpen, Info, ChevronDown, MoreHorizontal, PanelLeftClose } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { OntologyDirectory } from './ontology-directory'
-import { OntologyInspector } from './ontology-inspector'
-import { OntologyLineage } from './ontology-lineage'
-import { OntologyProperties, OntologyRelations } from './ontology-objects'
-import { OntologyBindings } from './ontology-bindings'
-import { OntologyAssets } from './ontology-assets'
-import { OntologyDefinitionEditor } from './ontology-definition-editor'
+import { NewOntologyObjectDialog } from './ontology-objects'
+import { OntologyCanvas } from './ontology-canvas'
+import { OntologyCanvasEditor, OntologyCandidatesDialog, type OntologyEditorTarget } from './ontology-canvas-editor'
+import { deriveCanvasModel, type AssetSelection } from './ontology-canvas-model'
+import { canvasReducer, canvasStorageKey, defaultCanvasView, parseCanvasView } from './ontology-canvas-state'
+import { assetCategories, getAssets } from './ontology-model'
 import type { OntologyController } from './use-ontology-workspace'
-import styles from './ontology.module.css'
+import styles from './ontology-canvas.module.css'
 
 export function OntologyModeling({ controller: c }: { controller: OntologyController }) {
+  const scope = canvasStorageKey(c.sessionKey, c.workspace?.id ?? '__new__')
+  return <ModelingCanvas key={scope} controller={c} storageKey={scope} />
+}
+
+function ModelingCanvas({ controller: c, storageKey }: { controller: OntologyController; storageKey: string }) {
+  const [state, dispatch] = useReducer(canvasReducer, { view: defaultCanvasView(), history: [], restored: false })
+  const [storageIssue, setStorageIssue] = useState('')
+  const [editor, setEditor] = useState<OntologyEditorTarget | null>(null)
+  const [candidates, setCandidates] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [locate, setLocate] = useState<AssetSelection | null>(null)
+  const model = useMemo(() => deriveCanvasModel(c.definition, c.assets.data), [c.definition, c.assets.data])
+  const selection = { category: c.category, id: c.category === 'object_types' ? c.selected : c.selectedAsset }
+  const selectedNode = model.nodes.find(
+    (node) => node.asset.category === selection.category && node.asset.id === selection.id,
+  )
+  const categoryLabel = assetCategories.find((item) => item.id === c.category)!.label
+
+  useEffect(() => {
+    let view = defaultCanvasView()
+    try {
+      const stored = window.localStorage.getItem(storageKey)
+      view = parseCanvasView(stored)
+      if (!stored && window.matchMedia('(max-width: 760px)').matches) view.libraryCollapsed = true
+    } catch {
+      setStorageIssue('浏览器无法保存画布偏好，本次视图仍可正常使用。')
+    }
+    dispatch({ type: 'restore', view })
+  }, [storageKey])
+  useEffect(() => {
+    if (!state.restored) return
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(state.view))
+    } catch {
+      setStorageIssue('浏览器无法保存画布偏好，本次视图仍可正常使用。')
+    }
+  }, [state.restored, state.view, storageKey])
+
+  function edit(asset: AssetSelection) {
+    c.chooseAsset(asset.category, asset.id)
+    setEditor({ kind: 'asset', asset })
+  }
   return (
-    <div className={styles.modeling}>
-      <OntologyDirectory controller={c} />
-      <div className={styles.modelCanvas}>
-        {c.category === 'object_types' ? (
-          c.active ? (
-            <>
-              <div className={styles.objectHeading}>
-                <div data-asset="object_types">
-                  <span className={styles.iconTray} aria-hidden="true">
-                    <Box appearance="color" />
-                  </span>
-                  <h2>{c.active.label || c.selected}</h2>
-                  <span>业务对象</span>
-                </div>
-                <p>
-                  {c.selected} · {Object.keys(c.active.properties).length} 个属性 · {c.active.key.length} 个业务主键
-                </p>
-              </div>
-              <OntologyLineage controller={c} />
-              <Tabs value={c.objectTab} onValueChange={c.setObjectTab} className={styles.objectDetails}>
-                <TabsList variant="underline" className={styles.detailTabs} aria-label="对象明细">
-                  <TabsTrigger value="properties">属性与主键</TabsTrigger>
-                  <TabsTrigger value="relations">关联关系</TabsTrigger>
-                  <TabsTrigger value="bindings">数据绑定</TabsTrigger>
-                  <TabsTrigger value="advanced">高级定义 (JSON)</TabsTrigger>
-                </TabsList>
-                <TabsContent value="properties">
-                  <OntologyProperties controller={c} />
-                </TabsContent>
-                <TabsContent value="relations">
-                  <OntologyRelations controller={c} objectOnly />
-                </TabsContent>
-                <TabsContent value="bindings">
-                  <OntologyBindings controller={c} />
-                </TabsContent>
-                <TabsContent value="advanced">
-                  <OntologyDefinitionEditor controller={c} />
-                </TabsContent>
-              </Tabs>
-            </>
-          ) : (
-            <section className={styles.inlineEmpty}>
-              <Box appearance="color" aria-hidden="true" />
-              <h2>从第一个业务对象开始</h2>
-              <p>在对象目录中点击「新建对象」，再配置属性、主键与关联关系。</p>
-              <OntologyDefinitionEditor controller={c} />
-            </section>
-          )
-        ) : (
-          <>
-            {c.category === 'bindings' ? (
-              <>
-                <div className={styles.sectionHeading}>
-                  <h2>数据绑定</h2>
-                  <span>{c.definition.bindings.length} 项绑定</span>
-                </div>
-                <OntologyBindings controller={c} />
-              </>
-            ) : c.category === 'relations' ? (
-              <>
-                <div className={styles.sectionHeading}>
-                  <h2>关系</h2>
-                  <span>{Object.keys(c.definition.relations).length} 项关系</span>
-                </div>
-                <OntologyRelations controller={c} />
-              </>
-            ) : (
-              <OntologyAssets controller={c} />
-            )}
-            <OntologyDefinitionEditor controller={c} />
-          </>
-        )}
+    <div className={styles.modeling} data-ontology-canvas>
+      <OntologyDirectory
+        className={styles.library}
+        hidden={state.view.libraryCollapsed}
+        controller={c}
+        onCollapse={() => dispatch({ type: 'library' })}
+        onSelect={(asset) => {
+          setLocate({ ...asset })
+          if (window.matchMedia('(max-width: 760px)').matches) dispatch({ type: 'library' })
+        }}
+      />
+      <div className={styles.main}>
+        <div className={styles.toolbar}>
+          <Button
+            variant="ghost"
+            size="iconSm"
+            aria-label={state.view.libraryCollapsed ? '展开资产目录' : '收起资产目录'}
+            title="资产目录"
+            onClick={() => dispatch({ type: 'library' })}
+          >
+            {state.view.libraryCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+          </Button>
+          <div className={styles.toolbarTitle}>
+            <h2>业务语义</h2>
+            <span>/ 分层视图</span>
+          </div>
+          <div className={styles.toolbarActions}>
+            <div className={styles.desktopTools}>
+              <Button variant="ghost" size="sm" onClick={() => edit(selection)}>
+                编辑{categoryLabel}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setCandidates(true)}>
+                <Braces aria-hidden="true" />
+                函数候选
+              </Button>
+              <Button
+                variant="ghost"
+                size="iconSm"
+                aria-label="高级定义"
+                title="高级定义"
+                onClick={() => setEditor({ kind: 'advanced' })}
+              >
+                <Braces aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="iconSm"
+                aria-label="查看属性与就绪度"
+                title="属性与就绪度"
+                onClick={() => setEditor({ kind: 'inspector' })}
+              >
+                <Info aria-hidden="true" />
+              </Button>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="iconSm"
+                  className={styles.moreTools}
+                  aria-label="更多建模操作"
+                  title="更多建模操作"
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={styles.mobileMenu}>
+                <DropdownMenuItem onSelect={() => edit(selection)}>编辑{categoryLabel}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setCandidates(true)}>函数候选</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setEditor({ kind: 'advanced' })}>高级定义</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setEditor({ kind: 'inspector' })}>查看属性与就绪度</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <Plus aria-hidden="true" />
+                  添加 / 配置
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={Boolean(c.busy) || c.unappliedDefinition}
+                  onSelect={() => setCreating(true)}
+                >
+                  新建对象
+                </DropdownMenuItem>
+                {assetCategories
+                  .filter((item) => item.id !== 'object_types')
+                  .map((category) => (
+                    <DropdownMenuItem
+                      key={category.id}
+                      onSelect={() =>
+                        edit({ category: category.id, id: getAssets(c.definition, category.id)[0]?.id ?? '' })
+                      }
+                    >
+                      {category.label}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        <OntologyCanvas
+          model={model}
+          state={state}
+          dispatch={dispatch}
+          selection={selection}
+          onEdit={edit}
+          locate={locate}
+          status={storageIssue || (selectedNode ? `${selectedNode.label} · ${selectedNode.kind}` : categoryLabel)}
+        />
       </div>
-      <OntologyInspector controller={c} />
+      {editor && (
+        <OntologyCanvasEditor
+          key={JSON.stringify(editor)}
+          controller={c}
+          target={editor}
+          onClose={() => setEditor(null)}
+        />
+      )}
+      {candidates && <OntologyCandidatesDialog controller={c} onClose={() => setCandidates(false)} />}
+      <NewOntologyObjectDialog controller={c} open={creating} onOpenChange={setCreating} />
     </div>
   )
 }

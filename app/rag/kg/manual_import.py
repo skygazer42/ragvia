@@ -1362,12 +1362,17 @@ def list_manual_imports(
         .limit(max(1, min(int(limit or 50), 200)))
         .all()
     )
+    dataset_ids = {doc.dataset_id for doc in rows if doc.dataset_id is not None}
+    readable_dataset_ids: set[UUID] = set()
+    if dataset_ids:
+        datasets = db.query(Dataset).filter(Dataset.tenant_id == tenant_id, Dataset.id.in_(dataset_ids)).all()
+        readable_dataset_ids = {
+            dataset.id for dataset in datasets if dataset_service.check_dataset_permission(db, dataset, account_id)
+        }
     items: list[KGManualImportListItem] = []
     for doc in rows:
-        if doc.dataset_id:
-            dataset = db.query(Dataset).filter(Dataset.tenant_id == tenant_id, Dataset.id == doc.dataset_id).first()
-            if not dataset or not dataset_service.check_dataset_permission(db, dataset, account_id):
-                continue
+        if doc.dataset_id is not None and doc.dataset_id not in readable_dataset_ids:
+            continue
         meta = doc.doc_metadata or {}
         items.append(
             KGManualImportListItem(

@@ -42,6 +42,7 @@ def test_indexer_upsert_entities_sets_extra_data_and_indexes_vectors(monkeypatch
         return ent
 
     monkeypatch.setattr(indexer_mod.Indexer, "_get_or_create_entity", _fake_get_or_create_entity, raising=True)
+    monkeypatch.setattr(indexer_mod.Indexer, "_load_existing_entities", lambda *_a, **_k: {})
 
     called = {"indexed": False}
 
@@ -325,6 +326,7 @@ def test_index_events_tracks_event_and_entity_vector_channels(monkeypatch: pytes
         return SimpleNamespace(id=uuid.uuid4(), vector=None, extra_data=None, description=None)
 
     monkeypatch.setattr(indexer_mod.Indexer, "_get_or_create_entity", _fake_get_or_create_entity, raising=True)
+    monkeypatch.setattr(indexer_mod.Indexer, "_load_existing_entities", lambda *_a, **_k: {})
     monkeypatch.setattr(indexer_mod, "KgEventEntity", lambda **kwargs: SimpleNamespace(**kwargs), raising=True)
 
     transitions: list[tuple[str, str, bool, str | None]] = []

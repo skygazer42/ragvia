@@ -24,8 +24,10 @@ from app.models.documents.records import Document, DocumentChunk
 from app.models.identity.workspaces import Tenant, TenantMember
 from app.models.knowledge_graph.enterprise_ontology import (
     EnterpriseOntology,
+    EnterpriseOntologyBindingJob,
     EnterpriseOntologyDataset,
     EnterpriseOntologyDocument,
+    EnterpriseOntologyFunctionCandidate,
     EnterpriseOntologyVersion,
 )
 from app.rag.ingestion.indexing.support import recovery as ingestion_recovery
@@ -53,6 +55,8 @@ def activation(monkeypatch) -> Iterator[tuple[Session, TestClient, Dataset, Ente
         Tenant,
         TenantMember,
         EnterpriseOntology,
+        EnterpriseOntologyBindingJob,
+        EnterpriseOntologyFunctionCandidate,
         EnterpriseOntologyVersion,
         EnterpriseOntologyDataset,
         EnterpriseOntologyDocument,
@@ -283,8 +287,9 @@ def test_dataset_ask_follows_relation_path_by_business_key_and_readable_evidence
     assert restricted["citations"] == [] and second.filename not in restricted["answer"]
     if not live:
         path.reverse()
-        invalid = ask()
-        assert invalid["citations"] == [] and "方向" in invalid["answer"]
+        invalid = client.post(ask_url, json=question)
+        assert invalid.status_code == 502
+        assert invalid.json()["error"] == "ONTOLOGY_PLANNER_INVALID"
 
 
 def _prepare(

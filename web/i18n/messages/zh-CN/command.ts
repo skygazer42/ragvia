@@ -7,7 +7,7 @@ const commandMessages = {
     },
     search: {
       label: '搜索内容或输入问题',
-      placeholder: '搜索、提问，或输入 / 查看指令',
+      placeholder: '搜索文档、数据集或对话',
       empty: '未找到相关结果',
     },
     keyboard: {
@@ -19,7 +19,7 @@ const commandMessages = {
     },
     groups: {
       slash: '快捷指令',
-      keyboardWorkflow: '快捷工作流',
+      keyboardWorkflow: '常用操作',
       viewerShortcuts: '文档查看器快捷键',
       shortcutMap: '快捷键一览',
       navigation: '导航',

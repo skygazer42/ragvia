@@ -276,13 +276,20 @@ it('shows the selected knowledge base coverage and can bind this running version
   client.setQueryData(['enterprise-ontology', 'datasets'], [{ id: 'kb', name: '设备知识库' }])
   client.setQueryData(queryKeys.ontology.datasetBinding('session', 'kb'), other)
   api.documents.mockResolvedValue({ items: [], total: 0 })
-  api.bindDataset.mockResolvedValue({
+  const completed = {
     ...other,
     version_id: version.id,
     ontology_id: version.ontology_id,
     ontology: version.definition.ontology,
     version_number: version.number,
     prepared_document_count: 2,
+  }
+  let finish!: () => void
+  api.bindDataset.mockImplementation((_ontology, _version, _dataset, options) => {
+    options.onProgress({ total: 2, prepared: 1, reused: 1 })
+    return new Promise((resolve) => {
+      finish = () => resolve(completed)
+    })
   })
   api.unbindDataset.mockResolvedValue({ ...other, version_id: null, prepared_document_count: 0 })
   render()
@@ -298,7 +305,15 @@ it('shows the selected knowledge base coverage and can bind this running version
   const button = (label: string) =>
     [...container.querySelectorAll('button')].find((item) => item.textContent === label)!
   await act(async () => button('一键准备并绑定').click())
-  expect(api.bindDataset).toHaveBeenCalledWith('maintenance', version.id, 'kb', { headers: undefined })
+  expect(api.bindDataset).toHaveBeenCalledWith(
+    'maintenance',
+    version.id,
+    'kb',
+    expect.objectContaining({ headers: undefined }),
+  )
+  expect(container.textContent).toContain('已准备 1 / 2 份文档，复用 1 份')
+  expect(container.textContent).toContain('已绑定其他版本 · inspection 版本 4')
+  await act(async () => finish())
   await act(async () => vi.waitFor(() => expect(container.textContent).toContain('已绑定当前版本 · 版本 1')))
   expect(container.textContent).toContain('已覆盖 2 / 2 份文档')
 

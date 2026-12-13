@@ -4,6 +4,7 @@
 'use client'
 
 import {
+  memo,
   useState,
   useRef,
   useEffect,
@@ -14,6 +15,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslations } from 'next-intl'
+import dynamic from 'next/dynamic'
 import {
   ArrowUp,
   ArrowRight,
@@ -29,6 +31,7 @@ import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { useChat } from '@/hooks/use-chat'
 import type { ChatRagConfig } from '@/hooks/chat-stream-payload'
+import type { Message } from '@/types/chat'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
@@ -46,8 +49,6 @@ import { BrandLogo } from '@/components/brand-logo'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { VoiceModeOverlay } from '@/components/chat/voice-mode-overlay'
-import { ConversationSummaryDialog } from '@/components/chat/conversation-summary-dialog'
 import { RagTraceDialog } from '@/components/rag-trace/rag-trace-dialog'
 import getCaretCoordinates from 'textarea-caret'
 import { SlashMenu } from '@/components/chat/slash-menu'
@@ -59,6 +60,13 @@ import { reportClientError } from '@/lib/client-logging'
 import { useDocumentView } from '@/store/document-view'
 import { readClientStorage, writeClientStorage } from '@/lib/client-storage'
 import { getAuthCacheScope, subscribeAuthSession } from '@/lib/auth-storage'
+
+const VoiceModeOverlay = dynamic(() =>
+  import('@/components/chat/voice-mode-overlay').then((mod) => mod.VoiceModeOverlay),
+)
+const ConversationSummaryDialog = dynamic(() =>
+  import('@/components/chat/conversation-summary-dialog').then((mod) => mod.ConversationSummaryDialog),
+)
 
 const SELECT_DEFAULT_VALUE = '__mimirq_default__'
 const DEFAULT_VISIBLE_MESSAGES = 80
@@ -127,6 +135,7 @@ export function ChatArea({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const advancedRetrievalModeRef = useRef<HTMLDivElement>(null)
   const autoScrollRef = useRef(true)
+  const lastConversationRef = useRef<string | undefined>(undefined)
   const [isNearBottom, setIsNearBottom] = useState(true)
   const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null)
   const scrollRafRef = useRef<number | null>(null)
@@ -155,6 +164,7 @@ export function ChatArea({
   const promptTemplatesQuery = useQuery({
     queryKey: queryKeys.prompts.list({ scope: 'all', ...CHAT_PROMPT_TEMPLATE_PARAMS }),
     queryFn: ({ signal }) => promptTemplateApi.listAll(CHAT_PROMPT_TEMPLATE_PARAMS, { signal }),
+    enabled: showRagSettings,
     staleTime: 60_000,
   })
 
@@ -464,10 +474,17 @@ export function ChatArea({
     updateAutoScroll()
   }, [visibleCount, updateAutoScroll])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const changed = lastConversationRef.current !== conversationId
+    lastConversationRef.current = conversationId
     if (messages.length === 0) return
+    if (changed && conversationId === initialConversationId) {
+      autoScrollRef.current = true
+      messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+      return
+    }
     scheduleScrollToBottom('smooth')
-  }, [messages.length, scheduleScrollToBottom])
+  }, [conversationId, initialConversationId, messages.length, scheduleScrollToBottom])
 
   useEffect(() => {
     if (!currentResponse) return
@@ -522,7 +539,6 @@ export function ChatArea({
         : selectedDatasetId
 
   const hiddenCount = Math.max(0, messages.length - visibleCount)
-  const visibleMessages = useMemo(() => messages.slice(-visibleCount), [messages, visibleCount])
 
   const submitMessage = useCallback(
     (nextMessage: string) => {
@@ -693,20 +709,7 @@ export function ChatArea({
           )}
 
           <div className="space-y-7">
-            {visibleMessages.map((message) => (
-              <div
-                key={message.id}
-                data-chat-message-id={message.id}
-                tabIndex={-1}
-                className={cn(
-                  'rounded-3xl outline-none transition-shadow duration-300 motion-reduce:transition-none',
-                  focusedMessageId === message.id &&
-                    'ring-2 ring-primary/35 ring-offset-2 ring-offset-background shadow-lg shadow-primary/10',
-                )}
-              >
-                <ChatMessageItem message={message} />
-              </div>
-            ))}
+            <ChatHistory messages={messages} visibleCount={visibleCount} focusedMessageId={focusedMessageId} />
 
             {isLoading && (currentResponse || (currentSteps && currentSteps.length > 0)) && (
               <ChatMessageItem
@@ -1195,21 +1198,19 @@ export function ChatArea({
 
       <SlashMenu open={slashOpen} onOpenChange={setSlashOpen} onSelect={handleSlashSelect} position={slashPos} />
 
-      <VoiceModeOverlay
-        isOpen={voiceModeOpen}
-        onClose={() => setVoiceModeOpen(false)}
-        onSend={(text) => {
-          if (submitMessage(text)) {
-            setVoiceModeOpen(false)
-          }
-        }}
-      />
+      {voiceModeOpen && (
+        <VoiceModeOverlay
+          isOpen
+          onClose={() => setVoiceModeOpen(false)}
+          onSend={(text) => {
+            if (submitMessage(text)) setVoiceModeOpen(false)
+          }}
+        />
+      )}
 
-      <ConversationSummaryDialog
-        open={summaryDialogOpen}
-        onOpenChange={setSummaryDialogOpen}
-        conversationId={conversationId}
-      />
+      {summaryDialogOpen && (
+        <ConversationSummaryDialog open onOpenChange={setSummaryDialogOpen} conversationId={conversationId} />
+      )}
       <RagTraceDialog
         open={traceDialogOpen}
         onOpenChange={setTraceDialogOpen}
@@ -1218,6 +1219,27 @@ export function ChatArea({
     </div>
   )
 }
+
+const ChatHistory = memo(function ChatHistory({
+  messages,
+  visibleCount,
+  focusedMessageId,
+}: Readonly<{ messages: readonly Message[]; visibleCount: number; focusedMessageId: string | null }>) {
+  return messages.slice(-visibleCount).map((message) => (
+    <div
+      key={message.id}
+      data-chat-message-id={message.id}
+      tabIndex={-1}
+      className={cn(
+        'rounded-3xl outline-none transition-shadow duration-300 motion-reduce:transition-none',
+        focusedMessageId === message.id &&
+          'ring-2 ring-primary/35 ring-offset-2 ring-offset-background shadow-lg shadow-primary/10',
+      )}
+    >
+      <ChatMessageItem message={message} />
+    </div>
+  ))
+})
 
 function RetrievalSettingToggle({
   id,

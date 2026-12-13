@@ -22,6 +22,7 @@ from app.rag.kg.enterprise_ontology.documents import (
     ManualGraph,
     content_hash,
     load_document_chunks,
+    preview_is_current,
     read_evidence_row,
     span_matches,
     stored_previews,
@@ -170,7 +171,7 @@ def document_graph(
     row = read_evidence_row(db, document, version.id, pipeline, refresh=edit is not None)
     stored = stored_previews(row)
     by_id = {item.chunk_id: item for item in stored if item.document_id == document_id}
-    candidates = [chunk for chunk in chunks if chunk.id in by_id]
+    candidates = [chunk for chunk in chunks if chunk.id in by_id and preview_is_current(by_id[chunk.id], chunk)]
     if not candidates:
         raise HTTPException(status_code=404, detail="当前文档没有本体证据")
     if chunk_id is None:

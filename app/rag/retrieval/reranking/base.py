@@ -25,7 +25,7 @@ import httpx
 import numpy as np
 
 from app.infrastructure.config import settings
-from app.infrastructure.http.environment import httpx_trust_env
+from app.infrastructure.http.client import get_http_client_pool
 from app.infrastructure.runtime.async_bridge import run_blocking_in_thread
 from app.rag.retrieval.reranking.types import RerankCandidate, RerankResult
 from app.services.observability.metrics_log import log_metrics
@@ -311,23 +311,23 @@ class APIReranker(BaseReranker):
     def _sync_request_result(
         self,
         *,
-        client: httpx.Client | None,
+        client: httpx.Client,
         query: str,
         batch_docs: list[str],
         max_length: int,
         timeout_sec: float,
-        trust_env: bool,
     ) -> dict[str, Any]:
         self._rate_limit_sync()
         payload = self._build_payload(query, batch_docs, max_length)
-        if client is not None:
-            response = client.post(self.url, json=payload)
+        request = client.build_request("POST", self.url, json=payload, headers=self.headers, timeout=timeout_sec)
+        # A borrowed transport must not carry another credential's provider cookie.
+        request.headers.pop("Cookie", None)
+        response = client.send(request, follow_redirects=False)
+        try:
             response.raise_for_status()
             return response.json()
-        with httpx.Client(headers=self.headers, timeout=timeout_sec, trust_env=trust_env) as local_client:
-            response = local_client.post(self.url, json=payload)
-            response.raise_for_status()
-            return response.json()
+        finally:
+            response.close()
 
     def _scores_from_result(self, result: dict[str, Any], *, document_count: int) -> list[float]:
         scores = [0.0] * document_count
@@ -358,9 +358,8 @@ class APIReranker(BaseReranker):
         query: str,
         batch_docs: list[str],
         max_length: int,
-        client: httpx.Client | None,
+        client: httpx.Client,
         timeout_sec: float,
-        trust_env: bool,
         max_retries: int,
         backoff: float,
     ) -> list[float]:
@@ -372,7 +371,6 @@ class APIReranker(BaseReranker):
                     batch_docs=batch_docs,
                     max_length=max_length,
                     timeout_sec=timeout_sec,
-                    trust_env=trust_env,
                 )
                 return self._scores_from_result(result, document_count=len(batch_docs))
             except Exception as exc:  # noqa: BLE001
@@ -697,26 +695,24 @@ class APIReranker(BaseReranker):
         max_retries = max(0, int(settings.RERANKER_API_MAX_RETRIES))
         backoff = max(0.0, float(settings.RERANKER_API_RETRY_BACKOFF_SEC))
         max_concurrency = int(settings.RERANKER_API_MAX_CONCURRENCY)
-        trust_env = httpx_trust_env(logger=logger)
         batches = self._document_batches(documents, batch_size=batch_size)
 
         try:
+            client = get_http_client_pool().get_external_sync_client()
             all_scores: list[float] = []
             if max_concurrency <= 1 or len(batches) <= 1:
-                with httpx.Client(headers=self.headers, timeout=timeout_sec, trust_env=trust_env) as client:
-                    for _, batch_docs in batches:
-                        all_scores.extend(
-                            self._sync_retry_batch(
-                                query=query,
-                                batch_docs=batch_docs,
-                                max_length=max_length,
-                                client=client,
-                                timeout_sec=timeout_sec,
-                                trust_env=trust_env,
-                                max_retries=max_retries,
-                                backoff=backoff,
-                            )
+                for _, batch_docs in batches:
+                    all_scores.extend(
+                        self._sync_retry_batch(
+                            query=query,
+                            batch_docs=batch_docs,
+                            max_length=max_length,
+                            client=client,
+                            timeout_sec=timeout_sec,
+                            max_retries=max_retries,
+                            backoff=backoff,
                         )
+                    )
             else:
                 import concurrent.futures
 
@@ -728,9 +724,8 @@ class APIReranker(BaseReranker):
                             query=query,
                             batch_docs=batch,
                             max_length=max_length,
-                            client=None,
+                            client=client,
                             timeout_sec=timeout_sec,
-                            trust_env=trust_env,
                             max_retries=max_retries,
                             backoff=backoff,
                         ): idx

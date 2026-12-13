@@ -33,10 +33,10 @@ def _eligible_paragraph_signature(
 ) -> str | None:
     if not paragraph.strip():
         return None
-    if _HEADING_RE.search(paragraph) or _TABLE_ROW_RE.search(paragraph):
+    if ("#" in paragraph and _HEADING_RE.search(paragraph)) or ("|" in paragraph and _TABLE_ROW_RE.search(paragraph)):
         return None
     # The whole document is normalized before it is split into paragraphs.
-    sig = re.sub(r"\s+", " ", paragraph.strip()).casefold()
+    sig = " ".join(paragraph.split()).casefold()
     if len(sig) < min_chars:
         return None
     if max_chars and len(sig) > max_chars:
@@ -77,7 +77,7 @@ def drop_duplicate_paragraphs(
     signatures: list[str | None] = []
     in_code = False
     for paragraph in paragraphs:
-        fence_count = sum(1 for _ in _CODE_FENCE_RE.finditer(paragraph))
+        fence_count = len(_CODE_FENCE_RE.findall(paragraph)) if "```" in paragraph else 0
         if in_code or fence_count:
             signatures.append(None)
             if fence_count % 2:

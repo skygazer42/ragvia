@@ -33,6 +33,8 @@ def test_expand_dev_cors_origins_adds_local_aliases_without_touching_remote_orig
 @pytest.mark.asyncio
 async def test_lifespan_preserves_startup_and_shutdown_order(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import app.main as main_module
+    from app.rag.retrieval.reranking import factory as reranker_factory
+    from app.rag.runtime import engine as rag_engine
     from app.services.dify import warmup as dify_warmup
 
     events: list[str] = []
@@ -99,8 +101,8 @@ async def test_lifespan_preserves_startup_and_shutdown_order(monkeypatch: pytest
     ):
         monkeypatch.setattr(main_module, name, shutdown_recorder(name))
     monkeypatch.setattr(main_module, "close_tracing", lambda: events.append("close_tracing"))
-    monkeypatch.setattr(main_module, "reset_rag_engine", lambda: events.append("reset_rag_engine"))
-    monkeypatch.setattr(main_module, "reset_reranker_caches", lambda: events.append("reset_reranker_caches"))
+    monkeypatch.setattr(rag_engine, "reset_rag_engine", lambda: events.append("reset_rag_engine"))
+    monkeypatch.setattr(reranker_factory, "reset_reranker_caches", lambda: events.append("reset_reranker_caches"))
     monkeypatch.setattr(main_module.engine, "dispose", lambda: events.append("dispose"), raising=True)
     monkeypatch.setattr(main_module, "shutdown_otel", lambda: events.append("shutdown_otel"), raising=True)
     monkeypatch.setattr(

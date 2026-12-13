@@ -120,7 +120,7 @@ def test_adapter_add_vectors_with_embeddings_batches_upsert_and_strips_reserved_
     assert collection.upsert_calls[0][0][0] == ["vec-1"]
     assert collection.upsert_calls[0][0][1] == ["alpha"]
     assert collection.upsert_calls[0][1] == 7.0
-    assert collection.flush_calls == 1
+    assert collection.flush_calls == 0
 
 
 def test_vector_store_add_documents_uses_adaptive_batches_and_maps_metadata_aliases(

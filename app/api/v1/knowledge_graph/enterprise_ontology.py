@@ -5,13 +5,15 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Path, Response
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import bind_edo_authorization, get_current_account_id, get_tenant_id
 from app.api.schemas.knowledge_graph import (
+    DatasetOntologyBindJob,
     DatasetOntologyBindResult,
     DatasetOntologyView,
     OntologyKnowledgeAnswer,
@@ -32,10 +34,20 @@ from app.api.schemas.knowledge_graph.enterprise_ontology import (
     OntologyVersionView,
     SamplePreviewSource,
 )
+from app.api.schemas.knowledge_graph.function_candidates import (
+    FunctionCandidateGenerate,
+    FunctionCandidateReview,
+    FunctionCandidateTestRequest,
+    FunctionCandidateUpdate,
+    FunctionCandidateView,
+)
 from app.infrastructure.database.connection import get_db
-from app.infrastructure.security.roles import UserRoles
 from app.models.documents.records import DocumentChunk
-from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntology, EnterpriseOntologyVersion
+from app.models.knowledge_graph.enterprise_ontology import (
+    EnterpriseOntology,
+    EnterpriseOntologyFunctionCandidate,
+    EnterpriseOntologyVersion,
+)
 from app.rag.kg.enterprise_ontology.action_workflows import (
     WorkflowInput,
     WorkflowOperation,
@@ -60,6 +72,15 @@ from app.rag.kg.enterprise_ontology.activation import (
     switch_dataset_version,
 )
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
+from app.rag.kg.enterprise_ontology.binding_jobs import (
+    BindingTarget,
+    read_binding_job,
+    run_binding_job,
+    start_binding,
+)
+from app.rag.kg.enterprise_ontology.binding_jobs import (
+    require_editor as _require_editor,
+)
 from app.rag.kg.enterprise_ontology.consumption import OntologyAnswer, OntologyQuestion, answer_ontology_question
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, load_ontology_definition
 from app.rag.kg.enterprise_ontology.documents import (
@@ -76,6 +97,17 @@ from app.rag.kg.enterprise_ontology.drafts import (
     render_draft,
     reopen_draft_document,
     save_draft_document,
+)
+from app.rag.kg.enterprise_ontology.function_candidates import (
+    FunctionCandidateProposal,
+    can_read_candidate_tests,
+    candidate_is_stale,
+    edit_function_candidate,
+    generate_function_candidate,
+    get_function_candidate,
+    list_function_candidates,
+    review_apply_function_candidate,
+    test_function_candidate,
 )
 from app.rag.kg.enterprise_ontology.graph_edits import document_graph
 from app.rag.kg.enterprise_ontology.metadata import (
@@ -115,6 +147,7 @@ from app.rag.kg.enterprise_ontology.versions import (
     list_ontologies,
     list_versions,
     publish_version,
+    require_published_release,
     update_draft,
 )
 from app.rag.llm.factory import create_llm_client
@@ -169,21 +202,20 @@ async def create_document_draft_route(
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> DocumentDraftView:
     ensure_member(db, tenant_id, account_id)
-    version = _require_version(db, _require_workspace(db, tenant_id, ontology_id), version_id)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
     definition = OntologyDefinition.model_validate(version.definition)
     template = definition.document_templates.get(request.template_id)
     if template is None:
         raise HTTPException(status_code=404, detail="Ontology document template not found")
-    async with aclosing(await create_llm_client()) as llm_client:
-        answer = await answer_ontology_question(
-            db,
-            definition=definition,
-            version_id=version.id,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            request=request.question,
-            llm_client=llm_client,
-        )
+    answer = await answer_ontology_question(
+        db,
+        definition=definition,
+        version_id=version.id,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        request=request.question,
+        llm_client=create_llm_client,
+    )
     try:
         content = render_draft(template, answer, request.manual_fields)
     except ValueError as exc:
@@ -198,7 +230,7 @@ def _read_document_draft(
     db: Session, tenant_id: UUID, account_id: str, ontology_id: UUID, version_id: UUID, draft_id: UUID
 ) -> DocumentDraftView:
     ensure_member(db, tenant_id, account_id)
-    version = _require_version(db, _require_workspace(db, tenant_id, ontology_id), version_id)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
     row = find_draft_document(db, tenant_id=tenant_id, account_id=account_id, draft_id=draft_id, version_id=version_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Ontology document draft not found")
@@ -238,13 +270,6 @@ def export_document_draft_route(
     )
 
 
-def _require_editor(db: Session, tenant_id: UUID, account_id: str, *, publish: bool = False) -> None:
-    member = ensure_member(db, tenant_id, account_id)
-    roles = UserRoles.ADMIN_ROLES if publish else UserRoles.EDIT_ROLES
-    if member.role.lower() not in roles:
-        raise HTTPException(status_code=403, detail="No ontology management permission")
-
-
 def _require_workspace(db: Session, tenant_id: UUID, ontology_id: UUID) -> EnterpriseOntology:
     workspace = get_ontology(db, tenant_id, ontology_id)
     if workspace is None:
@@ -257,6 +282,182 @@ def _require_version(db: Session, workspace: EnterpriseOntology, version_id: UUI
     if version is None:
         raise HTTPException(status_code=404, detail="Ontology release not found")
     return version
+
+
+def _candidate_view(
+    row: EnterpriseOntologyFunctionCandidate, workspace: EnterpriseOntology, *, include_tests: bool = True
+) -> FunctionCandidateView:
+    return FunctionCandidateView(
+        **row.proposal,
+        id=row.id,
+        ontology_id=row.ontology_id,
+        draft_revision=row.draft_revision,
+        candidate_revision=row.candidate_revision,
+        requirement=row.requirement,
+        stale=candidate_is_stale(row, workspace),
+        test_run=row.test_run if include_tests else None,
+        test_run_restricted=row.test_run is not None and not include_tests,
+        reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
+        applied_revision=row.applied_revision,
+    )
+
+
+def _require_candidate(
+    db: Session, workspace: EnterpriseOntology, candidate_id: UUID
+) -> EnterpriseOntologyFunctionCandidate:
+    candidate = get_function_candidate(db, workspace, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="Function candidate not found")
+    return candidate
+
+
+@router.get("/{ontology_id}/function-candidates", response_model=list[FunctionCandidateView])
+def list_function_candidates_route(
+    ontology_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> list[FunctionCandidateView]:
+    _require_editor(db, tenant_id, account_id)
+    workspace = _require_workspace(db, tenant_id, ontology_id)
+    return [
+        _candidate_view(
+            row, workspace, include_tests=can_read_candidate_tests(db, workspace, row, account_id=account_id)
+        )
+        for row in list_function_candidates(db, workspace)
+    ]
+
+
+@router.post("/{ontology_id}/function-candidates/generate", response_model=FunctionCandidateView, status_code=201)
+async def generate_function_candidate_route(
+    ontology_id: UUID,
+    request: FunctionCandidateGenerate,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> FunctionCandidateView:
+    _require_editor(db, tenant_id, account_id)
+    workspace = _require_workspace(db, tenant_id, ontology_id)
+    try:
+        async with aclosing(await create_llm_client()) as llm_client:
+            row = await generate_function_candidate(
+                db,
+                workspace,
+                expected_revision=request.expected_revision,
+                requirement=request.requirement,
+                version_id=request.version_id,
+                account_id=account_id,
+                llm_client=llm_client,
+            )
+        return _candidate_view(row, workspace)
+    except StaleDraftError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.put("/{ontology_id}/function-candidates/{candidate_id}", response_model=FunctionCandidateView)
+def edit_function_candidate_route(
+    ontology_id: UUID,
+    candidate_id: UUID,
+    request: FunctionCandidateUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> FunctionCandidateView:
+    _require_editor(db, tenant_id, account_id)
+    workspace = _require_workspace(db, tenant_id, ontology_id)
+    row = _require_candidate(db, workspace, candidate_id)
+    try:
+        row = edit_function_candidate(
+            db,
+            workspace,
+            row,
+            expected_revision=request.expected_revision,
+            candidate_revision=request.candidate_revision,
+            proposal=FunctionCandidateProposal.model_validate(
+                request.model_dump(exclude={"expected_revision", "candidate_revision"})
+            ),
+        )
+        return _candidate_view(row, workspace)
+    except StaleDraftError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/{ontology_id}/function-candidates/{candidate_id}/tests", response_model=FunctionCandidateView)
+def test_function_candidate_route(
+    ontology_id: UUID,
+    candidate_id: UUID,
+    request: FunctionCandidateTestRequest,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> FunctionCandidateView:
+    _require_editor(db, tenant_id, account_id)
+    workspace = _require_workspace(db, tenant_id, ontology_id)
+    row = _require_candidate(db, workspace, candidate_id)
+    try:
+        row = test_function_candidate(
+            db,
+            workspace,
+            row,
+            expected_revision=request.expected_revision,
+            candidate_revision=request.candidate_revision,
+            cases=request.cases,
+            account_id=account_id,
+        )
+        return _candidate_view(row, workspace)
+    except StaleDraftError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.post("/{ontology_id}/function-candidates/{candidate_id}/review-apply", response_model=OntologyDraftView)
+def review_apply_function_candidate_route(
+    ontology_id: UUID,
+    candidate_id: UUID,
+    request: FunctionCandidateReview,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> EnterpriseOntology:
+    _require_editor(db, tenant_id, account_id)
+    workspace = _require_workspace(db, tenant_id, ontology_id)
+    row = _require_candidate(db, workspace, candidate_id)
+    try:
+        return review_apply_function_candidate(
+            db,
+            workspace,
+            row,
+            expected_revision=request.expected_revision,
+            candidate_revision=request.candidate_revision,
+            account_id=account_id,
+        )
+    except StaleDraftError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 def _read_question_skill(
@@ -319,9 +520,7 @@ def validate_definition(
     try:
         return load_ontology_definition(request.content, format=request.format)
     except ValidationError as exc:
-        raise HTTPException(
-            status_code=422, detail=exc.errors(include_input=False, include_context=False, include_url=False)
-        ) from exc
+        raise RequestValidationError(exc.errors(include_input=False, include_context=False, include_url=False)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -501,8 +700,7 @@ def query_metric_route(
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> MetricResult:
     ensure_member(db, tenant_id, account_id)
-    workspace = _require_workspace(db, tenant_id, ontology_id)
-    version = _require_version(db, workspace, version_id)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
     try:
         return evaluate_snapshot_metric(
             db,
@@ -522,7 +720,7 @@ def _readable_definition(
     db: Session, tenant_id: UUID, account_id: str, ontology_id: UUID, version_id: UUID
 ) -> OntologyDefinition:
     ensure_member(db, tenant_id, account_id)
-    version = _require_version(db, _require_workspace(db, tenant_id, ontology_id), version_id)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
     return OntologyDefinition.model_validate(version.definition)
 
 
@@ -779,7 +977,7 @@ async def prepare_document_route(
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyDocumentView:
     _require_editor(db, tenant_id, account_id)
-    version = _require_version(db, _require_workspace(db, tenant_id, ontology_id), version_id)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
     doc, selected, chunks = load_document_chunks(db, tenant_id, account_id, request.document_id, request.pipeline_hash)
     if doc.dataset_id is None:
         raise HTTPException(status_code=422, detail="Ontology documents must belong to a dataset")
@@ -908,6 +1106,44 @@ def activate_dataset_route(
         raise HTTPException(status_code=409, detail="Ontology version has unavailable data bindings")
     row = switch_dataset_version(db, dataset, workspace, version, account_id=account_id)
     return DatasetOntologyView(dataset_id=row.dataset_id, version_id=row.version_id)
+
+
+@router.post(
+    "/{ontology_id}/versions/{version_id}/datasets/{dataset_id}/bind-jobs",
+    response_model=DatasetOntologyBindJob,
+    status_code=202,
+)
+def start_binding_job_route(
+    ontology_id: UUID,
+    version_id: UUID,
+    dataset_id: UUID,
+    background_tasks: BackgroundTasks,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> DatasetOntologyBindJob:
+    target = BindingTarget(tenant_id, account_id, ontology_id, version_id, dataset_id)
+    job, started, previous = start_binding(db, target)
+    if started:
+        background_tasks.add_task(run_binding_job, db.get_bind().engine, target, job.id, previous)
+    return DatasetOntologyBindJob.model_validate(job, from_attributes=True)
+
+
+@router.get(
+    "/{ontology_id}/versions/{version_id}/datasets/{dataset_id}/bind-jobs/{job_id}",
+    response_model=DatasetOntologyBindJob,
+)
+def read_binding_job_route(
+    ontology_id: UUID,
+    version_id: UUID,
+    dataset_id: UUID,
+    job_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> DatasetOntologyBindJob:
+    target = BindingTarget(tenant_id, account_id, ontology_id, version_id, dataset_id)
+    return DatasetOntologyBindJob.model_validate(read_binding_job(db, target, job_id), from_attributes=True)
 
 
 @router.post(
@@ -1053,17 +1289,16 @@ async def ask_ontology_route(
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
     ensure_member(db, tenant_id, account_id)
-    version = _require_version(db, _require_workspace(db, tenant_id, ontology_id), version_id)
-    async with aclosing(await create_llm_client()) as llm_client:
-        return await answer_ontology_question(
-            db,
-            definition=OntologyDefinition.model_validate(version.definition),
-            version_id=version.id,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            request=request,
-            llm_client=llm_client,
-        )
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
+    return await answer_ontology_question(
+        db,
+        definition=OntologyDefinition.model_validate(version.definition),
+        version_id=version.id,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        request=request,
+        llm_client=create_llm_client,
+    )
 
 
 @router.post("/datasets/{dataset_id}/ask", response_model=OntologyAnswer)
@@ -1080,16 +1315,15 @@ async def ask_dataset_ontology_route(
     if version is None:
         raise HTTPException(status_code=404, detail="知识库没有启用企业本体")
     scoped = request.model_copy(update={"dataset_ids": list(dict.fromkeys([dataset_id, *request.dataset_ids]))})
-    async with aclosing(await create_llm_client()) as llm_client:
-        return await answer_ontology_question(
-            db,
-            definition=OntologyDefinition.model_validate(version.definition),
-            version_id=version.id,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            request=scoped,
-            llm_client=llm_client,
-        )
+    return await answer_ontology_question(
+        db,
+        definition=OntologyDefinition.model_validate(version.definition),
+        version_id=version.id,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        request=scoped,
+        llm_client=create_llm_client,
+    )
 
 
 @router.post("/ask", response_model=OntologyAnswer)

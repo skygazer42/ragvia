@@ -1,6 +1,7 @@
 """Public HTTP contracts for knowledge graph operations."""
 
 from app.api.schemas.knowledge_graph.enterprise_ontology import (
+    DatasetOntologyBindJob,
     DatasetOntologyBindResult,
     DatasetOntologyView,
     OntologyDocumentGraph,
@@ -18,6 +19,13 @@ from app.api.schemas.knowledge_graph.enterprise_ontology import (
     OntologySkillPackageView,
     OntologySkillSummary,
     OntologyVersionView,
+)
+from app.api.schemas.knowledge_graph.function_candidates import (
+    FunctionCandidateGenerate,
+    FunctionCandidateReview,
+    FunctionCandidateTestRequest,
+    FunctionCandidateUpdate,
+    FunctionCandidateView,
 )
 from app.api.schemas.knowledge_graph.graph import (
     KGDeleteResponse,
@@ -65,6 +73,12 @@ from app.api.schemas.knowledge_graph.graph import (
 )
 
 __all__ = [
+    "FunctionCandidateGenerate",
+    "FunctionCandidateReview",
+    "FunctionCandidateTestRequest",
+    "FunctionCandidateUpdate",
+    "FunctionCandidateView",
+    "DatasetOntologyBindJob",
     "DatasetOntologyBindResult",
     "DatasetOntologyView",
     "OntologyKnowledgeAnswer",

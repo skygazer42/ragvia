@@ -381,7 +381,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     ratingSending: boolean
     expertAction: 'evidence' | 'regression' | null
   }>({ active: true, ratingSending: false, expertAction: null })
-  const { openDocument } = useDocumentView()
+  const openDocument = useDocumentView((state) => state.openDocument)
   const streamingLayoutTransition = reduceMotion
     ? { duration: 0 }
     : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const }
@@ -481,7 +481,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     return value === undefined ? [] : [{ name, value }]
   })
 
-  const citationRows = getCitationRows(message.citations)
+  const citationRows = useMemo(() => getCitationRows(message.citations), [message.citations])
   const citationPreviewRows = citationRows.slice(0, 2)
   const sourcesExpanded = expandedSourcesMessageId === message.id
   const historyCitationRows = sourcesExpanded ? citationRows : citationRows.slice(0, 3)
@@ -803,9 +803,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               ))}
             <span
               className={
-                variant !== 'minimal'
-                  ? 'text-sm font-medium text-foreground'
-                  : 'text-xs font-medium text-foreground/80'
+                variant !== 'minimal' ? 'text-sm font-medium text-foreground' : 'text-xs font-medium text-foreground/80'
               }
             >
               {BRAND_NAME}
@@ -850,9 +848,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-primary/75">
-                      {isStreaming ? '正在处理' : '处理记录'}
-                    </span>
+                    <span className="text-xs font-bold text-primary/75">{isStreaming ? '正在处理' : '处理记录'}</span>
                     <span className="rounded-full border border-primary/15 bg-background/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       {stepCount} 步
                     </span>
@@ -1191,9 +1187,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
             {!isHistory && citationPreviewRows.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-bold uppercase text-muted-foreground/80">
-                  来源速览
-                </div>
+                <div className="text-xs font-bold uppercase text-muted-foreground/80">来源速览</div>
                 <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
                   {citationPreviewRows.map(({ citation, key }, idx) => {
                     return (
@@ -1336,9 +1330,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               )}
             >
               <div>
-                <div className="text-xs font-bold uppercase text-muted-foreground/80">
-                  来源与证据
-                </div>
+                <div className="text-xs font-bold uppercase text-muted-foreground/80">来源与证据</div>
                 <div className="mt-1 text-xs text-muted-foreground">
                   {citationRows.length ? `${citationRows.length} 条来源` : '暂无引用来源'}
                   {claimEvidenceCount > 0 ? ` · ${claimEvidenceCount} 条结论证据` : ''}
@@ -1364,9 +1356,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               {claimEvidenceCount > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-bold uppercase text-muted-foreground/80">
-                      结论证据
-                    </div>
+                    <div className="text-xs font-bold uppercase text-muted-foreground/80">结论证据</div>
                     <div className="text-xs text-muted-foreground">{claimEvidenceCount} 条</div>
                   </div>
                   <div className="space-y-3">
@@ -1524,9 +1514,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-1">
                         <div className="text-xs font-medium text-foreground">已写入 expert loop</div>
-                        <div className="text-xs text-muted-foreground font-mono">
-                          feedback_id={feedbackRecord.id}
-                        </div>
+                        <div className="text-xs text-muted-foreground font-mono">feedback_id={feedbackRecord.id}</div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
@@ -1583,7 +1571,7 @@ const CitationCard = memo(function CitationCard({
   citation,
   index,
 }: Readonly<{ messageId: string; citation: Citation; index: number }>) {
-  const { openDocument } = useDocumentView()
+  const openDocument = useDocumentView((state) => state.openDocument)
   const [viewerOpen, setViewerOpen] = useState(false)
   const prefetchedRef = useRef(false)
   const imgUrl = (() => {
@@ -1720,12 +1708,9 @@ const CitationCard = memo(function CitationCard({
           </div>
         )}
       </div>
-      <EvidenceViewerDialog
-        open={viewerOpen}
-        onOpenChange={setViewerOpen}
-        citation={viewerOpen ? citation : null}
-        sourceContext={sourceContext}
-      />
+      {viewerOpen && (
+        <EvidenceViewerDialog open onOpenChange={setViewerOpen} citation={citation} sourceContext={sourceContext} />
+      )}
     </>
   )
 })

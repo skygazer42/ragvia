@@ -27,6 +27,7 @@ import {
   Workflow,
   Keyboard,
   CornerDownLeft,
+  X,
 } from '@/components/icons'
 import { useTheme } from 'next-themes'
 import { useTranslations } from 'next-intl'
@@ -248,89 +249,24 @@ function matchesSearchNeedle(values: readonly string[], needle: string): boolean
 }
 
 export function CommandMenu() {
-  const [query, setQuery] = React.useState('')
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = React.useState('')
   const [pendingChordPrefix, setPendingChordPrefix] = React.useState<string | null>(null)
   const [showShortcutHelp, setShowShortcutHelp] = React.useState(false)
   const chordTimerRef = React.useRef<number | null>(null)
   const router = useRouter()
   const pathname = usePathname()
-  const { setTheme } = useTheme()
   const t = useTranslations('CommandMenu')
   const open = useCommandMenuState((state) => state.open)
   const setOpen = useCommandMenuState((state) => state.setOpen)
   const toggleOpen = useCommandMenuState((state) => state.toggle)
-  const { lastOpenedTarget, openDocument, reopenLastDocument } = useDocumentView()
+  const hasResumeTarget = useDocumentView((state) => Boolean(state.lastOpenedTarget?.documentId))
+  const reopenLastDocument = useDocumentView((state) => state.reopenLastDocument)
   const tenantAccess = useTenantAccess({ enabled: !pathname.startsWith('/auth') })
-  const canReadSettings = tenantAccessAllows(tenantAccess.data, TENANT_PERMISSIONS.SETTINGS_READ)
   const canReadObservability = tenantAccessAllows(tenantAccess.data, TENANT_PERMISSIONS.OBSERVABILITY_READ)
-  const canReadUsage = tenantAccessAllows(tenantAccess.data, TENANT_PERMISSIONS.USAGE_READ)
-  const currentViewPrompt = React.useMemo(() => buildCurrentViewPrompt(pathname, t), [pathname, t])
-  const trimmedQuery = query.trim().slice(0, COMMAND_MENU_SEARCH_MAX_LENGTH)
-  const isSlashMode = trimmedQuery.startsWith('/')
-  const slashNeedle = trimmedQuery.slice(1).toLowerCase()
-  const isShortcutHelpQuery = trimmedQuery === '?'
-  const shouldShowShortcutReference = (trimmedQuery.length === 0 && showShortcutHelp) || isShortcutHelpQuery
-  const hasTypedSearchQuery = trimmedQuery.length >= 2 && !isSlashMode
-  const isTypedSearchActive = open && hasTypedSearchQuery
-  const isSearchDebouncing = isTypedSearchActive && debouncedSearchQuery !== trimmedQuery
-  const showBaseCommandGroups = !hasTypedSearchQuery && !isSlashMode
-  const hasResumeTarget = Boolean(lastOpenedTarget?.documentId)
   const canShowNavigationModule = React.useCallback(
     (moduleKey?: AdminControlledNavigationModule) =>
       canShowAdminControlledNavigationModule(tenantAccess.data, moduleKey),
     [tenantAccess.data],
   )
-
-  const documentSearchParams = React.useMemo(
-    () => ({
-      q: debouncedSearchQuery,
-      limit: COMMAND_MENU_DOCUMENT_SEARCH_LIMIT,
-      order_by: 'created_at' as const,
-      order_dir: 'desc' as const,
-    }),
-    [debouncedSearchQuery],
-  )
-
-  const documentSearchQuery = useQuery({
-    queryKey: queryKeys.documents.list(documentSearchParams),
-    queryFn: ({ signal }) => documentApi.list(documentSearchParams, { signal }),
-    select: (response) => response.items,
-    enabled: isTypedSearchActive && Boolean(debouncedSearchQuery),
-    staleTime: 30_000,
-  })
-
-  const datasetSearchParams = React.useMemo(
-    () => ({ q: debouncedSearchQuery, limit: COMMAND_MENU_ENTITY_SEARCH_LIMIT }),
-    [debouncedSearchQuery],
-  )
-  const datasetSearchQuery = useQuery({
-    queryKey: queryKeys.datasets.list(datasetSearchParams),
-    queryFn: ({ signal }) => datasetApi.list(datasetSearchParams, { signal }),
-    select: (response) => response.items,
-    enabled: isTypedSearchActive && Boolean(debouncedSearchQuery),
-    staleTime: 60_000,
-  })
-
-  const conversationSearchParams = React.useMemo(
-    () => ({ q: debouncedSearchQuery, limit: COMMAND_MENU_ENTITY_SEARCH_LIMIT }),
-    [debouncedSearchQuery],
-  )
-  const conversationSearchQuery = useQuery({
-    queryKey: queryKeys.chat.conversations(conversationSearchParams),
-    queryFn: ({ signal }) => chatApi.listConversations(conversationSearchParams, { signal }),
-    select: (response) => response.items,
-    enabled: isTypedSearchActive && Boolean(debouncedSearchQuery),
-    staleTime: 30_000,
-  })
-
-  const docResults = debouncedSearchQuery ? (documentSearchQuery.data ?? []) : []
-  const datasetResults = debouncedSearchQuery ? (datasetSearchQuery.data ?? []) : []
-  const conversationResults = debouncedSearchQuery ? (conversationSearchQuery.data ?? []) : []
-  const docLoading = isSearchDebouncing || (Boolean(debouncedSearchQuery) && documentSearchQuery.isFetching)
-  const datasetLoading = isSearchDebouncing || (Boolean(debouncedSearchQuery) && datasetSearchQuery.isFetching)
-  const conversationLoading =
-    isSearchDebouncing || (Boolean(debouncedSearchQuery) && conversationSearchQuery.isFetching)
 
   const resumeLastDocumentContext = React.useCallback(() => {
     if (!hasResumeTarget) return
@@ -365,36 +301,6 @@ export function CommandMenu() {
     window.addEventListener(AUTH_SCOPE_CHANGED_EVENT, closeForAuthScope)
     return () => window.removeEventListener(AUTH_SCOPE_CHANGED_EVENT, closeForAuthScope)
   }, [clearPendingChord, setOpen])
-
-  React.useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setShowShortcutHelp(false)
-    }
-  }, [open])
-
-  React.useEffect(() => {
-    if (!isTypedSearchActive) {
-      setDebouncedSearchQuery('')
-      return
-    }
-
-    const timeoutId = globalThis.window.setTimeout(() => {
-      setDebouncedSearchQuery(trimmedQuery)
-    }, COMMAND_MENU_SEARCH_DEBOUNCE_MS)
-
-    return () => globalThis.window.clearTimeout(timeoutId)
-  }, [isTypedSearchActive, trimmedQuery])
-
-  const runCommand = React.useCallback(
-    (command: () => void) => {
-      setQuery('')
-      setDebouncedSearchQuery('')
-      setOpen(false)
-      command()
-    },
-    [setOpen],
-  )
 
   const keyChordCommands = React.useMemo<KeyChordCommand[]>(
     () =>
@@ -459,6 +365,207 @@ export function CommandMenu() {
   const keyChordCommandMap = React.useMemo(
     () => new Map(keyChordCommands.map((command) => [command.key, command.run])),
     [keyChordCommands],
+  )
+
+  React.useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented || e.isComposing) return
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        toggleOpen()
+        clearPendingChord()
+        return
+      }
+
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableTarget(e.target)) {
+        e.preventDefault()
+        setShowShortcutHelp(true)
+        setOpen(true)
+        clearPendingChord()
+        return
+      }
+
+      if (open || e.metaKey || e.ctrlKey || e.altKey) return
+      if (isEditableTarget(e.target)) return
+
+      const key = normalizeChordKey(e.key)
+      if (key.length !== 1) {
+        if (key === 'escape') clearPendingChord()
+        return
+      }
+
+      if (pendingChordPrefix) {
+        const sequence = `${pendingChordPrefix} ${key}`
+        const action = keyChordCommandMap.get(sequence)
+        if (action) {
+          e.preventDefault()
+          clearPendingChord()
+          action()
+          return
+        }
+      }
+
+      if (chordPrefixes.has(key)) {
+        e.preventDefault()
+        armPendingChord(key)
+        return
+      }
+
+      clearPendingChord()
+    }
+
+    document.addEventListener('keydown', down)
+    return () => document.removeEventListener('keydown', down)
+  }, [
+    armPendingChord,
+    chordPrefixes,
+    clearPendingChord,
+    keyChordCommandMap,
+    open,
+    pendingChordPrefix,
+    setOpen,
+    toggleOpen,
+  ])
+
+  React.useEffect(() => {
+    if (open) clearPendingChord()
+    else setShowShortcutHelp(false)
+  }, [clearPendingChord, open])
+
+  React.useEffect(
+    () => () => {
+      if (chordTimerRef.current != null) {
+        globalThis.window.clearTimeout(chordTimerRef.current)
+      }
+    },
+    [],
+  )
+
+  if (!open) return null
+
+  return (
+    <CommandPanel
+      keyChordCommands={keyChordCommands}
+      hasResumeTarget={hasResumeTarget}
+      resumeLastDocumentContext={resumeLastDocumentContext}
+      access={tenantAccess.data}
+      showShortcutHelp={showShortcutHelp}
+      setShowShortcutHelp={setShowShortcutHelp}
+    />
+  )
+}
+
+type CommandPanelProps = {
+  keyChordCommands: KeyChordCommand[]
+  hasResumeTarget: boolean
+  resumeLastDocumentContext: () => void
+  access: ReturnType<typeof useTenantAccess>['data']
+  showShortcutHelp: boolean
+  setShowShortcutHelp: React.Dispatch<React.SetStateAction<boolean>>
+}
+
+function CommandPanel({
+  keyChordCommands,
+  hasResumeTarget,
+  resumeLastDocumentContext,
+  access,
+  showShortcutHelp,
+  setShowShortcutHelp,
+}: Readonly<CommandPanelProps>) {
+  const [query, setQuery] = React.useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = React.useState('')
+  const router = useRouter()
+  const pathname = usePathname()
+  const { setTheme } = useTheme()
+  const t = useTranslations('CommandMenu')
+  const setOpen = useCommandMenuState((state) => state.setOpen)
+  const openDocument = useDocumentView((state) => state.openDocument)
+  const canReadSettings = tenantAccessAllows(access, TENANT_PERMISSIONS.SETTINGS_READ)
+  const canReadObservability = tenantAccessAllows(access, TENANT_PERMISSIONS.OBSERVABILITY_READ)
+  const canReadUsage = tenantAccessAllows(access, TENANT_PERMISSIONS.USAGE_READ)
+  const currentViewPrompt = React.useMemo(() => buildCurrentViewPrompt(pathname, t), [pathname, t])
+  const trimmedQuery = query.trim().slice(0, COMMAND_MENU_SEARCH_MAX_LENGTH)
+  const isSlashMode = trimmedQuery.startsWith('/')
+  const slashNeedle = trimmedQuery.slice(1).toLowerCase()
+  const isShortcutHelpQuery = trimmedQuery === '?'
+  const shouldShowShortcutReference = (trimmedQuery.length === 0 && showShortcutHelp) || isShortcutHelpQuery
+  const hasTypedSearchQuery = trimmedQuery.length >= 2 && !isSlashMode
+  const isSearchDebouncing = hasTypedSearchQuery && debouncedSearchQuery !== trimmedQuery
+  const showBaseCommandGroups = !hasTypedSearchQuery && !isSlashMode
+  const canShowNavigationModule = React.useCallback(
+    (moduleKey?: AdminControlledNavigationModule) => canShowAdminControlledNavigationModule(access, moduleKey),
+    [access],
+  )
+
+  const documentSearchParams = React.useMemo(
+    () => ({
+      q: debouncedSearchQuery,
+      limit: COMMAND_MENU_DOCUMENT_SEARCH_LIMIT,
+      order_by: 'created_at' as const,
+      order_dir: 'desc' as const,
+    }),
+    [debouncedSearchQuery],
+  )
+
+  const documentSearchQuery = useQuery({
+    queryKey: queryKeys.documents.list(documentSearchParams),
+    queryFn: ({ signal }) => documentApi.list(documentSearchParams, { signal }),
+    select: (response) => response.items,
+    enabled: hasTypedSearchQuery && Boolean(debouncedSearchQuery),
+    staleTime: 30_000,
+  })
+
+  const datasetSearchParams = React.useMemo(
+    () => ({ q: debouncedSearchQuery, limit: COMMAND_MENU_ENTITY_SEARCH_LIMIT }),
+    [debouncedSearchQuery],
+  )
+  const datasetSearchQuery = useQuery({
+    queryKey: queryKeys.datasets.list(datasetSearchParams),
+    queryFn: ({ signal }) => datasetApi.list(datasetSearchParams, { signal }),
+    select: (response) => response.items,
+    enabled: hasTypedSearchQuery && Boolean(debouncedSearchQuery),
+    staleTime: 60_000,
+  })
+
+  const conversationSearchParams = React.useMemo(
+    () => ({ q: debouncedSearchQuery, limit: COMMAND_MENU_ENTITY_SEARCH_LIMIT }),
+    [debouncedSearchQuery],
+  )
+  const conversationSearchQuery = useQuery({
+    queryKey: queryKeys.chat.conversations(conversationSearchParams),
+    queryFn: ({ signal }) => chatApi.listConversations(conversationSearchParams, { signal }),
+    select: (response) => response.items,
+    enabled: hasTypedSearchQuery && Boolean(debouncedSearchQuery),
+    staleTime: 30_000,
+  })
+
+  const docResults = debouncedSearchQuery ? (documentSearchQuery.data ?? []) : []
+  const datasetResults = debouncedSearchQuery ? (datasetSearchQuery.data ?? []) : []
+  const conversationResults = debouncedSearchQuery ? (conversationSearchQuery.data ?? []) : []
+  const docLoading = isSearchDebouncing || (Boolean(debouncedSearchQuery) && documentSearchQuery.isFetching)
+  const datasetLoading = isSearchDebouncing || (Boolean(debouncedSearchQuery) && datasetSearchQuery.isFetching)
+  const conversationLoading =
+    isSearchDebouncing || (Boolean(debouncedSearchQuery) && conversationSearchQuery.isFetching)
+
+  React.useEffect(() => {
+    if (!hasTypedSearchQuery) {
+      setDebouncedSearchQuery('')
+      return
+    }
+
+    const timeoutId = globalThis.window.setTimeout(() => {
+      setDebouncedSearchQuery(trimmedQuery)
+    }, COMMAND_MENU_SEARCH_DEBOUNCE_MS)
+
+    return () => globalThis.window.clearTimeout(timeoutId)
+  }, [hasTypedSearchQuery, trimmedQuery])
+
+  const runCommand = React.useCallback(
+    (command: () => void) => {
+      setOpen(false)
+      command()
+    },
+    [setOpen],
   )
 
   const shortcutGuideItems = React.useMemo<ShortcutGuideItem[]>(
@@ -796,89 +903,16 @@ export function CommandMenu() {
     if (action && !action.disabled) runCommand(action.run)
   }
 
-  React.useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.repeat || e.defaultPrevented || e.isComposing) return
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault()
-        toggleOpen()
-        clearPendingChord()
-        return
-      }
-
-      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableTarget(e.target)) {
-        e.preventDefault()
-        setShowShortcutHelp(true)
-        setOpen(true)
-        clearPendingChord()
-        return
-      }
-
-      if (open || e.metaKey || e.ctrlKey || e.altKey) return
-      if (isEditableTarget(e.target)) return
-
-      const key = normalizeChordKey(e.key)
-      if (key.length !== 1) {
-        if (key === 'escape') clearPendingChord()
-        return
-      }
-
-      if (pendingChordPrefix) {
-        const sequence = `${pendingChordPrefix} ${key}`
-        const action = keyChordCommandMap.get(sequence)
-        if (action) {
-          e.preventDefault()
-          clearPendingChord()
-          action()
-          return
-        }
-      }
-
-      if (chordPrefixes.has(key)) {
-        e.preventDefault()
-        armPendingChord(key)
-        return
-      }
-
-      clearPendingChord()
-    }
-
-    document.addEventListener('keydown', down)
-    return () => document.removeEventListener('keydown', down)
-  }, [
-    armPendingChord,
-    chordPrefixes,
-    clearPendingChord,
-    keyChordCommandMap,
-    open,
-    pendingChordPrefix,
-    setOpen,
-    toggleOpen,
-  ])
-
-  React.useEffect(() => {
-    if (open) clearPendingChord()
-  }, [clearPendingChord, open])
-
-  React.useEffect(
-    () => () => {
-      if (chordTimerRef.current != null) {
-        globalThis.window.clearTimeout(chordTimerRef.current)
-      }
-    },
-    [],
-  )
-
   return (
     <CommandDialog
       id="mimirq-command-menu"
-      open={open}
+      open
       onOpenChange={setOpen}
       shouldFilter={!hasTypedSearchQuery && !isSlashMode && !isShortcutHelpQuery}
     >
       <div className="relative shrink-0">
         <CommandInput
-          className="h-13 pr-16 text-sm"
+          className="h-13 pr-12 text-base sm:pr-16 sm:text-sm"
           aria-label={t('search.label')}
           maxLength={COMMAND_MENU_SEARCH_MAX_LENGTH}
           placeholder={t('search.placeholder')}
@@ -888,17 +922,17 @@ export function CommandMenu() {
         <Button
           type="button"
           variant="ghost"
-          className="absolute right-3 top-1/2 h-11 -translate-y-1/2 rounded border border-border bg-muted/40 px-1.5 font-mono text-xs font-normal text-muted-foreground sm:h-7"
+          className="absolute right-1.5 top-1/2 size-11 -translate-y-1/2 p-0 text-muted-foreground sm:right-3 sm:size-8"
           aria-label={t('keyboard.close')}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
           }}
           onClick={() => setOpen(false)}
         >
-          Esc
+          <X className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <CommandList className="min-h-0 flex-1 p-2">
+      <CommandList className="min-h-0 flex-1 p-2 max-sm:max-h-none">
         <CommandEmpty>{t('search.empty')}</CommandEmpty>
 
         {isSlashMode ? (
@@ -1199,7 +1233,7 @@ export function CommandMenu() {
         ) : null}
       </CommandList>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-3">
+        <span className="hidden items-center gap-3 sm:inline-flex">
           <span className="inline-flex items-center gap-1">
             <kbd className="font-mono">↑ ↓</kbd>
             {t('keyboard.navigate')}

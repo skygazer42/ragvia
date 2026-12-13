@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Link } from '@/i18n/navigation'
 import { enterpriseOntologyApi } from '@/lib/api/enterprise-ontology'
+import { useOntologyBinding } from '@/hooks/use-ontology-binding'
 import { formatApiError } from '@/lib/api-errors'
 import { queryKeys } from '@/lib/query-keys'
 import styles from './knowledge-ontology-drawer.module.css'
@@ -35,6 +36,7 @@ export function KnowledgeOntologyDrawer({
   const [issue, setIssue] = useState('')
   const [notice, setNotice] = useState('')
   const bindingKey = queryKeys.ontology.datasetBinding(sessionKey, datasetId)
+  const preparation = useOntologyBinding(sessionKey, datasetId)
   const binding = useQuery({
     queryKey: bindingKey,
     queryFn: ({ signal }) => enterpriseOntologyApi.getActiveDataset(datasetId, { signal }),
@@ -78,7 +80,7 @@ export function KnowledgeOntologyDrawer({
 
   function bind(targetOntology: string, targetVersion: string, action: string) {
     void run(action, async () => {
-      const result = await enterpriseOntologyApi.bindDataset(targetOntology, targetVersion, datasetId)
+      const result = await preparation.bind(targetOntology, targetVersion)
       await client.cancelQueries({ queryKey: bindingKey })
       client.setQueryData(bindingKey, result)
       return result.published_document_count
@@ -137,7 +139,7 @@ export function KnowledgeOntologyDrawer({
               </AlertDescription>
             </Alert>
           )}
-          {(busy || notice) && <p role="status">{busy ? busy + '中…' : notice}</p>}
+          {(busy || notice) && <p role="status">{preparation.progress || (busy ? busy + '中…' : notice)}</p>}
           <section className={styles.section} aria-label="当前绑定">
             <h3>当前绑定</h3>
             {bound ? (

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.infrastructure.exceptions import MimirQError
 from app.models.datasets.catalog import DbCatalogTable
 from app.models.documents.records import Document
 from app.rag.kg.enterprise_ontology.definition import (
@@ -91,15 +92,23 @@ async def suggest_ontology(
     if set(request.asset_ids) - catalog.keys():
         raise ValueError("Choose assets from the authorized dataset")
     selected = []
+    model_assets = []
     for asset_id in request.asset_ids:
         info = catalog[asset_id]
+        column_types = {}
         if info.kind == "mysql":
             asset = authorized_mysql_asset(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id)
             info.columns = sorted(asset.columns)
         elif info.kind == "snapshot":
-            _, _, columns = authorized_snapshot(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id)
+            _, table, columns = authorized_snapshot(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id)
             info.columns = sorted(columns)
+            column_types = {
+                column["name"]: column["dtype"]
+                for column in table.columns
+                if column["name"] in columns and "dtype" in column
+            }
         selected.append(info)
+        model_assets.append({**info.model_dump(), **({"column_types": column_types} if column_types else {})})
     messages = [
         LLMMessage(role=LLMRole.SYSTEM, content=generation_skill_system_prompt()),
         LLMMessage(
@@ -107,20 +116,34 @@ async def suggest_ontology(
             content=json.dumps(
                 {
                     "ontology": request.ontology,
-                    "assets": [item.model_dump() for item in selected],
+                    "assets": model_assets,
                     "sample": request.sample,
                 },
                 ensure_ascii=False,
             ),
         ),
     ]
-    data = await llm_client.chat_with_schema(
-        messages,
-        response_schema=OntologyProposal.model_json_schema(by_alias=True),
-        temperature=0.1,
-    )
-    proposal = OntologyProposal.model_validate(data)
-    provided = {item.id: item for item in selected}
+    try:
+        data = await llm_client.chat_with_schema(
+            messages,
+            response_schema=OntologyProposal.model_json_schema(by_alias=True),
+            temperature=0.1,
+        )
+        definition = _proposal_definition(
+            request.ontology, OntologyProposal.model_validate(data), {item.id: item for item in selected}
+        )
+    except ValueError as exc:
+        raise MimirQError(
+            "模型未生成符合本体约束的定义建议，请重试或调整参考资料。",
+            error_code="ONTOLOGY_SUGGESTION_INVALID",
+            status_code=502,
+        ) from exc
+    return OntologySuggestion(definition=definition, sources=selected)
+
+
+def _proposal_definition(
+    ontology: SemanticId, proposal: OntologyProposal, provided: dict[str, AssetDescription]
+) -> OntologyDefinition:
     bindings = []
     for mapping in proposal.mappings or []:
         asset = provided.get(mapping.asset_id)
@@ -141,13 +164,12 @@ async def suggest_ontology(
                     "identity_columns": [mapping.columns[field] for field in obj.key],
                 }
             )
-    definition = OntologyDefinition.model_validate(
+    return OntologyDefinition.model_validate(
         {
             "schema_version": 1,
-            "ontology": request.ontology,
+            "ontology": ontology,
             "object_types": proposal.object_types,
             "relations": proposal.relations or {},
             "bindings": bindings,
         }
     )
-    return OntologySuggestion(definition=definition, sources=selected)

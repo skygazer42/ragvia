@@ -1,7 +1,7 @@
 """Knowledge graph entities, relations, and resolution history."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -16,6 +16,11 @@ KG_ENTITIES_ID_FK = "kg_entities.id"
 
 def _default_tenant() -> uuid.UUID:
     return uuid.UUID(settings.DEFAULT_TENANT_ID.strip())
+
+
+def _utc_now() -> datetime:
+    # Existing graph timestamps are UTC in columns without a timezone.
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class KgEntity(Base):
@@ -33,8 +38,8 @@ class KgEntity(Base):
     vector = Column(JSON, nullable=True)  # list[float]
     extra_data = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     associations = relationship("KgEventEntity", back_populates="entity", cascade="all, delete-orphan")
 
@@ -64,8 +69,8 @@ class KgSourceEvent(Base):
     references = Column(JSON, nullable=True)
     extra_data = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     associations = relationship("KgEventEntity", back_populates="event", cascade="all, delete-orphan")
 
@@ -142,8 +147,8 @@ class KgRelation(Base):
     references = Column(JSON, nullable=True)
     extra_data = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     subject = relationship("KgEntity", foreign_keys=[subject_entity_id])
     object = relationship("KgEntity", foreign_keys=[object_entity_id])
@@ -177,8 +182,8 @@ class KgEntityAlias(Base):
     created_by = Column(String(255), nullable=True, index=True)
     extra_data = Column(JSONB, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     canonical = relationship("KgEntity", foreign_keys=[canonical_entity_id])
 
@@ -197,7 +202,7 @@ class KgEntityResolutionAction(Base):
 
     payload = Column(JSONB, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=_utc_now, nullable=False, index=True)
     reversed_at = Column(DateTime, nullable=True)
     reversed_by = Column(String(255), nullable=True)
 
@@ -231,7 +236,7 @@ class KgEntityRedirect(Base):
         index=True,
     )
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=_utc_now, nullable=False, index=True)
     created_by = Column(String(255), nullable=True)
     extra_data = Column(JSONB, nullable=True)
 
@@ -260,5 +265,5 @@ class KgPredicateOntology(Base):
 
     extra_data = Column(JSONB, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=_utc_now, nullable=False, index=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False, index=True)

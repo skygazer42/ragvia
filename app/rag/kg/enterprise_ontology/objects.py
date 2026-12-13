@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 from app.rag.kg.enterprise_ontology.definition import Fact, ObjectBinding, OntologyDefinition, Scalar
 from app.rag.kg.enterprise_ontology.edo_source import EdoProvenance, authorized_edo_table
 from app.rag.kg.enterprise_ontology.mysql_source import authorized_mysql_asset, mysql_identifier
-from app.rag.kg.enterprise_ontology.snapshots import authorized_snapshot, check_sample
+from app.rag.kg.enterprise_ontology.snapshots import (
+    authorized_snapshot,
+    authorized_snapshot_set,
+    check_sample,
+    snapshot_query_sources,
+)
 from app.services.tables.store import run_table_query
 from app.services.tables.store_paths import quote_sqlite_ident
 
@@ -131,13 +136,18 @@ def select_bound_rows(
         )
         allowed = asset.columns
     else:
-        document, table, allowed = authorized_snapshot(
-            db,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            asset_id=binding.asset_id,
-            expected_revision=binding.asset_revision,
-        )
+        if binding.additional_asset_ids:
+            document, table, allowed, _ = authorized_snapshot_set(
+                db, tenant_id=tenant_id, account_id=account_id, binding=binding
+            )
+        else:
+            document, table, allowed = authorized_snapshot(
+                db,
+                tenant_id=tenant_id,
+                account_id=account_id,
+                asset_id=binding.asset_id,
+                expected_revision=binding.asset_revision,
+            )
     if mandatory - allowed:
         raise PermissionError("Source projection uses unavailable columns")
     fields = list(dict.fromkeys(column for column in columns if column in allowed))
@@ -192,9 +202,13 @@ def select_bound_rows(
         max_rows=limit + 1,
         max_cols=len(fields),
         max_bytes=256 * 1024,
+        **snapshot_query_sources(binding, allowed),
     )
     rows = result["rows"]
-    return SourceRows(fields, rows[:limit], document.updated_at, not (result["truncated"] or len(rows) > limit))
+    complete = not (result["truncated"] or len(rows) > limit)
+    if binding.additional_asset_ids:
+        complete = complete and not table.truncated
+    return SourceRows(fields, rows[:limit], document.updated_at, complete)
 
 
 def _project_records(
@@ -230,6 +244,9 @@ def _project_records(
     records, issues = check_sample(binding.model_copy(update={"columns": fields}), obj, rows)
     if any(issue.field in obj.key for issue in issues):
         raise ValueError("Source row has an invalid business key")
+    identities = {tuple(record[field] for field in obj.key) for record in records}
+    if len(identities) != len(records):
+        raise HTTPException(status_code=409, detail="Business key resolves to multiple source rows")
     return [
         BusinessObject(
             tenant_id=tenant_id,
@@ -390,6 +407,8 @@ def read_related_objects(
     unique = {}
     for item in related.objects:
         identity = tuple(item.key[field] for field in definition.object_types[item.object_type].key)
+        if identity in unique and unique[identity].attributes != item.attributes:
+            raise HTTPException(status_code=409, detail="Business key resolves to multiple source rows")
         unique.setdefault(identity, item)
     related.objects = list(unique.values())
     if single and (len(related.objects) > 1 or not related.complete):

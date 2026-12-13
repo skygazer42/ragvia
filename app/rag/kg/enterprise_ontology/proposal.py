@@ -1,17 +1,23 @@
 """Structured model output for generation and its downloadable schema."""
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from app.rag.kg.enterprise_ontology.definition import Name, ObjectDefinition, RelationDefinition, SemanticId
+from app.rag.kg.enterprise_ontology.definition import (
+    DefinitionModel,
+    Name,
+    ObjectDefinition,
+    RelationDefinition,
+    SemanticId,
+)
 
 
-class SuggestedMapping(BaseModel):
+class SuggestedMapping(DefinitionModel):
     object_type: SemanticId
     asset_id: Name
     columns: dict[SemanticId, Name] = Field(default_factory=dict)
 
 
-class OntologyProposal(BaseModel):
+class OntologyProposal(DefinitionModel):
     object_types: dict[SemanticId, ObjectDefinition]
     relations: dict[SemanticId, RelationDefinition] | None = None
     mappings: list[SuggestedMapping] | None = None

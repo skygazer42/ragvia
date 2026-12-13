@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { API_LONG_TIMEOUT_MS } from '@/lib/env'
 
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock('@/lib/api/core', () => ({ apiClient: client }))
@@ -76,23 +75,47 @@ describe('enterprise ontology request contracts', () => {
     expect(client.get).toHaveBeenNthCalledWith(3, `/kg/ontologies/datasets/${documentId}/active`, { signal })
   })
 
-  it('binds with the long request timeout and unbinds the same dataset', async () => {
+  it('reports progress and confirms the activated version before reporting success', async () => {
     const signal = new AbortController().signal
     const bound = { dataset_id: documentId, version_id: versionId }
     const unbound = { ...bound, version_id: null }
-    client.post.mockResolvedValue({ data: bound })
+    const pending = { id: 'job', state: 'running', total: 3, prepared: 1, reused: 1 }
+    const onProgress = vi.fn()
+    client.post.mockResolvedValue({ data: pending })
+    client.get
+      .mockResolvedValueOnce({ data: { ...pending, state: 'succeeded', prepared: 3 } })
+      .mockResolvedValueOnce({ data: bound })
     client.delete.mockResolvedValue({ data: unbound })
 
-    await expect(
-      enterpriseOntologyApi.bindDataset(ontologyId, versionId, documentId, { signal, headers }),
-    ).resolves.toBe(bound)
-    expect(client.post).toHaveBeenCalledExactlyOnceWith(`${versionPath}/datasets/${documentId}/bind`, undefined, {
-      signal,
-      headers,
-      timeout: API_LONG_TIMEOUT_MS,
-    })
+    vi.useFakeTimers()
+    try {
+      const request = enterpriseOntologyApi.bindDataset(ontologyId, versionId, documentId, {
+        signal,
+        headers,
+        onProgress,
+      })
+      await vi.runAllTimersAsync()
+      await expect(request).resolves.toEqual({ ...bound, newly_prepared_count: 2, already_prepared_count: 1 })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(onProgress).toHaveBeenCalledWith(pending)
+    const path = `${versionPath}/datasets/${documentId}/bind-jobs`
+    expect(client.post).toHaveBeenCalledExactlyOnceWith(path, undefined, { signal, headers })
+    expect(client.get).toHaveBeenCalledWith(path + '/job', { signal, headers })
     await expect(enterpriseOntologyApi.unbindDataset(documentId, { signal })).resolves.toBe(unbound)
     expect(client.delete).toHaveBeenCalledExactlyOnceWith(`/kg/ontologies/datasets/${documentId}/active`, { signal })
+  })
+
+  it('does not accept failed preparation or a competing activation as success', async () => {
+    client.post.mockResolvedValueOnce({ data: { state: 'failed', error: '文档抽取结果无效' } })
+    await expect(enterpriseOntologyApi.bindDataset(ontologyId, versionId, documentId)).rejects.toThrow(
+      '文档抽取结果无效',
+    )
+    expect(client.get).not.toHaveBeenCalled()
+    client.post.mockResolvedValueOnce({ data: { state: 'succeeded' } })
+    client.get.mockResolvedValueOnce({ data: { version_id: 'another-version' } })
+    await expect(enterpriseOntologyApi.bindDataset(ontologyId, versionId, documentId)).rejects.toThrow('绑定已更改')
   })
 
   it('does not insert optional input defaults or change imported source bytes', async () => {

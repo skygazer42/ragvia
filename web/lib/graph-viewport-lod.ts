@@ -5,11 +5,6 @@ export type GraphViewportRect = Readonly<{
   maxY: number
 }>
 
-type GraphViewportPoint = Readonly<{
-  x: number
-  y: number
-}>
-
 type GraphEndpoint =
   | string
   | number
@@ -42,21 +37,6 @@ export type GraphViewportLod = Readonly<{
   hiddenLinkCount: number
 }>
 
-type QuadItem = Readonly<{
-  id: string
-  x: number
-  y: number
-}>
-
-type QuadNode = {
-  bounds: GraphViewportRect
-  items: QuadItem[]
-  children: QuadNode[] | null
-  depth: number
-}
-
-const NODE_SPLIT_THRESHOLD = 16
-const MAX_QUAD_DEPTH = 9
 const DEFAULT_LARGE_GRAPH_NODE_THRESHOLD = 600
 const DEFAULT_OVERVIEW_NODE_LIMIT = 420
 const DEFAULT_VIEWPORT_OVERSCAN = 0.18
@@ -87,14 +67,6 @@ function expandRect(rect: GraphViewportRect, ratio: number): GraphViewportRect {
   }
 }
 
-function containsPoint(rect: GraphViewportRect, point: GraphViewportPoint): boolean {
-  return point.x >= rect.minX && point.x <= rect.maxX && point.y >= rect.minY && point.y <= rect.maxY
-}
-
-function intersects(a: GraphViewportRect, b: GraphViewportRect): boolean {
-  return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY
-}
-
 function coerceNodeId(node: GraphViewportNode): string {
   if (typeof node.id === 'string' && node.id.trim()) return node.id
   if (typeof node.id === 'number') return String(node.id)
@@ -118,108 +90,6 @@ function coerceLinkId(link: GraphViewportLink, index: number): string {
   return `link-${index}`
 }
 
-function makeBounds(items: readonly QuadItem[]): GraphViewportRect {
-  if (!items.length) return { minX: 0, minY: 0, maxX: 1, maxY: 1 }
-
-  let minX = Number.POSITIVE_INFINITY
-  let minY = Number.POSITIVE_INFINITY
-  let maxX = Number.NEGATIVE_INFINITY
-  let maxY = Number.NEGATIVE_INFINITY
-  for (const item of items) {
-    minX = Math.min(minX, item.x)
-    minY = Math.min(minY, item.y)
-    maxX = Math.max(maxX, item.x)
-    maxY = Math.max(maxY, item.y)
-  }
-
-  if (minX === maxX) {
-    minX -= 1
-    maxX += 1
-  }
-  if (minY === maxY) {
-    minY -= 1
-    maxY += 1
-  }
-
-  return { minX, minY, maxX, maxY }
-}
-
-function makeQuadNode(bounds: GraphViewportRect, depth: number): QuadNode {
-  return { bounds, depth, items: [], children: null }
-}
-
-function subdivide(node: QuadNode): void {
-  const { minX, minY, maxX, maxY } = node.bounds
-  const midX = (minX + maxX) / 2
-  const midY = (minY + maxY) / 2
-  node.children = [
-    makeQuadNode({ minX, minY, maxX: midX, maxY: midY }, node.depth + 1),
-    makeQuadNode({ minX: midX, minY, maxX, maxY: midY }, node.depth + 1),
-    makeQuadNode({ minX, minY: midY, maxX: midX, maxY }, node.depth + 1),
-    makeQuadNode({ minX: midX, minY: midY, maxX, maxY }, node.depth + 1),
-  ]
-}
-
-function childForItem(node: QuadNode, item: QuadItem): QuadNode | null {
-  if (!node.children) return null
-  return node.children.find((child) => containsPoint(child.bounds, item)) ?? null
-}
-
-function insertItem(node: QuadNode, item: QuadItem): void {
-  if (node.children) {
-    const child = childForItem(node, item)
-    if (child) {
-      insertItem(child, item)
-      return
-    }
-  }
-
-  node.items.push(item)
-  if (node.items.length <= NODE_SPLIT_THRESHOLD || node.depth >= MAX_QUAD_DEPTH) return
-
-  subdivide(node)
-  const items = node.items
-  node.items = []
-  for (const existing of items) {
-    insertItem(node, existing)
-  }
-}
-
-function queryNode(node: QuadNode, rect: GraphViewportRect, out: QuadItem[]): void {
-  if (!intersects(node.bounds, rect)) return
-
-  for (const item of node.items) {
-    if (containsPoint(rect, item)) {
-      out.push(item)
-    }
-  }
-
-  if (!node.children) return
-  for (const child of node.children) {
-    queryNode(child, rect, out)
-  }
-}
-
-function queryViewportNodeIds(nodes: readonly GraphViewportNode[], viewport: GraphViewportRect): string[] {
-  const items = nodes
-    .map((node) => {
-      const id = coerceNodeId(node)
-      const { x, y } = node
-      if (!id || !isFiniteNumber(x) || !isFiniteNumber(y)) return null
-      return { id, x, y } satisfies QuadItem
-    })
-    .filter((item): item is QuadItem => item != null)
-
-  const root = makeQuadNode(makeBounds(items), 0)
-  for (const item of items) {
-    insertItem(root, item)
-  }
-
-  const visible: QuadItem[] = []
-  queryNode(root, viewport, visible)
-  return visible.map((item) => item.id)
-}
-
 function getGraphViewportTier(args: {
   globalScale: number
   totalNodeCount: number
@@ -232,7 +102,7 @@ function getGraphViewportTier(args: {
   return 'detail'
 }
 
-function buildDegreeMap(links: readonly GraphViewportLink[]): Map<string, number> {
+export function buildNodeDegrees(links: readonly GraphViewportLink[]): Map<string, number> {
   const degree = new Map<string, number>()
   for (const link of links) {
     const source = coerceEndpointId(link.source)
@@ -248,6 +118,7 @@ export function buildGraphViewportLod(args: {
   nodes: readonly GraphViewportNode[]
   links: readonly GraphViewportLink[]
   viewport: GraphViewportRect
+  nodeDegrees?: ReadonlyMap<string, number>
   globalScale: number
   totalNodeCount?: number
   selectedNodeIds?: ReadonlySet<string>
@@ -273,18 +144,29 @@ export function buildGraphViewportLod(args: {
   }
 
   const viewport = expandRect(args.viewport, args.overscanRatio ?? DEFAULT_VIEWPORT_OVERSCAN)
-  const degree = buildDegreeMap(args.links)
-  const selectedNodeIds = args.selectedNodeIds ?? new Set<string>()
-  const sortedVisibleNodeIds = queryViewportNodeIds(args.nodes, viewport).sort(
-    (a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || a.localeCompare(b),
-  )
+  // Force simulation mutates coordinates. Each viewport update needs just one range query.
+  const candidates: string[] = []
+  for (const node of args.nodes) {
+    const { x, y } = node
+    if (!isFiniteNumber(x) || !isFiniteNumber(y)) continue
+    if (!(x >= viewport.minX && x <= viewport.maxX && y >= viewport.minY && y <= viewport.maxY)) continue
+    const id = coerceNodeId(node)
+    if (id) candidates.push(id)
+  }
 
-  const maxOverviewNodes = Math.max(1, Math.floor(args.maxOverviewNodes ?? DEFAULT_OVERVIEW_NODE_LIMIT))
-  const cappedVisibleNodeIds =
-    tier === 'overview' ? sortedVisibleNodeIds.slice(0, maxOverviewNodes) : sortedVisibleNodeIds
-  const visibleNodeIds = new Set<string>(cappedVisibleNodeIds)
-  for (const id of selectedNodeIds) {
-    if (id) visibleNodeIds.add(id)
+  // Visibility is a membership test. Only rank nodes when the overview has to discard some.
+  const limit = Math.max(1, Math.floor(args.maxOverviewNodes ?? DEFAULT_OVERVIEW_NODE_LIMIT))
+  if (tier === 'overview' && candidates.length > limit) {
+    const degree = args.nodeDegrees ?? buildNodeDegrees(args.links)
+    candidates.sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || a.localeCompare(b))
+    candidates.length = limit
+  }
+
+  const visibleNodeIds = new Set(candidates)
+  if (args.selectedNodeIds) {
+    for (const id of args.selectedNodeIds) {
+      if (id) visibleNodeIds.add(id)
+    }
   }
 
   const visibleLinkIds = new Set<string>()

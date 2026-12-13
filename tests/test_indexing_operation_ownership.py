@@ -148,8 +148,8 @@ def test_event_commit_false_flushes_without_publishing_vectors(monkeypatch: pyte
         def filter(self, *_args):
             return self
 
-        def first(self):
-            return None
+        def all(self):
+            return []
 
     class DB:
         def __init__(self):

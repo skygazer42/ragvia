@@ -297,6 +297,7 @@ def _cached_semantic_payload_from_results(
     cleanup_ids: list[str] = []
     cleanup_seen: set[str] = set()
     meta["cleanup_budget"] = cleanup_budget
+    matches: list[tuple[str, float, dict[str, Any]]] = []
     for result in results:
         match = _semantic_cache_result_matches(
             result,
@@ -308,9 +309,13 @@ def _cached_semantic_payload_from_results(
         )
         if match is None:
             continue
-        vector_id, score, metadata = match
-        if score < threshold:
+        if match[1] < threshold:
             continue
+        matches.append(match)
+
+    first_read = True
+    payloads_by_id: dict[str, Any] | None = None
+    for position, (vector_id, score, metadata) in enumerate(matches):
         expires_at = _coerce_epoch(metadata.get("expires_at_epoch"))
         if expires_at is not None and expires_at <= now_epoch:
             meta["expired_vectors_skipped"] = meta.get("expired_vectors_skipped", 0) + 1
@@ -323,7 +328,22 @@ def _cached_semantic_payload_from_results(
             continue
         key = _redis_payload_key(tenant_id=str(tenant_id), vector_id=vector_id)
         try:
-            raw = client.get(key)
+            if first_read:
+                raw = client.get(key)
+                first_read = False
+            else:
+                if payloads_by_id is None:
+                    # Preserve the common first-hit GET; batch the remaining
+                    # fallback reads only after its payload is missing or invalid.
+                    live_ids = [
+                        candidate_id
+                        for candidate_id, _score, candidate_meta in matches[position:]
+                        if (expires := _coerce_epoch(candidate_meta.get("expires_at_epoch"))) is None
+                        or expires > now_epoch
+                    ]
+                    keys = [_redis_payload_key(tenant_id=str(tenant_id), vector_id=value) for value in live_ids]
+                    payloads_by_id = dict(zip(live_ids, client.mget(keys), strict=True))
+                raw = payloads_by_id[vector_id]
         except Exception as exc:  # noqa: BLE001
             _flush_lookup_cleanup(adapter=adapter, cleanup_ids=cleanup_ids, meta=meta)
             meta["skip_reason"] = "redis_read_error"
