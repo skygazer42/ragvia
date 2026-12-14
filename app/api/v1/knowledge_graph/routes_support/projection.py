@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid5
 
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.schemas.knowledge_graph import KGGraphLink, KGGraphNode, KGGraphResponse
@@ -27,8 +26,7 @@ from app.api.v1.knowledge_graph.routes_support.types import (
     KGGraphProjectionParams,
 )
 from app.infrastructure.config import settings
-from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDocument
-from app.rag.kg.enterprise_ontology.documents import current_document_previews
+from app.rag.kg.enterprise_ontology.documents import iter_authorized_evidence
 from app.rag.kg.provenance import build_event_entity_provenance
 from app.services.documents.pipeline_versions import get_active_pipeline_hash as _doc_pipeline_hash
 from app.services.documents.read_scope import filter_allowed_document_ids, list_accessible_document_ids
@@ -548,36 +546,26 @@ def _build_ontology_graph_response(
     allowed_doc_ids: list[UUID],
     limits: KGGraphProjectionLimits,
 ) -> KGGraphResponse:
-    from app.models.documents.records import Document
-
-    rows = db.execute(
-        select(EnterpriseOntologyDocument, Document)
-        .join(Document, Document.id == EnterpriseOntologyDocument.document_id)
-        .where(
-            EnterpriseOntologyDocument.tenant_id == tenant_id,
-            EnterpriseOntologyDocument.dataset_id == dataset_id,
-            EnterpriseOntologyDocument.version_id == version_id,
-            Document.id.in_(allowed_doc_ids),
-            Document.tenant_id == tenant_id,
-            Document.dataset_id == dataset_id,
-            Document.publication_status == "published",
-            Document.archived_at.is_(None),
-        )
-        .order_by(Document.updated_at.desc(), Document.id)
+    rows = iter_authorized_evidence(
+        db,
+        tenant_id=tenant_id,
+        dataset_ids=[dataset_id],
+        version_id=version_id,
+        allowed_document_ids=allowed_doc_ids,
     )
     nodes: list[KGGraphNode] = []
     links: dict[str, KGGraphLink] = {}
     chunk_count = 0
-    for row, document in rows:
+    for row in rows:
         remaining_chunks = limits.max_events - chunk_count
         if remaining_chunks <= 0 or len(nodes) >= limits.max_entities:
             break
-        for preview, _chunk in current_document_previews(db, row, document)[:remaining_chunks]:
+        for preview, _chunk in row.previews[:remaining_chunks]:
             chunk_count += 1
             occurrence_ids: dict[str, str] = {}
             provenance = {
                 "ontology_version_id": str(version_id),
-                "document_id": str(document.id),
+                "document_id": str(row.document.id),
                 "chunk_id": str(preview.chunk_id),
                 "page": preview.page,
             }

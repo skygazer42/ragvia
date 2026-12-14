@@ -1,6 +1,6 @@
 """Read and prepare ontology evidence without mixing document or ontology revisions."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import Select, func, or_, select, tuple_
+from sqlalchemy import Select, func, or_, select, tuple_, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -23,9 +24,15 @@ from app.rag.kg.enterprise_ontology.metadata import (
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation, chunk_source_hash
 from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.services.documents.pipeline_versions import get_selected_pipeline_hash
-from app.services.documents.read_scope import filter_allowed_document_ids, get_allowed_document_id_sets
+from app.services.documents.read_scope import (
+    completed_document_filter,
+    filter_allowed_document_ids,
+    get_allowed_document_id_sets,
+    live_document_filter,
+)
 
 _DOCUMENT_BATCH_SIZE = 500
+_EVIDENCE_BATCH_SIZE = 64
 
 
 class ManualGraph(BaseModel):
@@ -188,21 +195,149 @@ def stored_previews(row: EnterpriseOntologyDocument) -> list[StoredChunkPreview]
     return [StoredChunkPreview.model_validate(item) for item in row.chunks]
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentEvidence:
+    document: Document
+    pipeline_hash: str
+    previews: list[tuple[ChunkPreview, DocumentChunk]]
+
+
+def _preview_batch(
+    db: Session, tenant_id: UUID, rows: Sequence[tuple[EnterpriseOntologyDocument, Document]]
+) -> Iterator[DocumentEvidence]:
+    current = [
+        (row, doc, stored_previews(row))
+        for row, doc in rows
+        if row.document_id == doc.id
+        and row.pipeline_hash == (get_selected_pipeline_hash(doc.doc_metadata, None) or "legacy")
+    ]
+    pipelines = {doc.id: row.pipeline_hash for row, doc, _ in current}
+    chunk_ids = [item.chunk_id for _, _, previews in current for item in previews]
+    if not chunk_ids:
+        return
+    chunks = {}
+    statement = _current_chunk_statement(tenant_id, pipelines).order_by(None)
+    for start in range(0, len(chunk_ids), _DOCUMENT_BATCH_SIZE):
+        ids = chunk_ids[start : start + _DOCUMENT_BATCH_SIZE]
+        chunks.update((chunk.id, chunk) for chunk in db.scalars(statement.where(DocumentChunk.id.in_(ids))))
+    for row, doc, previews in current:
+        visible = [
+            (visible_chunk(item, chunk), chunk)
+            for item in previews
+            if item.document_id == doc.id
+            and (chunk := chunks.get(item.chunk_id)) is not None
+            and preview_is_current(item, chunk)
+        ]
+        if visible:
+            yield DocumentEvidence(doc, row.pipeline_hash, visible)
+
+
 def current_document_previews(
     db: Session, row: EnterpriseOntologyDocument, document: Document
 ) -> list[tuple[ChunkPreview, DocumentChunk]]:
-    if row.pipeline_hash != (get_selected_pipeline_hash(document.doc_metadata, None) or "legacy"):
+    if row.dataset_id != document.dataset_id or row.tenant_id != document.tenant_id:
         return []
-    previews = stored_previews(row)
-    chunks = {
-        chunk.id: chunk
-        for chunk in db.scalars(
-            _chunk_statement(document.tenant_id, document.id, row.pipeline_hash)
-            .where(DocumentChunk.id.in_([preview.chunk_id for preview in previews]))
-            .execution_options(populate_existing=True)
+    evidence = next(_preview_batch(db, document.tenant_id, [(row, document)]), None)
+    return evidence.previews if evidence else []
+
+
+def _live_documents(tenant_id: UUID, dataset_ids: Collection[UUID]):
+    return (
+        Document.tenant_id == tenant_id,
+        Document.dataset_id.in_(dataset_ids),
+        live_document_filter(),
+    )
+
+
+def _evidence_scope(db: Session, tenant_id: UUID, version_id: UUID, object_type: str | None):
+    conditions = [
+        EnterpriseOntologyDocument.tenant_id == tenant_id,
+        EnterpriseOntologyDocument.dataset_id == Document.dataset_id,
+        EnterpriseOntologyDocument.version_id == version_id,
+    ]
+    if object_type is not None and db.get_bind().dialect.name == "postgresql":
+        # A necessary condition only. Manual edits can introduce an entirely new object type.
+        chunks = type_coerce(EnterpriseOntologyDocument.chunks, JSONB)
+        match = {"entities": [{"object_type": object_type}]}
+        conditions.append(or_(chunks.contains([match]), chunks.contains([{"manual_graph": match}])))
+    return conditions
+
+
+def iter_authorized_evidence(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    dataset_ids: Collection[UUID],
+    version_id: UUID,
+    allowed_document_ids: Collection[UUID],
+    object_type: str | None = None,
+) -> Iterator[DocumentEvidence]:
+    """Hydrate an already authorized selection in document order, then stored preview order."""
+    if not allowed_document_ids:
+        return
+    statement = (
+        select(EnterpriseOntologyDocument, Document)
+        .join(Document, Document.id == EnterpriseOntologyDocument.document_id)
+        .where(
+            *_live_documents(tenant_id, dataset_ids),
+            completed_document_filter(),
+            Document.id.in_(allowed_document_ids),
+            *_evidence_scope(db, tenant_id, version_id, object_type),
         )
-    }
-    return [(preview, chunks[preview.chunk_id]) for preview in _visible_previews(previews, chunks)]
+        .order_by(Document.updated_at.desc(), Document.id)
+        .execution_options(populate_existing=True)
+    )
+    if len(allowed_document_ids) > _EVIDENCE_BATCH_SIZE:
+        statement = statement.execution_options(yield_per=_EVIDENCE_BATCH_SIZE)
+    with db.execute(statement) as result:
+        for batch in result.tuples().partitions(_EVIDENCE_BATCH_SIZE):
+            yield from _preview_batch(db, tenant_id, batch)
+
+
+def _evidence_candidates(
+    db: Session, tenant_id: UUID, dataset_ids: Collection[UUID], version_id: UUID, object_type: str | None
+) -> Iterator[Sequence[UUID]]:
+    candidates = select(Document.id).where(
+        *_live_documents(tenant_id, dataset_ids),
+        completed_document_filter(),
+        select(EnterpriseOntologyDocument.document_id)
+        .where(
+            *_evidence_scope(db, tenant_id, version_id, object_type),
+            EnterpriseOntologyDocument.document_id == Document.id,
+        )
+        .exists(),
+    )
+    candidates = candidates.order_by(Document.updated_at.desc(), Document.id)
+    with db.scalars(candidates.execution_options(yield_per=_DOCUMENT_BATCH_SIZE)) as ids:
+        yield from ids.partitions()
+
+
+def iter_readable_evidence(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    account_id: str,
+    dataset_ids: Collection[UUID],
+    version_id: UUID,
+    document_ids: Collection[UUID] | None,
+    object_type: str | None = None,
+) -> Iterator[DocumentEvidence]:
+    """Explicit selections fit in one ACL batch. Stream only IDs for unscoped questions."""
+    batches = (
+        _evidence_candidates(db, tenant_id, dataset_ids, version_id, object_type)
+        if document_ids is None
+        else (document_ids,)
+    )
+    for batch in batches:
+        allowed, _ = get_allowed_document_id_sets(db, tenant_id, account_id, list(batch))
+        yield from iter_authorized_evidence(
+            db,
+            tenant_id=tenant_id,
+            dataset_ids=dataset_ids,
+            version_id=version_id,
+            allowed_document_ids=allowed,
+            object_type=object_type if document_ids is not None else None,
+        )
 
 
 def read_evidence_row(
@@ -244,6 +379,41 @@ def save_document_evidence(
     )
     if locked is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    return _save_locked_evidence(db, document, version_id, pipeline_hash, previews)
+
+
+def save_binding_evidence(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    account_id: str,
+    document_id: UUID,
+    version_id: UUID,
+    pipeline_hash: str,
+    previews: list[ChunkPreview],
+) -> EnterpriseOntologyDocument:
+    """After model work, lock and recheck the original binding target before persisting."""
+    document = db.scalar(
+        _published_documents(tenant_id, dataset_id)
+        .where(Document.id == document_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if document is None or (get_selected_pipeline_hash(document.doc_metadata, None) or "legacy") != pipeline_hash:
+        raise HTTPException(status_code=409, detail="Document or active pipeline changed during ontology binding")
+    filter_allowed_document_ids(db, tenant_id, account_id, [document.id])
+    return _save_locked_evidence(db, document, version_id, pipeline_hash, previews)
+
+
+def _save_locked_evidence(
+    db: Session,
+    document: Document,
+    version_id: UUID,
+    pipeline_hash: str,
+    previews: list[ChunkPreview],
+) -> EnterpriseOntologyDocument:
+    tenant_id = document.tenant_id
     chunks = {
         chunk.id: chunk
         for chunk in db.scalars(
@@ -253,7 +423,7 @@ def save_document_evidence(
                 DocumentChunk.document_id == document.id,
                 _chunk_pipeline_scope(pipeline_hash),
             )
-            .order_by(DocumentChunk.id)
+            .order_by(DocumentChunk.chunk_index, DocumentChunk.id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
@@ -281,6 +451,12 @@ def save_document_evidence(
             dataset_id=document.dataset_id,
         )
         db.add(row)
+    elif row.tenant_id != tenant_id:
+        raise HTTPException(status_code=409, detail="Document ownership changed during ontology extraction")
+    elif row.dataset_id != document.dataset_id:
+        # A document can change datasets without changing its pipeline or chunk IDs.
+        row.dataset_id = document.dataset_id
+        row.chunks = []
     retained: dict[UUID, StoredChunkPreview] = {}
     if row.chunks:
         stored = {preview.chunk_id: preview for preview in stored_previews(row)}
@@ -300,18 +476,18 @@ def save_document_evidence(
                 and "_ontology_source_revision" not in (chunk.doc_metadata if chunk.doc_metadata is not None else {})
             ):
                 reviewable[chunk_id] = preview
-        previous = {chunk_id: visible_chunk(preview, chunks[chunk_id]) for chunk_id, preview in reviewable.items()}
         for preview in serialized:
-            if preview.chunk_id not in previous:
+            if preview.chunk_id not in reviewable:
                 continue
+            previous = visible_chunk(reviewable[preview.chunk_id], chunks[preview.chunk_id])
             candidates = {candidate.id: candidate for candidate in preview.metadata_candidates}
-            candidates.update({candidate.id: candidate for candidate in previous[preview.chunk_id].metadata_candidates})
+            candidates.update({candidate.id: candidate for candidate in previous.metadata_candidates})
             preview.metadata_candidates = list(candidates.values())
             manual = stored[preview.chunk_id].manual_graph
             if manual is not None and manual.content_hash == content_hash(chunks[preview.chunk_id].content):
                 preview.manual_graph = manual
     retained.update({preview.chunk_id: preview for preview in serialized})
-    row.chunks = [preview.model_dump(mode="json") for preview in retained.values()]
+    row.chunks = [retained[chunk_id].model_dump(mode="json") for chunk_id in chunks if chunk_id in retained]
     db.commit()
     db.refresh(row)
     return row
@@ -385,12 +561,7 @@ def review_document_metadata(
 
 
 def _published_documents(tenant_id: UUID, dataset_id: UUID) -> Select[tuple[Document]]:
-    return select(Document).where(
-        Document.tenant_id == tenant_id,
-        Document.dataset_id == dataset_id,
-        Document.archived_at.is_(None),
-        Document.publication_status == "published",
-    )
+    return select(Document).where(*_live_documents(tenant_id, [dataset_id]))
 
 
 @dataclass(frozen=True)
@@ -462,20 +633,25 @@ def dataset_evidence_coverage(
     return len(pipelines), prepared
 
 
+@dataclass(frozen=True, slots=True)
+class PendingPipeline:
+    pipeline_hash: str
+    # New documents need all their chunks. Keep IDs only for partially prepared documents.
+    missing: frozenset[UUID] | None
+
+    def needs(self, chunk: DocumentChunk) -> bool:
+        return self.missing is None or chunk.id in self.missing
+
+
 def pending_dataset_pipelines(
     db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str | None = None
-) -> tuple[dict[UUID, str], int]:
+) -> tuple[dict[UUID, PendingPipeline], int]:
     statement = _published_documents(tenant_id, dataset_id).order_by(Document.id)
-    documents = db.execute(statement.with_only_columns(Document.id, Document.doc_metadata)).all()
-    allowed_ids = {document_id for document_id, _ in documents}
-    if account_id is not None:
-        # Use the non-raising ACL lookup so strict activation handles unreadable documents.
-        allowed_ids, _ = get_allowed_document_id_sets(db, tenant_id, account_id, list(allowed_ids))
-
     pipelines = {
-        document_id: get_selected_pipeline_hash(metadata, None) or "legacy" for document_id, metadata in documents
+        document_id: get_selected_pipeline_hash(metadata, None) or "legacy"
+        for document_id, metadata in db.execute(statement.with_only_columns(Document.id, Document.doc_metadata))
     }
-    pending_pipelines: dict[UUID, str] = {}
+    pending_pipelines = {}
     already_prepared = 0
     for document_id, state in _dataset_coverage(
         db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
@@ -484,14 +660,25 @@ def pending_dataset_pipelines(
             continue
         if state.chunk_ids <= state.prepared_ids:
             already_prepared += 1
-        elif document_id in allowed_ids:
-            pending_pipelines[document_id] = state.pipeline_hash
+        else:
+            missing = frozenset(state.chunk_ids - state.prepared_ids) if state.prepared_ids else None
+            pending_pipelines[document_id] = PendingPipeline(state.pipeline_hash, missing)
+    if account_id is not None:
+        # Only pending documents need model access. Strict activation still checks every source.
+        ids = list(pending_pipelines)
+        for start in range(0, max(1, len(ids)), _DOCUMENT_BATCH_SIZE):
+            batch = ids[start : start + _DOCUMENT_BATCH_SIZE]
+            allowed, _ = get_allowed_document_id_sets(db, tenant_id, account_id, batch)
+            for document_id in batch:
+                if document_id not in allowed:
+                    del pending_pipelines[document_id]
     return pending_pipelines, already_prepared
 
 
 def list_unprepared_dataset_documents(
     db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str | None = None
 ) -> tuple[list[tuple[Document, str, list[DocumentChunk]]], int]:
+    """Return the complete chunk inventory of each incomplete document."""
     pending_pipelines, already_prepared = pending_dataset_pipelines(
         db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, account_id=account_id
     )
@@ -499,7 +686,7 @@ def list_unprepared_dataset_documents(
     pending = []
     items = list(pending_pipelines.items())
     for start in range(0, len(items), _DOCUMENT_BATCH_SIZE):
-        batch = dict(items[start : start + _DOCUMENT_BATCH_SIZE])
+        batch = {doc_id: state.pipeline_hash for doc_id, state in items[start : start + _DOCUMENT_BATCH_SIZE]}
         pending_documents = list(db.scalars(statement.where(Document.id.in_(batch))))
         chunks_by_document: dict[UUID, list[DocumentChunk]] = {document_id: [] for document_id in batch}
         for chunk in db.scalars(_current_chunk_statement(tenant_id, batch)):

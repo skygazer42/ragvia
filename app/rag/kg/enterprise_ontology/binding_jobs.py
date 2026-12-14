@@ -1,5 +1,6 @@
 """Resumable document preparation. Only the final transaction changes the active version."""
 
+import asyncio
 import logging
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -21,9 +22,10 @@ from app.models.knowledge_graph.enterprise_ontology import (
 from app.rag.kg.enterprise_ontology.activation import switch_dataset_version
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition
 from app.rag.kg.enterprise_ontology.documents import (
+    PendingPipeline,
     load_document_chunks,
     pending_dataset_pipelines,
-    save_document_evidence,
+    save_binding_evidence,
 )
 from app.rag.kg.enterprise_ontology.preview import preview_ontology_extraction
 from app.rag.llm.factory import create_llm_client
@@ -154,7 +156,9 @@ def _running_attempt(
     return job
 
 
-def _start_progress(db: Session, target: BindingTarget, job_id: UUID) -> tuple[OntologyDefinition, list[UUID]] | None:
+def _start_progress(
+    db: Session, target: BindingTarget, job_id: UUID
+) -> tuple[OntologyDefinition, dict[UUID, PendingPipeline]] | None:
     _dataset(db, target)
     _running_attempt(db, target, job_id)
     _, version = _version(db, target)
@@ -165,10 +169,9 @@ def _start_progress(db: Session, target: BindingTarget, job_id: UUID) -> tuple[O
         version_id=target.version_id,
         account_id=target.account_id,
     )
-    document_ids = list(pending)
-    work = (OntologyDefinition.model_validate(version.definition), document_ids) if document_ids else None
+    work = (OntologyDefinition.model_validate(version.definition), pending) if pending else None
     job = _running_attempt(db, target, job_id, lock=True)
-    job.total = len(document_ids) + reused
+    job.total = len(pending) + reused
     job.prepared = job.reused = reused
     job.updated_at = datetime.now(UTC)
     db.commit()
@@ -176,38 +179,71 @@ def _start_progress(db: Session, target: BindingTarget, job_id: UUID) -> tuple[O
 
 
 async def _prepare(
-    engine: Engine, target: BindingTarget, job_id: UUID, definition: OntologyDefinition, document_ids: list[UUID]
+    engine: Engine,
+    target: BindingTarget,
+    job_id: UUID,
+    definition: OntologyDefinition,
+    pending: dict[UUID, PendingPipeline],
 ) -> None:
     async with aclosing(await create_llm_client()) as client:
-        for document_id in document_ids:
+        for document_id, work in pending.items():
             with Session(engine, expire_on_commit=False) as db:
                 _dataset(db, target)
                 _running_attempt(db, target, job_id)
                 document, pipeline, chunks = load_document_chunks(
                     db, target.tenant_id, target.account_id, document_id, None
                 )
-                if document.dataset_id != target.dataset_id:
-                    raise HTTPException(status_code=409, detail="文档所属知识库已变更。")
+                if (
+                    document.dataset_id != target.dataset_id
+                    or document.disabled_at is not None
+                    or document.archived_at is not None
+                    or document.publication_status != "published"
+                    or pipeline != work.pipeline_hash
+                ):
+                    raise HTTPException(status_code=409, detail="文档或当前版本已变更。")
+                chunks = [chunk for chunk in chunks if work.needs(chunk)]
                 db.commit()
-                previews = await preview_ontology_extraction(definition, chunks, llm_client=client)
+                try:
+                    previews = await preview_ontology_extraction(definition, chunks, llm_client=client)
+                except ValueError as exc:
+                    raise HTTPException(
+                        status_code=502, detail="Model returned an invalid ontology extraction response"
+                    ) from exc
                 db.expire_all()
                 _dataset(db, target)
                 job = _running_attempt(db, target, job_id, lock=True)
                 job.prepared += 1
                 job.updated_at = datetime.now(UTC)
-                save_document_evidence(
+                save_binding_evidence(
                     db,
                     tenant_id=target.tenant_id,
-                    document=document,
+                    dataset_id=target.dataset_id,
+                    account_id=target.account_id,
+                    document_id=document_id,
                     version_id=target.version_id,
                     pipeline_hash=pipeline,
                     previews=previews,
                 )
 
 
-async def run_binding_job(
+def _record_failure(engine: Engine, target: BindingTarget, job_id: UUID, exc: BaseException) -> None:
+    with Session(engine) as db:
+        job = db.get(EnterpriseOntologyBindingJob, target.dataset_id, with_for_update=True)
+        if job is None or job.id != job_id or job.state != "running" or _expired(job):
+            return
+        job.state = "failed"
+        job.error = "文档准备失败，请重试以继续处理剩余文档。"
+        if isinstance(exc, HTTPException) and exc.status_code == 409:
+            job.error = "文档或绑定状态已变化，请检查文档后重试。"
+        elif isinstance(exc, HTTPException) and exc.status_code == 502:
+            job.error = "文档抽取结果无效，请重试以继续准备。"
+        job.updated_at = datetime.now(UTC)
+        db.commit()
+
+
+async def _execute_binding(
     engine: Engine, target: BindingTarget, job_id: UUID, previous: tuple[UUID, datetime] | None
-) -> None:
+) -> EnterpriseOntologyBindingJob:
     try:
         with Session(engine, expire_on_commit=False) as db:
             work = _start_progress(db, target, job_id)
@@ -223,19 +259,35 @@ async def run_binding_job(
             job.state = "succeeded"
             job.updated_at = datetime.now(UTC)
             switch_dataset_version(db, dataset, workspace, version, account_id=target.account_id)
+            return job
+    except _InactiveAttemptError:
+        raise
+    except (Exception, asyncio.CancelledError) as exc:
+        _record_failure(engine, target, job_id, exc)
+        raise
+
+
+async def bind_dataset(db: Session, target: BindingTarget) -> EnterpriseOntologyBindingJob:
+    """Wait for a newly claimed job, preserving the synchronous endpoint's error responses."""
+    job, started, previous = start_binding(db, target)
+    if not started:
+        raise HTTPException(status_code=409, detail="该知识库正在准备绑定，请等待当前任务完成。")
+    job_id = job.id
+    engine = db.get_bind().engine
+    # Accessing an expired receipt can start a read transaction even after the claim committed.
+    db.rollback()
+    try:
+        return await _execute_binding(engine, target, job_id, previous)
+    except _InactiveAttemptError as exc:
+        raise HTTPException(status_code=409, detail="绑定任务已中断，请重新发起绑定。") from exc
+
+
+async def run_binding_job(
+    engine: Engine, target: BindingTarget, job_id: UUID, previous: tuple[UUID, datetime] | None
+) -> None:
+    try:
+        await _execute_binding(engine, target, job_id, previous)
     except _InactiveAttemptError:
         return
-    except Exception as exc:
+    except Exception:
         logger.exception("Ontology binding job %s failed", job_id)
-        with Session(engine) as db:
-            job = db.get(EnterpriseOntologyBindingJob, target.dataset_id, with_for_update=True)
-            if job is None or job.id != job_id or job.state != "running" or _expired(job):
-                return
-            job.state = "failed"
-            job.error = "文档准备失败，请重试以继续处理剩余文档。"
-            if isinstance(exc, HTTPException) and exc.status_code == 409:
-                job.error = "文档或绑定状态已变化，请检查文档后重试。"
-            if isinstance(exc, ValueError):
-                job.error = "文档抽取结果无效，请重试以继续准备。"
-            job.updated_at = datetime.now(UTC)
-            db.commit()

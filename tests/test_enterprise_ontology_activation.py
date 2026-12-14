@@ -31,7 +31,7 @@ from app.models.knowledge_graph.enterprise_ontology import (
     EnterpriseOntologyVersion,
 )
 from app.rag.ingestion.indexing.support import recovery as ingestion_recovery
-from app.rag.kg.enterprise_ontology import extraction
+from app.rag.kg.enterprise_ontology import binding_jobs, extraction
 from app.rag.kg.enterprise_ontology.activation import active_version_id
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, load_ontology_definition
 from app.rag.kg.enterprise_ontology.documents import save_document_evidence
@@ -402,9 +402,7 @@ def test_empty_dataset_bind_status_and_unbind_permissions(activation, monkeypatc
     version = publish_version(db, workspace, expected_revision=1, account_id="reviewer")
     db.add(TenantMember(tenant_id=dataset.tenant_id, user_id="reader", role="viewer"))
     db.commit()
-    monkeypatch.setattr(
-        ontology_routes, "create_llm_client", lambda: pytest.fail("No model needed for an empty dataset")
-    )
+    monkeypatch.setattr(binding_jobs, "create_llm_client", lambda: pytest.fail("No model needed for an empty dataset"))
 
     url = _active_url(dataset)
     assert client.get(url).json()["version_id"] is None
@@ -455,8 +453,8 @@ def test_dataset_bind_prepares_only_missing_and_incremental_documents(activation
         processed.extend(chunk.document_id for chunk in chunks)
         return [ChunkPreview(document_id=chunk.document_id, chunk_id=chunk.id, page=None) for chunk in chunks]
 
-    monkeypatch.setattr(ontology_routes, "create_llm_client", create_client)
-    monkeypatch.setattr(ontology_routes, "preview_ontology_extraction", extract)
+    monkeypatch.setattr(binding_jobs, "create_llm_client", create_client)
+    monkeypatch.setattr(binding_jobs, "preview_ontology_extraction", extract)
     for already, new_count in ((1, 2), (3, 1), (4, 0)):
         new_ids = []
         for _ in range(new_count):
@@ -491,7 +489,7 @@ def test_dataset_bind_keeps_strict_evidence_and_acl(activation, monkeypatch, unr
         document.owner_id = "other-user"
         _chunk(db, document, 0, "approved")
     db.commit()
-    monkeypatch.setattr(ontology_routes, "create_llm_client", lambda: pytest.fail("Document cannot be extracted"))
+    monkeypatch.setattr(binding_jobs, "create_llm_client", lambda: pytest.fail("Document cannot be extracted"))
 
     response = _bind(client, dataset, version)
     assert response.status_code == 409, response.text

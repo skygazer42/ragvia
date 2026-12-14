@@ -54,6 +54,9 @@ def knowledge_release(monkeypatch):
         return client
 
     async def answer(_db, **options):
+        assert options["llm_client"] is client_factory
+        async with consumption._planning_client(options["llm_client"]) as planner:
+            assert planner is client
         calls.append(("ontology_query", options))
         return consumption.OntologyAnswer(
             ontology_version_id=version,
@@ -119,8 +122,10 @@ def test_version_knowledge_answer_runs_rag_after_ontology_and_keeps_the_selected
 def test_unavailable_ontology_preserves_ordinary_knowledge_retrieval(knowledge_release, monkeypatch, failure):
     case = knowledge_release
 
-    async def unavailable(*_args, **_kwargs):
-        raise failure
+    async def unavailable(*_args, **options):
+        async with consumption._planning_client(options["llm_client"]) as planner:
+            assert planner is case.client
+            raise failure
 
     monkeypatch.setattr(consumption, "answer_ontology_question", unavailable)
     result = chat.answer_version_knowledge(

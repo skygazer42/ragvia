@@ -208,15 +208,8 @@ def test_concept_cannot_read_outside_selected_documents_or_datasets(concept_rele
 async def test_bound_chat_preserves_a_concept_only_plan(concept_release, monkeypatch):
     case = concept_release
 
-    class Client:
-        async def chat_with_schema(self, *_args, **_kwargs):
-            return {"concept_ids": ["special_assistance"]}
-
-        async def aclose(self):
-            pass
-
     async def create_client():
-        return Client()
+        pytest.fail("An exact concept match must not depend on a configured planning provider")
 
     monkeypatch.setattr(chat, "create_llm_client", create_client)
     turn = await chat.answer_scoped_ontology(
@@ -239,6 +232,42 @@ async def test_bound_chat_preserves_a_concept_only_plan(concept_release, monkeyp
     assert evidence.metrics["ontology_used"] and case.text in evidence.documents[0].page_content
 
 
+@pytest.mark.parametrize("state", ["archived_at", "disabled_at", "draft"])
+def test_saved_knowledge_answer_rechecks_supplemental_policy_document_state(concept_release, state):
+    case = concept_release
+    content, citations, metadata = chat.protect_fused_answer(
+        case.text,
+        [],
+        {
+            "ontology_fusion": {
+                "planner_failure": "ontology_planner_timeout",
+                "source_document_ids": [str(case.policy.id)],
+            }
+        },
+    )
+    message = SimpleNamespace(
+        id=uuid4(),
+        role="assistant",
+        content=content,
+        citations=citations,
+        message_metadata=metadata,
+        created_at=datetime.now(UTC),
+    )
+
+    def read():
+        return chat.visible_ontology_message(
+            case.db, tenant_id=case.dataset.tenant_id, account_id="reviewer", message=message
+        )
+
+    assert read().content == case.text
+    if state == "draft":
+        case.policy.publication_status = "draft"
+    else:
+        setattr(case.policy, state, datetime.now(UTC))
+    case.db.commit()
+    assert read().content != case.text
+
+
 def test_archived_concept_policy_is_not_exposed(concept_release):
     case = concept_release
     case.policy.archived_at = datetime.now(UTC)
@@ -256,7 +285,8 @@ def test_archived_concept_policy_is_not_exposed(concept_release):
     assert citations == []
 
 
-def test_saved_concept_answer_is_hidden_after_source_revocation(concept_release):
+@pytest.mark.parametrize("state", ["archived_at", "disabled_at"])
+def test_saved_concept_answer_is_hidden_after_source_revocation(concept_release, state):
     case = concept_release
     request = consumption.OntologyQuestion(question="查询担架规则。", dataset_ids=[case.dataset.id])
     answer = consumption.execute_question_plan(
@@ -295,7 +325,7 @@ def test_saved_concept_answer_is_hidden_after_source_revocation(concept_release)
         case.db, tenant_id=case.dataset.tenant_id, account_id="reviewer", message=saved
     )
     assert visible.content == case.text and visible.citations
-    case.policy.archived_at = datetime.now(UTC)
+    setattr(case.policy, state, datetime.now(UTC))
     case.db.commit()
     denied = chat.visible_ontology_message(
         case.db, tenant_id=case.dataset.tenant_id, account_id="reviewer", message=saved

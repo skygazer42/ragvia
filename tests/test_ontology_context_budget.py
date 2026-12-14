@@ -181,6 +181,7 @@ def test_computed_query_and_its_policy_precede_supplementary_mentions(context_li
         id=policy_id,
         dataset_id=dataset,
         archived_at=None,
+        disabled_at=None,
         publication_status="published",
         filename="汇总制度.md",
     )

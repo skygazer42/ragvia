@@ -339,6 +339,7 @@ def test_ontology_prompt_injects_policy_documents_only_for_usable_queries(monkey
                 id=source,
                 dataset_id=dataset,
                 archived_at=None,
+                disabled_at=None,
                 publication_status="published",
                 filename=f"{source}.md",
             ),
@@ -502,7 +503,7 @@ def test_fused_history_keeps_action_proposal_when_table_egress_is_disabled(monke
     monkeypatch.setattr(consumption, "run_named_query", lambda *_a, **_kw: pytest.fail("Table egress is disabled"))
     monkeypatch.setattr(chat, "published_version", lambda *_a: version)
     monkeypatch.setattr(chat, "active_version_id", lambda *_a: version.id)
-    monkeypatch.setattr(chat, "get_allowed_document_id_sets", lambda *_a: ({source_document}, set()))
+    monkeypatch.setattr(chat, "get_allowed_document_id_sets", lambda *_a, **_kw: ({source_document}, set()))
 
     result = consumption.execute_question_plan(
         None,
@@ -538,7 +539,7 @@ def test_fused_history_keeps_action_proposal_when_table_egress_is_disabled(monke
     assert visible.ontology_action.key == {"id": "PO-1"} and visible.ontology_action.approval_required
     assert visible.message_metadata["generation_context"] == trace
 
-    monkeypatch.setattr(chat, "get_allowed_document_id_sets", lambda *_a: (set(), set()))
+    monkeypatch.setattr(chat, "get_allowed_document_id_sets", lambda *_a, **_kw: (set(), set()))
     denied = chat.visible_ontology_message(None, tenant_id=tenant, account_id="reader", message=message)
     assert "generation_context" not in denied.message_metadata
     assert denied.ontology_action is None
@@ -633,12 +634,16 @@ def test_aggregate_query_policy_citations_do_not_require_an_arbitrary_business_o
     chunk = SimpleNamespace(id=chunk_id, content=text, page_number=1)
     preview = ChunkPreview(document_id=source, chunk_id=chunk_id, page=1)
     doc = SimpleNamespace(id=source, filename="统计口径.md", doc_metadata={"effective_at": "2026-11-01"})
-    db = SimpleNamespace(execute=lambda _query: [(SimpleNamespace(pipeline_hash="published"), doc)])
+    db = object()
     monkeypatch.setattr(consumption, "get_dataset", lambda *_args: SimpleNamespace(id=dataset))
     monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *_args: None)
     monkeypatch.setattr(consumption, "active_version_id", lambda *_args: version)
-    monkeypatch.setattr(consumption, "list_accessible_document_ids", lambda *_args, **_scope: [source])
-    monkeypatch.setattr(consumption, "current_document_previews", lambda *_args: [(preview, chunk)])
+
+    def evidence(_db, **scope):
+        assert scope["document_ids"] == {source}
+        yield consumption.DocumentEvidence(doc, "published", [(preview, chunk)])
+
+    monkeypatch.setattr(consumption, "iter_readable_evidence", evidence)
 
     citations, unavailable = consumption.read_ontology_citations(
         db,
@@ -663,7 +668,6 @@ def test_aggregate_query_citations_respect_the_explicit_document_selection(monke
     monkeypatch.setattr(consumption, "get_dataset", lambda *_args: SimpleNamespace(id=dataset))
     monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *_args: None)
     monkeypatch.setattr(consumption, "active_version_id", lambda *_args: version)
-    monkeypatch.setattr(consumption, "list_accessible_document_ids", lambda *_args, **_scope: [source])
 
     citations, unavailable = consumption.read_ontology_citations(
         None,

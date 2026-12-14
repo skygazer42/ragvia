@@ -529,7 +529,6 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
 
     # These are the authorized snapshot, object and document records returned by external storage.
     rows = []
-    previews = {}
     transition = "2026-11-10" if field == "function_id" else "2026-11-11"
     for filename, metadata in (
         ("历史制度.pdf", {"expires_at": transition}),
@@ -550,8 +549,7 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
                 )
             ],
         )
-        rows.append((SimpleNamespace(pipeline_hash="legacy"), doc))
-        previews[doc.id] = [(preview, chunk)]
+        rows.append(consumption.DocumentEvidence(doc, "legacy", [(preview, chunk)]))
 
     def query_snapshot(**_kwargs):
         assert history_available, "An unavailable snapshot must skip the aggregate query"
@@ -561,8 +559,7 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
     monkeypatch.setattr(consumption, "get_dataset", lambda *args: None)
     monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *args: None)
     monkeypatch.setattr(consumption, "active_version_id", lambda *args: version_id)
-    monkeypatch.setattr(consumption, "list_accessible_document_ids", lambda *args, **kwargs: list(previews))
-    monkeypatch.setattr(consumption, "current_document_previews", lambda _db, _row, doc: previews[doc.id])
+    monkeypatch.setattr(consumption, "iter_readable_evidence", lambda *_args, **_kwargs: iter(rows))
     monkeypatch.setattr(
         metrics,
         "authorized_snapshot",
@@ -575,7 +572,6 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
     monkeypatch.setattr(metrics, "run_table_query", query_snapshot)
 
     with Session() as db:
-        monkeypatch.setattr(db, "execute", lambda _statement: rows)
         answer = await answer_ontology_question(
             db,
             definition=maintenance_definition,

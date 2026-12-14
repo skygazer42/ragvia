@@ -22,7 +22,7 @@ from app.rag.kg.enterprise_ontology.edo_source import (
 )
 from app.rag.kg.enterprise_ontology.mysql_source import authorized_mysql_asset, mysql_identifier
 from app.services.datasets.management import ensure_member, get_dataset
-from app.services.documents.read_scope import filter_allowed_document_ids
+from app.services.documents.read_scope import filter_allowed_document_ids, live_document_filter
 from app.services.tables.field_security import FlsUserContext, build_fls_column_mask_map, parse_fls_policy_from_metadata
 from app.services.tables.store import TableAsset, list_tables_from_metadata, run_table_query
 from app.services.tables.store_paths import parse_table_id, quote_sqlite_ident
@@ -96,7 +96,11 @@ def authorized_snapshot(
     if parsed is None:
         raise HTTPException(status_code=422, detail="Binding requires a registered Table Store asset ID")
     filter_allowed_document_ids(db, tenant_id, account_id, [parsed.document_id])
-    doc = db.scalar(select(Document).where(Document.id == parsed.document_id, Document.tenant_id == tenant_id))
+    doc = db.scalar(
+        select(Document)
+        .where(Document.id == parsed.document_id, Document.tenant_id == tenant_id, live_document_filter())
+        .execution_options(populate_existing=True)
+    )
     if doc is None or doc.dataset_id is None:
         raise HTTPException(status_code=404, detail="Table asset not found")
     tables = list_tables_from_metadata(doc.doc_metadata)

@@ -74,6 +74,7 @@ from app.rag.kg.enterprise_ontology.activation import (
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
 from app.rag.kg.enterprise_ontology.binding_jobs import (
     BindingTarget,
+    bind_dataset,
     read_binding_job,
     run_binding_job,
     start_binding,
@@ -84,7 +85,6 @@ from app.rag.kg.enterprise_ontology.binding_jobs import (
 from app.rag.kg.enterprise_ontology.consumption import OntologyAnswer, OntologyQuestion, answer_ontology_question
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, load_ontology_definition
 from app.rag.kg.enterprise_ontology.documents import (
-    list_unprepared_dataset_documents,
     load_document_chunks,
     load_document_evidence,
     review_document_metadata,
@@ -1157,36 +1157,12 @@ async def bind_dataset_route(
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> DatasetOntologyBindResult:
-    _require_editor(db, tenant_id, account_id, publish=True)
-    dataset = get_dataset(db, tenant_id, dataset_id)
-    assert_dataset_writable(db, dataset, account_id)
-    workspace = _require_workspace(db, tenant_id, ontology_id)
-    version = _require_version(db, workspace, version_id)
-    pending, already_prepared = list_unprepared_dataset_documents(
-        db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, account_id=account_id
-    )
-    if pending:
-        definition = OntologyDefinition.model_validate(version.definition)
-        async with aclosing(await create_llm_client()) as llm_client:
-            for document, pipeline_hash, chunks in pending:
-                try:
-                    previews = await preview_ontology_extraction(definition, chunks, llm_client=llm_client)
-                except ValueError as exc:
-                    raise HTTPException(
-                        status_code=502, detail="Model returned an invalid ontology extraction response"
-                    ) from exc
-                save_document_evidence(
-                    db,
-                    tenant_id=tenant_id,
-                    document=document,
-                    version_id=version_id,
-                    pipeline_hash=pipeline_hash,
-                    previews=previews,
-                )
-    switch_dataset_version(db, dataset, workspace, version, account_id=account_id)
+    job = await bind_dataset(db, BindingTarget(tenant_id, account_id, ontology_id, version_id, dataset_id))
     status = get_dataset_ontology_status(db, tenant_id=tenant_id, dataset_id=dataset_id)
+    if status.version_id != job.version_id:
+        raise HTTPException(status_code=409, detail="绑定已更改，请刷新后核对当前版本。")
     return DatasetOntologyBindResult.model_validate(status, from_attributes=True).model_copy(
-        update={"newly_prepared_count": len(pending), "already_prepared_count": already_prepared}
+        update={"newly_prepared_count": job.prepared - job.reused, "already_prepared_count": job.reused}
     )
 
 

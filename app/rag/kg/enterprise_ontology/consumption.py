@@ -14,17 +14,15 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from app.infrastructure.exceptions import MimirQError
 from app.models.documents.records import Document, DocumentChunk
-from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDocument
 from app.rag.ingestion.parsing.utils.markdown_table import build_markdown_table
 from app.rag.kg.enterprise_ontology.activation import active_version_id
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
 from app.rag.kg.enterprise_ontology.definition import Fact, MetricDefinition, OntologyDefinition, Scalar
-from app.rag.kg.enterprise_ontology.documents import current_document_previews, span_matches
+from app.rag.kg.enterprise_ontology.documents import DocumentEvidence, iter_readable_evidence, span_matches
 from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
 from app.rag.kg.enterprise_ontology.metadata import document_applicability, read_document_metadata
 from app.rag.kg.enterprise_ontology.metrics import MetricQuery, MetricResult, evaluate_snapshot_metric
@@ -42,7 +40,6 @@ from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.rag.llm.base import BaseLLMClient
 from app.rag.llm.models import LLMMessage, LLMRole
 from app.services.datasets.management import assert_dataset_readable, get_dataset
-from app.services.documents.read_scope import list_accessible_document_ids
 
 _CHINESE_DATE = r"([0-9]{4})\s{0,3}年\s{0,3}([0-9]{1,2})\s{0,3}月\s{0,3}([0-9]{1,2})\s{0,3}日"
 _ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
@@ -566,16 +563,13 @@ class _CitationSource:
 
 
 def _citation_sources(
-    db: Session,
-    rows: Iterable[Row[tuple[EnterpriseOntologyDocument, Document]]],
+    rows: Iterable[DocumentEvidence],
     definition: OntologyDefinition,
     observed_at: datetime,
 ) -> Iterator[_CitationSource]:
-    for row, document in rows:
-        previews = current_document_previews(db, row, document)
-        if not previews:
-            continue
-        metadata = read_document_metadata(definition, [preview for preview, _chunk in previews])
+    for row in rows:
+        document = row.document
+        metadata = read_document_metadata(definition, [preview for preview, _chunk in row.previews])
         applicability = (
             document_applicability(metadata, observed_at)
             if {"effective_at", "expires_at"} & metadata.keys()
@@ -586,7 +580,7 @@ def _citation_sources(
         confirmed = {
             key: [value.value for value in field.confirmed] for key, field in metadata.items() if field.confirmed
         }
-        for preview, chunk in previews:
+        for preview, chunk in row.previews:
             yield _CitationSource(preview, chunk, document.filename, row.pipeline_hash, applicability, confirmed)
 
 
@@ -695,10 +689,9 @@ def read_ontology_citations(
     }
     if not query_sources and (not plan.business_key or not plan.object_type):
         return [], ["请选择明确的业务对象"]
-    datasets = list(dict.fromkeys(request.dataset_ids))
-    document_ids: set[UUID] = set()
+    datasets = []
     unavailable: list[str] = []
-    for dataset_id in datasets:
+    for dataset_id in dict.fromkeys(request.dataset_ids):
         try:
             assert_dataset_readable(db, get_dataset(db, tenant_id, dataset_id), account_id)
         except HTTPException as exc:
@@ -709,41 +702,40 @@ def read_ontology_citations(
         if require_active and active_version_id(db, tenant_id, dataset_id) != version_id:
             unavailable.append("知识库的本体版本不可用")
             continue
-        document_ids.update(list_accessible_document_ids(db, tenant_id, account_id, dataset_id=dataset_id, limit=None))
-    if request.document_ids is not None:
-        document_ids.intersection_update(request.document_ids)
-    if not document_ids:
+        datasets.append(dataset_id)
+    if not datasets or request.document_ids == []:
         return [], unavailable
-    statement = (
-        select(EnterpriseOntologyDocument, Document)
-        .join(Document, Document.id == EnterpriseOntologyDocument.document_id)
-        .where(
-            EnterpriseOntologyDocument.tenant_id == tenant_id,
-            EnterpriseOntologyDocument.version_id == version_id,
-            EnterpriseOntologyDocument.document_id.in_(document_ids),
-            Document.tenant_id == tenant_id,
-            Document.archived_at.is_(None),
-        )
-        .order_by(Document.updated_at.desc())
-    )
-    if plan.relation_path is not None:
-        statement = statement.order_by(Document.id)
     metric = definition.metrics.get(plan.metric_id)
     document_time = observed_at.astimezone(ZoneInfo(metric.timezone)) if metric else observed_at
     confirmed_only = _CONFIRMED_POLICY_REQUEST.search(request.question) is not None
+
+    def sources_for(source_ids: set[UUID] | None = None) -> Iterator[_CitationSource]:
+        selected = source_ids
+        if request.document_ids is not None:
+            selected = (
+                set(request.document_ids) if source_ids is None else source_ids.intersection(request.document_ids)
+            )
+        if selected is not None and not selected:
+            return
+        rows = iter_readable_evidence(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            dataset_ids=datasets,
+            version_id=version_id,
+            document_ids=selected,
+            # Concept sources and intermediate hops need not mention the starting object.
+            object_type=plan.object_type if source_ids is None and plan.relation_path is None else None,
+        )
+        yield from _citation_sources(rows, definition, document_time)
+
     if not plan.business_key or not plan.object_type:
-        rows = db.execute(statement.where(EnterpriseOntologyDocument.document_id.in_(query_sources)))
-        sources = _citation_sources(db, rows, definition, document_time)
-        return _document_citations(sources, confirmed_only=confirmed_only), unavailable
+        return _document_citations(sources_for(query_sources), confirmed_only=confirmed_only), unavailable
 
     concept_citations = []
     if concept_sources:
-        rows = db.execute(statement.where(EnterpriseOntologyDocument.document_id.in_(concept_sources)))
-        concept_citations = _document_citations(
-            _citation_sources(db, rows, definition, document_time), confirmed_only=confirmed_only
-        )
-    rows = db.execute(statement)
-    sources = _citation_sources(db, rows, definition, document_time)
+        concept_citations = _document_citations(sources_for(concept_sources), confirmed_only=confirmed_only)
+    sources = sources_for()
     if confirmed_only:
         sources = (source for source in sources if source.applicability == "applicable")
     if plan.relation_path is not None:

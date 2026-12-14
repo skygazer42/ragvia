@@ -316,6 +316,30 @@ def test_each_additional_document_must_be_readable(registered_sources):
     assert error.value.status_code == 403
 
 
+@pytest.mark.parametrize("source_index", [0, 1])
+@pytest.mark.parametrize("state", ["disabled_at", "archived_at", "draft"])
+def test_a_frozen_binding_stops_using_inactive_sources(registered_sources, source_index, state):
+    source = registered_sources
+    source.opt_in()
+    source.freeze()
+    assert source.metric().value == 37
+    document = source.documents[source_index]
+    if state == "draft":
+        document.publication_status = "draft"
+    else:
+        setattr(document, state, datetime.now(UTC))
+    source.db.commit()
+    with pytest.raises(HTTPException) as error:
+        source.metric()
+    assert error.value.status_code == 404
+    if state == "draft":
+        document.publication_status = "published"
+    else:
+        setattr(document, state, None)
+    source.db.commit()
+    assert source.metric().value == 37
+
+
 def test_additional_assets_cannot_cross_datasets(registered_sources):
     source = registered_sources
     other = Dataset(tenant_id=source.tenant_id, name="other", owner_id="owner")

@@ -3,7 +3,6 @@
 import hashlib
 import json
 import logging
-from contextlib import aclosing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID, uuid4
@@ -290,6 +289,7 @@ def build_ontology_evidence(
             if (
                 doc.dataset_id not in dataset_ids
                 or doc.archived_at is not None
+                or doc.disabled_at is not None
                 or doc.publication_status != "published"
             ):
                 continue
@@ -438,18 +438,17 @@ def answer_version_knowledge(
     db.rollback()
 
     async def read_ontology() -> OntologyAnswer:
-        async with aclosing(await create_llm_client()) as client:
-            return await answer_ontology_question(
-                db,
-                definition=definition,
-                version_id=version_id,
-                tenant_id=tenant_id,
-                account_id=account_id,
-                request=query,
-                llm_client=client,
-                require_active=False,
-                documents_only=not settings.TABLE_LLM_ALLOW_RESULT_EGRESS,
-            )
+        return await answer_ontology_question(
+            db,
+            definition=definition,
+            version_id=version_id,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            request=query,
+            llm_client=create_llm_client,
+            require_active=False,
+            documents_only=not settings.TABLE_LLM_ALLOW_RESULT_EGRESS,
+        )
 
     planner_failure = None
     try:
@@ -549,7 +548,7 @@ def _visible_fused_message(
         payload = json.loads(decrypt_secret(receipt["response"]))
         ids = {UUID(value) for value in receipt.get("source_document_ids", [])}
         ids.update(UUID(item["document_id"]) for item in payload["citations"] if item.get("document_id"))
-        allowed, _ = get_allowed_document_id_sets(db, tenant_id, account_id, sorted(ids))
+        allowed, _ = get_allowed_document_id_sets(db, tenant_id, account_id, sorted(ids), live_only=True)
         if allowed == ids:
             text, citations = payload["content"], payload["citations"]
             if "generation_context" in payload:
@@ -603,8 +602,7 @@ async def answer_scoped_ontology(
     ontology_id = version.ontology_id
     db.rollback()
     try:
-        async with aclosing(await create_llm_client()) as client:
-            plan = await plan_question(definition, query, client)
+        plan = await plan_question(definition, query, create_llm_client)
     except Exception as exc:
         message_text = _PLANNER_UNAVAILABLE
         if isinstance(exc, OntologyPlannerTimeoutError):

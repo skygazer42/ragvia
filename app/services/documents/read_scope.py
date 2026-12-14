@@ -405,6 +405,15 @@ def get_readable_datasets_map(
     return {dataset_id: dataset_map[dataset_id] for dataset_id in requested_ids}
 
 
+def live_document_filter() -> ColumnElement[bool]:
+    """Only currently published and enabled sources can support an ontology answer."""
+    return and_(
+        DBDocument.publication_status == "published",
+        DBDocument.archived_at.is_(None),
+        DBDocument.disabled_at.is_(None),
+    )
+
+
 def get_allowed_document_id_sets(
     db: Session,
     tenant_id: UUID,
@@ -412,11 +421,12 @@ def get_allowed_document_id_sets(
     doc_ids: list[UUID] | None,
     *,
     check_member: bool = True,
+    live_only: bool = False,
 ) -> tuple[set[UUID], set[UUID]]:
     """
     Resolve (allowed_ids, missing_ids) for a set of document IDs.
 
-    - missing_ids: document ids not found under the tenant
+    - missing_ids: document ids not found under the tenant or outside the requested lifecycle
     - allowed_ids: ids the account can read; unbound documents require an explicit ACL or ownership
     """
     if check_member:
@@ -424,14 +434,12 @@ def get_allowed_document_id_sets(
     if not doc_ids:
         return set(), set()
 
-    documents = (
-        db.query(DBDocument.id, DBDocument.dataset_id, DBDocument.access_mode, DBDocument.owner_id)
-        .filter(
-            DBDocument.tenant_id == tenant_id,
-            DBDocument.id.in_(doc_ids),
-        )
-        .all()
+    query = db.query(DBDocument.id, DBDocument.dataset_id, DBDocument.access_mode, DBDocument.owner_id).filter(
+        DBDocument.tenant_id == tenant_id, DBDocument.id.in_(doc_ids)
     )
+    if live_only:
+        query = query.filter(live_document_filter())
+    documents = query.all()
 
     found_ids = {doc_id for doc_id, *_ in documents}
     missing_ids = set(doc_ids) - found_ids
@@ -488,6 +496,11 @@ def filter_allowed_document_ids(
     return [doc_id for doc_id in doc_ids if doc_id in allowed_ids]
 
 
+def completed_document_filter() -> ColumnElement[bool]:
+    """An earlier completed pipeline stays readable while a replacement is processing."""
+    return (DBDocument.status == "completed") | (DBDocument.doc_metadata["active_pipeline_ready"].astext == "true")
+
+
 def list_accessible_document_ids(
     db: Session,
     tenant_id: UUID,
@@ -512,11 +525,7 @@ def list_accessible_document_ids(
         query = query.filter(DBDocument.dataset_id == dataset_id)
     if status:
         if status.lower() == "completed":
-            # Versioning: allow documents that are currently reprocessing/failed/cancelled,
-            # as long as they still have an active pipeline that was completed before.
-            query = query.filter(
-                (DBDocument.status == "completed") | (DBDocument.doc_metadata["active_pipeline_ready"].astext == "true")  # type: ignore[attr-defined]
-            )
+            query = query.filter(completed_document_filter())
         else:
             query = query.filter(DBDocument.status == status)
 
