@@ -160,7 +160,7 @@ def mentions(quote: str, name: str) -> bool:
     normalized_name = normalize_surface_for_match(name)
     normalized_quote = normalize_surface_for_match(quote)
     if re.fullmatch(r"[a-z0-9_-]+", normalized_name):
-        return _mentions_value(normalized_quote, normalized_name)
+        return normalized_name in re.findall(r"[a-zA-Z0-9_-]+", normalized_quote)
     return bool(normalized_name) and "".join(normalized_name.split()) in "".join(normalized_quote.split())
 
 
@@ -542,13 +542,43 @@ def _preview_attributes(
                 )
 
 
+def _mapped_assertion(quote: str, subject: str, identifier: str, phrase: str, target: str) -> bool:
+    text = quote.strip()
+    if not text.startswith(subject):
+        return False
+    text = text[len(subject) :]
+    for literal in (identifier, phrase):
+        offset = text.find(literal)
+        if offset < 0 or (offset and not text[:offset].isspace()):
+            return False
+        text = text[offset + len(literal) :]
+    if text.endswith(("。", ".")) and text[:-1].endswith(target):
+        text = text[:-1]
+    if not text.endswith(target):
+        return False
+    description = text.removesuffix(target).rstrip()
+    return re.fullmatch(r"[\u4e00-\u9fff]{0,16}", description) is not None and not re.search(
+        r"不是|并非|不为|不属于|不能确认|并不|尚未|未确定|未确认|待核实|可能|是否|疑似|或许", description
+    )
+
+
 def _mapped_mentions(result: ChunkPreview, definition: OntologyDefinition) -> list[PreviewRelation]:
     """Recover an omitted edge only from a direct key mapping and a literal affirmative assertion."""
+    if not definition.relation_bindings:
+        return []
     primary = {b.object_type: b for b in definition.bindings if b.role == "primary"}
-    mentions_by_type: dict[str, list[PreviewEntity]] = defaultdict(list)
+    sources: dict[str, list[tuple[PreviewEntity, str]]] = defaultdict(list)
+    by_single_key: dict[tuple[str, str], list[PreviewEntity]] = defaultdict(list)
     for entity in result.entities:
-        if entity.business_key is not None:
-            mentions_by_type[entity.object_type].append(entity)
+        key = entity.business_key
+        if key is None or len(key) != 1:
+            continue
+        [identifier] = key.values()
+        if isinstance(identifier, str):
+            by_single_key[entity.object_type, identifier].append(entity)
+            if _identifier_field(entity):
+                sources[entity.object_type].append((entity, identifier))
+    linked = {(edge.subject_id, edge.predicate) for edge in result.relations}
     recovered = []
     for predicate, mapping in definition.relation_bindings.items():
         rel = definition.relations[predicate]
@@ -570,35 +600,23 @@ def _mapped_mentions(result: ChunkPreview, definition: OntologyDefinition) -> li
         if not subject or rel.label == subject + to_label:
             continue
         phrase = rel.label[len(subject) :]
-        for source in mentions_by_type[rel.source_type]:
+        for source, identifier in sources[rel.source_type]:
             values = source.attributes.get(fields[0], [])
-            if len(values) != 1 or any(
-                edge.subject_id == source.id and edge.predicate == predicate for edge in result.relations
-            ):
+            if len(values) != 1 or (source.id, predicate) in linked:
                 continue
             value = values[0]
-            targets = [
-                target
-                for target in mentions_by_type[rel.target_type]
-                if target.id != source.id and list(target.business_key.values()) == [value.value]
-            ]
-            if len(targets) != 1:
+            if not isinstance(value.value, str):
                 continue
-            target = targets[0]
+            targets = (
+                target for target in by_single_key.get((rel.target_type, value.value), ()) if target.id != source.id
+            )
+            target = next(targets, None)
+            if target is None or next(targets, None) is not None:
+                continue
             quote = value.evidence.quote
             if not (mentions(quote, source.name) and mentions(quote, target.name)):
                 continue
-            source_key = _identifier_field(source)
-            if (
-                not source_key
-                or not isinstance(source.business_key[source_key], str)
-                or not isinstance(value.value, str)
-            ):
-                continue
-            start = re.escape(source.business_key[source_key])
-            end = re.escape(value.value)
-            assertion = rf"{re.escape(subject)}\s*{start}\s*{re.escape(phrase)}[\u4e00-\u9fff]{{0,16}}\s*{end}[。.]?"
-            if re.fullmatch(assertion, quote.strip()):
+            if _mapped_assertion(quote, subject, identifier, phrase, value.value):
                 recovered.append(
                     PreviewRelation(
                         subject_id=source.id, predicate=predicate, object_id=target.id, evidence=value.evidence

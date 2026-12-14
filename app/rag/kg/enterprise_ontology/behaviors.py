@@ -1,6 +1,7 @@
 """Evaluate saved rules and functions against current authorized data."""
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.rag.kg.enterprise_ontology.definition import (
     RULE_COMPARISONS,
     Fact,
+    FunctionBinding,
     ObjectDefinition,
     OntologyDefinition,
     RuleDefinition,
@@ -46,7 +48,7 @@ def evaluate_rule(
     observed_at: datetime,
     *,
     object_definition: ObjectDefinition | None = None,
-    function_values: dict[int, int | float] | None = None,
+    function_values: dict[int, Decimal | int | float] | None = None,
 ) -> RuleOutcome:
     unknown = False
     for index, condition in enumerate(rule.conditions):
@@ -62,6 +64,8 @@ def evaluate_rule(
             if operand is None:
                 unknown = True
                 continue
+            if isinstance(operand, Decimal) and isinstance(value, float):
+                value = Decimal(str(value))
         elif object_definition is not None:
             operand = object_definition.properties[condition.property].parse(operand)
         if isinstance(value, datetime) and value.tzinfo is None:
@@ -82,6 +86,7 @@ def read_rule(
     definition: OntologyDefinition,
     rule_id: str,
     request: RuleRequest,
+    historical_state: bool = False,
 ) -> RuleResult:
     rule = definition.rules.get(rule_id)
     if rule is None:
@@ -93,37 +98,34 @@ def read_rule(
         account_id=account_id,
         object_type=rule.object_type,
         key=request.key,
+        historical_at=request.observed_at if historical_state else None,
         properties={
             field
             for condition in rule.conditions
             for field in (condition.property, *condition.function_filters.values())
         },
     )
+    results: dict[FunctionBinding, MetricResult | None] = {}
     functions = []
-    function_values = {}
+    function_values: dict[int, Decimal | int | float] = {}
     for index, condition in enumerate(rule.conditions):
-        if condition.function is None:
+        binding = condition.function_binding()
+        if binding is None:
             continue
-        filters = {dimension: evidence.attributes.get(prop) for dimension, prop in condition.function_filters.items()}
-        if any(value is None for value in filters.values()):
-            continue
-        try:
-            query = MetricQuery(
-                observed_at=request.observed_at,
-                filters={
-                    field: value.isoformat() if isinstance(value, date) else value for field, value in filters.items()
-                },
-            )
-            result = run_function(
+        if binding not in results:
+            results[binding] = _read_function_operand(
                 db,
+                binding,
+                evidence,
+                definition=definition,
                 version_id=version_id,
                 tenant_id=tenant_id,
                 account_id=account_id,
-                definition=definition,
-                function_id=condition.function,
-                request=query,
-            ).result
-        except (HTTPException, PermissionError, ValueError, FileNotFoundError):
+                observed_at=request.observed_at,
+                historical_state=historical_state,
+            )
+        result = results[binding]
+        if result is None:
             continue
         functions.append(result)
         if result.complete and result.value is not None:
@@ -143,6 +145,39 @@ def read_rule(
         evidence=evidence,
         functions=functions,
     )
+
+
+def _read_function_operand(
+    db: Session,
+    binding: FunctionBinding,
+    evidence: BusinessObject,
+    *,
+    definition: OntologyDefinition,
+    version_id: UUID,
+    tenant_id: UUID,
+    account_id: str,
+    observed_at: datetime,
+    historical_state: bool,
+) -> MetricResult | None:
+    function_id, mapping = binding
+    filters = {}
+    for dimension, prop in mapping:
+        value = evidence.attributes.get(prop)
+        if value is None:
+            return None
+        filters[dimension] = value.isoformat() if isinstance(value, date) else value
+    try:
+        return run_function(
+            db,
+            version_id=version_id,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            definition=definition,
+            function_id=function_id,
+            request=MetricQuery(observed_at=observed_at, filters=filters, historical_state=historical_state),
+        ).result
+    except (HTTPException, PermissionError, ValueError, FileNotFoundError):
+        return None
 
 
 def run_function(

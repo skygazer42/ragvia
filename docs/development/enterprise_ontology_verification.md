@@ -1,5 +1,30 @@
 # Ragvia 企业本体验收记录
 
+## 2026-12-14 业务一致性回归
+
+这次主要核对用户能观察到的结果，包括实际派发次数、正式文书内容、历史答复能否重开，以及同一业务键在不同查询中的含义。
+
+| 场景 | 验收结果 |
+| --- | --- |
+| [动作派发和流程](../../tests/test_enterprise_ontology_action_consistency.py) | 6 个 PostgreSQL 会话先读到同一条可执行请求，再同时执行。模拟业务目标收到 1 次派发。回执号和已确定的执行结果保持不变，同一回执可以补全同步状态。旧页面不能停止已推进到下一步的流程。 |
+| [草稿发布](../../tests/test_enterprise_ontology_versions.py) | 2 个编辑会话同时保存同一修订，1 次成功。4 个发布请求得到同一个版本，版本内容来自保存成功的修订。 |
+| [制度和聊天历史](../../tests/test_enterprise_ontology_history_freshness.py) | 按原问题时点判断制度是否适用。核对原文、页码、归属、版本和已审核日期。读取 1 份和 120 份未声明显式日期字段的制度各执行 5 次 SELECT。其他会话修改原文或有效期后，旧会话重新读取时能识别变动。 |
+| [历史问数](../../tests/test_enterprise_ontology_historical_facts.py) | 缺少对应时点的对象、关系、具名查询或规则数据时提示历史状态缺口。可独立核验的制度原文仍可使用。规则中的函数沿用问题的观察时点。 |
+| [对象映射](../../tests/test_enterprise_ontology_typed_mappings.py) | 登记 CSV 后追加分片，按整数类型把映射的 `01` 与原始 `1` 识别为重复键。按字符串声明的 `01` 保留前导零。预览、对象、关系、指标和具名查询使用一致的映射类型。 |
+| [规则判定](../../tests/test_enterprise_ontology_rule_consistency.py) | 一次判定内，同一函数和相同字段绑定共用一次读取。两次条件计算之间追加订单，第一次判定均为 37，下一次均为 44。不同字段绑定分开计算。 |
+| [文书](../../tests/test_enterprise_ontology_drafts.py) | 下载后用 python-docx 读取正文。重开时保留有依据的工单编号，撤回来源后隐藏失效值并阻止正式导出。仅含空白的手填字段仍待确认。 |
+
+**兼容性。** 老聊天记录如果曾使用附加制度且没有原文指纹，重开时会提示重新查询。系统保留原记录。普通问题可以引用日期待确认的文档，明确要求只看已生效制度时会排除这些文档。按指定历史时点查询结构化事实，需要来源提供匹配的快照。当前修复没有新增快照采集机制。
+
+**复跑。** 在仓库根目录使用装好项目依赖的 Python 3.11 环境。第一条命令在整数、零附近和 1.5 附近的相邻浮点值、闰日及微秒五组输入上，枚举一到四个条件的组合。共 231,875 组，发布校验与执行器的判断全部一致。第二条命令可在没有 PostgreSQL 时运行，依赖真实数据库的用例会跳过。
+
+```powershell
+python -m scripts.check_ontology_rule_domains
+python -m pytest -q tests/test_enterprise_ontology_action_consistency.py tests/test_enterprise_ontology_versions.py tests/test_enterprise_ontology_history_freshness.py tests/test_enterprise_ontology_historical_facts.py tests/test_enterprise_ontology_typed_mappings.py tests/test_enterprise_ontology_rule_consistency.py tests/test_enterprise_ontology_definition.py tests/test_enterprise_ontology_drafts.py
+```
+
+PostgreSQL 用例通过 `RAGVIA_ONTOLOGY_POSTGRES=1` 启用，使用现有本地测试容器和[临时库工具](../../scripts/perf/pstack_wave5_bench.py)创建独立数据库，结束后删除。动作目标通过 MockTransport 模拟。本轮没有向真实业务系统派发动作，也没有对在线 MySQL 或 EDO 做新一轮验收。
+
 ## 2026-12-13 大目录问数与绑定一致性
 
 本轮使用明确的设备编号与指标名。五轮交替先后顺序，每轮每侧 5 次，表中为每轮中位数的中位数，括号为轮间最小和最大值。三行是分别运行的对照，不应相加或连乘。

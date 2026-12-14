@@ -13,7 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.documents.records import Document
-from app.rag.kg.enterprise_ontology.definition import ColumnMapping, ObjectBinding, ObjectDefinition, OntologyDefinition
+from app.rag.kg.enterprise_ontology.definition import (
+    ColumnMapping,
+    ObjectBinding,
+    ObjectDefinition,
+    OntologyDefinition,
+    PropertyDefinition,
+    Scalar,
+)
 from app.rag.kg.enterprise_ontology.edo_source import (
     EdoProvenance,
     EdoSourceError,
@@ -172,6 +179,34 @@ def snapshot_query_sources(binding: ObjectBinding, columns: set[str]) -> dict[st
     return {"additional_table_ids": binding.additional_asset_ids, "source_columns": sorted(columns)}
 
 
+def mapped_column_sql(
+    column: str,
+    mapping: ColumnMapping,
+    field: PropertyDefinition,
+    bind: Callable[[Scalar], str],
+    *,
+    table_store: bool,
+) -> str:
+    """Keep the mapped and pass-through branches in the same logical domain."""
+    if not mapping.values:
+        return column
+    cases = " ".join(f"WHEN {bind(raw)} THEN {bind(target)}" for raw, target in mapping.typed_values(field).items())
+    fallback = column
+    if table_store and field.type in {"integer", "number"}:
+        # SQLite CASE loses column affinity. A bare cast also turns invalid text into zero.
+        numeric = f"CAST({column} AS NUMERIC)"
+        valid = f"{column} = {numeric}"
+        if field.type == "integer":
+            valid += f" AND {numeric} = CAST({numeric} AS INTEGER)"
+        fallback = f"CASE WHEN {valid} THEN {numeric} END"
+    elif table_store and field.type == "boolean":
+        fallback = (
+            f"CASE WHEN LOWER({column}) IN ('1','true','t','yes','y','on') THEN 1 "
+            f"WHEN LOWER({column}) IN ('0','false','f','no','n','off') THEN 0 END"
+        )
+    return f"(CASE {column} {cases} ELSE {fallback} END)"
+
+
 def identity_check_sql(
     binding: ObjectBinding,
     table: str,
@@ -179,15 +214,20 @@ def identity_check_sql(
     *,
     dialect: str = "sqlite",
     object_definition: ObjectDefinition | None = None,
-) -> tuple[str, tuple[str, ...]]:
+) -> tuple[str, tuple[Scalar, ...]]:
     quote = mysql_identifier if dialect == "mysql" else quote_sqlite_ident
     placeholder = "%s" if dialect == "mysql" else "?"
-    parameters: list[str] = []
+    parameters: list[Scalar] = []
+
+    def bind(value: Scalar) -> str:
+        parameters.append(value)
+        return placeholder
+
     projections = []
     keys = []
     mappings = (
         {
-            binding.columns[prop].column: binding.columns[prop]
+            binding.columns[prop].column: (binding.columns[prop], object_definition.properties[prop])
             for prop in object_definition.key
             if prop in binding.columns
         }
@@ -196,13 +236,11 @@ def identity_check_sql(
     )
     for index, column in enumerate(binding.identity_columns):
         expression = quote(column)
-        mapping = mappings.get(column)
-        if mapping is not None and mapping.values:
-            clauses = []
-            for raw, value in mapping.values.items():
-                clauses.append(f"WHEN {placeholder} THEN {placeholder}")
-                parameters.extend((raw, value))
-            expression = f"CASE {expression} {' '.join(clauses)} ELSE {expression} END"
+        if column in mappings:
+            mapping, field = mappings[column]
+            expression = mapped_column_sql(
+                expression, mapping, field, bind, table_store=dialect == "sqlite" and binding.edo_binding is None
+            )
         alias = quote(f"identity_{index}")
         keys.append(alias)
         projections.append(f"{expression} AS {alias}")

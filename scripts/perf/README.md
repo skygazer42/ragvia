@@ -1,6 +1,7 @@
 # Performance Harness (Phase 0)
 
 For PostgreSQL ontology evidence benchmarks, see the [comparison, controls and rerun instructions](../../docs/development/ontology_evidence_performance.md).
+For unscoped equipment lookups, cross-dataset queries, and mapped relations, see the [equipment benchmark and rerun commands](../../docs/development/ontology_equipment_lookup_performance.md).
 
 This directory contains a minimal, **test-backed** performance harness skeleton.
 

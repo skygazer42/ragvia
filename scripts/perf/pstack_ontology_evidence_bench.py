@@ -2,12 +2,14 @@
 
 Use --baseline-root pointing at an unpacked git archive of app/ and scripts/.
 Each side runs a fresh process with the same Python, data and JWT settings.
-Only the published concept shortcut is used by the HTTP cases. No external model.
+Concepts use the published shortcut. Object requests use a fixed planner response.
+Both exercise the real ASGI route, JWT, authorization and source validation.
 """
 
 import argparse
 import asyncio
 import cProfile
+import hashlib
 import json
 import os
 import re
@@ -19,6 +21,7 @@ import time
 import tracemalloc
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,9 +33,12 @@ CHUNK = UUID(int=9705)
 POLICY_TEXT = "设备 E-102 的保养应每月进行一次。"
 QUESTION = "请说明月度维保制度的要求。"
 OBSERVED = datetime(2026, 12, 1, tzinfo=UTC)
+LOOKUPS = {"key_hit": "E-102", "key_miss": "E-987654321", "key_recent": "E-1000001"}
+SCOPE = [DATASET, *(UUID(int=50_000 + i) for i in range(19))]
+CASES = {"policy": 1, "policy_concurrent": 4, "auto_many": 1, "object_selection": 0, **dict.fromkeys(LOOKUPS, 1)}
 
 
-def seed(engine, count):
+def seed(engine, count, *, dense=False):
     from sqlalchemy import text
     from sqlalchemy.orm import Session
 
@@ -163,9 +169,77 @@ def seed(engine, count):
             "CREATE INDEX ix_document_chunks_tenant_document_chunk_index "
             "ON document_chunks (tenant_id, document_id, chunk_index)"
         )
+        if dense:
+            _seed_equipment(conn, count)
         for table in ("documents", "document_chunks", "enterprise_ontology_documents"):
             conn.exec_driver_sql(f"ANALYZE {table}")
             assert conn.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar_one() == count
+
+
+def _seed_equipment(conn, count):
+    """Every document names a different device. Preserve the oldest policy as the late hit."""
+    from sqlalchemy import text
+
+    from app.models.documents.records import DocumentChunk
+    from app.rag.kg.enterprise_ontology.preview import chunk_source_hash
+
+    conn.exec_driver_sql("CREATE TEMP TABLE readings (i int, key text, note text, fingerprint text) ON COMMIT DROP")
+    for start in range(1, count, 1000):
+        batch = []
+        for index in range(start, min(start + 1000, count)):
+            key = f"E-{1_000_000 + count - index}"
+            note = f"巡检记录，设备 {key} 已完成日常保养。"
+            fingerprint = chunk_source_hash(DocumentChunk(content=note, page_number=1, doc_metadata={}))
+            batch.append({"i": index, "key": key, "note": note, "fingerprint": fingerprint})
+        conn.execute(text("INSERT INTO readings VALUES (:i, :key, :note, :fingerprint)"), batch)
+    conn.exec_driver_sql(
+        "UPDATE document_chunks c SET content=r.note FROM readings r WHERE c.id=md5('chunk'||r.i)::uuid"
+    )
+    conn.exec_driver_sql("""
+        UPDATE enterprise_ontology_documents d
+        SET chunks = jsonb_build_array(d.chunks->0 || jsonb_build_object(
+            'source_hash', r.fingerprint,
+            'entities', jsonb_build_array(jsonb_build_object(
+                'object_type', 'equipment', 'id', 'eq', 'name', r.key,
+                'evidence', jsonb_build_object('start_char', 0, 'end_char', length(r.note),
+                                               'quote', r.note, 'source', 'quote')
+            ))
+        ))
+        FROM readings r WHERE d.document_id=md5(r.i::text)::uuid
+    """)
+    conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+    conn.exec_driver_sql(
+        "CREATE INDEX ix_document_chunks_content_trgm_active ON document_chunks "
+        "USING GIN (content gin_trgm_ops) WHERE disabled_at IS NULL"
+    )
+    assert (
+        conn.exec_driver_sql("""
+        SELECT count(*) FROM enterprise_ontology_documents d JOIN document_chunks c ON c.document_id=d.document_id
+        WHERE d.chunks->0->'entities'->0->>'object_type'='equipment'
+          AND d.chunks->0->'entities'->0->'evidence'->>'quote'=c.content
+    """).scalar_one()
+        == count
+    )
+
+
+def _bind_scope(engine):
+    from sqlalchemy.orm import Session
+
+    from app.models.datasets.records import Dataset
+    from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDataset
+    from scripts.perf.pstack_ontology_chain_bench import TENANT
+
+    with Session(engine) as db:
+        for i, key in enumerate(SCOPE[1:]):
+            db.add(Dataset(id=key, tenant_id=TENANT, name=f"manual-{i}", owner_id="publisher"))
+        db.flush()
+        for key in SCOPE[1:]:
+            db.add(
+                EnterpriseOntologyDataset(
+                    dataset_id=key, tenant_id=TENANT, version_id=VERSION, updated_by="publisher", updated_at=OBSERVED
+                )
+            )
+        db.commit()
 
 
 def worker(args):
@@ -207,27 +281,39 @@ def worker(args):
             assert not errors and len(result) == 1 and result[0].chunk_id == CHUNK
             return [result[0].model_dump(mode="json")]
 
+    class Planner:
+        async def chat_with_schema(self, messages, **_options):
+            [key] = [key for key in LOOKUPS.values() if key in messages[-1].content]
+            return {"object_type": "equipment", "business_key": key, "include_documents": True}
+
+        async def aclose(self):
+            pass
+
+    async def planner_factory():
+        return Planner()
+
     output = {}
-    with api_client(engine) as (client, runner, headers):
+    with (
+        api_client(engine) as (client, runner, headers),
+        patch("app.api.v1.knowledge_graph.enterprise_ontology.create_llm_client", planner_factory),
+    ):
 
-        async def ask(n):
-            return await asyncio.gather(
-                *(
-                    client.post(
-                        f"{BASE}/datasets/{DATASET}/ask",
-                        headers=headers,
-                        json={"question": QUESTION, "observed_at": OBSERVED.isoformat()},
-                    )
-                    for _ in range(n)
-                )
-            )
+        async def ask(n, question, case):
+            body = {"question": question, "observed_at": OBSERVED.isoformat()}
+            endpoint = f"{BASE}/datasets/{DATASET}/ask"
+            if case == "auto_many":
+                body["dataset_ids"] = [str(key) for key in SCOPE]
+                endpoint = f"{BASE}/ask"
+            return await asyncio.gather(*(client.post(endpoint, headers=headers, json=body) for _ in range(n)))
 
-        for name, concurrency in (("policy", 1), ("policy_concurrent", 4), ("object_selection", 0)):
+        for name in args.cases:
+            concurrency = CASES[name]
+            question = f"请查设备 {LOOKUPS[name]} 的原文依据。" if name in LOOKUPS else QUESTION
 
-            def run(n=concurrency):
-                return runner.run(ask(n)) if n else citations()
+            def run(n=concurrency, query=question, case=name):
+                return runner.run(ask(n, query, case)) if n else citations()
 
-            def verify(rows, n=concurrency):
+            def verify(rows, n=concurrency, case=name):
                 if not n:
                     assert rows[0]["evidence"]["quote"] == POLICY_TEXT
                     return digest(rows)
@@ -235,21 +321,36 @@ def worker(args):
                 for response in rows:
                     assert response.status_code == 200, response.text[:400]
                     body = response.json()
-                    assert not body["unavailable"] and body["ontology_version_id"] == str(VERSION)
-                    assert body["plan"]["concept_ids"] == ["schedule"]
+                    assert body["ontology_version_id"] == str(VERSION)
+                    if case in LOOKUPS:
+                        assert body["plan"]["business_key"] == LOOKUPS[case] and body["plan"]["include_documents"]
+                        if case == "key_miss":
+                            assert body["citations"] == [] and body["unavailable"] == ["未找到可核验的文档证据"]
+                            continue
+                        if case == "key_recent":
+                            [citation] = body["citations"]
+                            assert not body["unavailable"] and LOOKUPS[case] in citation["evidence"]["quote"]
+                            assert citation["evidence"]["quote"] in body["answer"]
+                            assert citation["document_id"] == str(ids[0])
+                            continue
+                    else:
+                        assert body["plan"]["concept_ids"] == ["schedule"]
+                    assert not body["unavailable"]
                     [citation] = body["citations"]
                     assert citation["chunk_id"] == str(CHUNK) and citation["document_id"] == str(POLICY)
                     assert citation["evidence"]["quote"] == POLICY_TEXT and POLICY_TEXT in body["answer"]
                 return digest([response.json() for response in rows])
 
             expected = verify(run())
-            samples = []
+            samples, cpu = [], []
             for _ in range(args.iterations):
+                cpu_start = time.process_time_ns()
                 start = time.perf_counter_ns()
                 rows = run()
                 samples.append((time.perf_counter_ns() - start) / 1e6)
+                cpu.append((time.process_time_ns() - cpu_start) / 1e6)
                 assert verify(rows) == expected
-            entry = {"ms": samples, "digest": expected}
+            entry = {"ms": samples, "process_cpu_ms": cpu, "digest": expected}
             if args.diagnostic:
                 counts = []
 
@@ -272,6 +373,7 @@ def worker(args):
                     entry["peak_bytes"] = tracemalloc.get_traced_memory()[1]
                     tracemalloc.stop()
             output[name] = entry
+    assert engine.pool.checkedout() == 0
     engine.dispose()
     args.output.write_text(json.dumps(output), encoding="utf-8")
 
@@ -280,15 +382,28 @@ def compare(args):
     sys.path.insert(0, str(ROOT))
     from scripts.perf.pstack_wave5_bench import isolated_database
 
-    report = {"documents": args.documents, "pairs": args.pairs, "runs": [], "summary": {}}
+    report = {"documents": args.documents, "pairs": args.pairs, "dense": args.dense, "runs": [], "summary": {}}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with isolated_database(args.container, args.port) as (engine, cleanup):
-        seed(engine, args.documents)
+        seed(engine, args.documents, dense=args.dense)
+        if "auto_many" in args.cases:
+            _bind_scope(engine)
         print(f"Prepared {args.documents} documents, chunks and evidence rows", flush=True)
         env = dict(os.environ, DATABASE_URL=engine.url.render_as_string(hide_password=False))
         for pair in range(args.pairs):
             sides = [("before", args.baseline_root), ("after", ROOT)]
             for side, source in sides[::-1] if pair % 2 else sides:
+                hashes = {
+                    name: hashlib.sha256((source / name).read_bytes()).hexdigest()
+                    for name in (
+                        "app/rag/kg/enterprise_ontology/consumption.py",
+                        "app/rag/kg/enterprise_ontology/documents.py",
+                        "app/rag/kg/enterprise_ontology/activation.py",
+                        "app/services/documents/read_scope.py",
+                        "app/api/v1/knowledge_graph/enterprise_ontology.py",
+                    )
+                }
+                assert hashes == report.setdefault("source_hashes", {}).setdefault(side, hashes)
                 path = args.output.with_suffix(f".{pair}.{side}.json")
                 cmd = [
                     sys.executable,
@@ -302,12 +417,14 @@ def compare(args):
                     str(path),
                     "--iterations",
                     str(args.iterations),
+                    "--cases",
+                    *args.cases,
                 ]
                 if pair == args.pairs - 1:
                     cmd.append("--diagnostic")
                 subprocess.run(cmd, env=env, check=True)
                 result = json.loads(path.read_text(encoding="utf-8"))
-                report["runs"].append({"side": side, "cases": result})
+                report["runs"].append({"side": side, "pair": pair, "cases": result})
                 print(pair, side, {name: data["ms"] for name, data in result.items()}, flush=True)
     report["cleanup"] = cleanup
     for name in report["runs"][0]["cases"]:
@@ -328,6 +445,10 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--diagnostic", action="store_true")
+    parser.add_argument("--dense", action="store_true", help="Seed a different equipment identifier in every document")
+    parser.add_argument(
+        "--cases", choices=CASES, nargs="+", default=["policy", "policy_concurrent", "object_selection"]
+    )
     parser.add_argument("--documents", type=int, default=100_000)
     parser.add_argument("--iterations", type=int, default=2)
     parser.add_argument("--pairs", type=int, default=5)
@@ -347,6 +468,8 @@ if __name__ == "__main__":
     if args.source_root:
         worker(args)
     elif args.baseline_root:
+        if "key_recent" in args.cases and (not args.dense or args.documents < 2):
+            parser.error("key_recent requires --dense and at least two documents")
         compare(args)
     else:
         parser.error("Supply --baseline-root")

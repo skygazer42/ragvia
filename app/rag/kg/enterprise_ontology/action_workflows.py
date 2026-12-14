@@ -63,7 +63,9 @@ def read_workflow(
     approve: bool = False,
     lock: bool = False,
 ) -> EnterpriseOntologyWorkflowRequest:
-    row = db.get(EnterpriseOntologyWorkflowRequest, (tenant_id, request_id), with_for_update=lock)
+    row = db.get(
+        EnterpriseOntologyWorkflowRequest, (tenant_id, request_id), with_for_update=lock, populate_existing=True
+    )
     if row is None or row.version_id != version_id or (row.owner_id != account_id and not approve):
         raise HTTPException(status_code=404, detail="Workflow request not found")
     return row
@@ -74,7 +76,9 @@ def workflow_view(db: Session, row: EnterpriseOntologyWorkflowRequest) -> Workfl
     actions = {
         action.request_id: action
         for action in db.scalars(
-            select(EnterpriseOntologyActionRequest).where(
+            select(EnterpriseOntologyActionRequest)
+            .execution_options(populate_existing=True)
+            .where(
                 EnterpriseOntologyActionRequest.tenant_id == row.tenant_id,
                 EnterpriseOntologyActionRequest.workflow_request_id == row.request_id,
                 EnterpriseOntologyActionRequest.request_id.in_([step.inputs.request_id for step in steps]),
@@ -119,7 +123,7 @@ def create_workflow(
         normalized = normalize_action_inputs(definition, definition.actions[action_id], action_input)
         steps.append({"action_id": action_id, "inputs": normalized})
     identity = tenant_id, inputs.request_id
-    row = db.get(EnterpriseOntologyWorkflowRequest, identity)
+    row = db.get(EnterpriseOntologyWorkflowRequest, identity, populate_existing=True)
     if row is None:
         row = EnterpriseOntologyWorkflowRequest(
             tenant_id=tenant_id,
@@ -156,11 +160,14 @@ def advance_workflow(
 ) -> WorkflowView:
     view = workflow_view(db, row)
     if operation == "cancel":
+        if view.canceled:
+            return view
         if view.current_step is None:
             raise HTTPException(status_code=409, detail="Completed workflow cannot be canceled")
-        if row.canceled_at is None:
-            row.canceled_at = datetime.now(UTC)
-            db.commit()
+        if step_index != view.current_step:
+            raise HTTPException(status_code=409, detail="Workflow has moved to a different step")
+        row.canceled_at = datetime.now(UTC)
+        db.commit()
         return workflow_view(db, row)
     if operation == "receipt":
         if step_index >= len(view.steps) or view.steps[step_index].action is None:
@@ -196,4 +203,6 @@ def advance_workflow(
             authorization=authorization,
             workflow_request_id=row.request_id,
         )
+    # Dispatch commits the claim before calling the target. A cancellation may have committed in that gap.
+    db.refresh(row, attribute_names=["canceled_at"])
     return workflow_view(db, row)

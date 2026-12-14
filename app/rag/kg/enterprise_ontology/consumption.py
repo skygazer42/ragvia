@@ -17,17 +17,18 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationErro
 from sqlalchemy.orm import Session
 
 from app.infrastructure.exceptions import MimirQError
-from app.models.documents.records import Document, DocumentChunk
+from app.models.documents.records import DocumentChunk
 from app.rag.ingestion.parsing.utils.markdown_table import build_markdown_table
-from app.rag.kg.enterprise_ontology.activation import active_version_id
+from app.rag.kg.enterprise_ontology.activation import readable_dataset_versions
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
 from app.rag.kg.enterprise_ontology.definition import Fact, MetricDefinition, OntologyDefinition, Scalar
 from app.rag.kg.enterprise_ontology.documents import DocumentEvidence, iter_readable_evidence, span_matches
 from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
-from app.rag.kg.enterprise_ontology.metadata import document_applicability, read_document_metadata
+from app.rag.kg.enterprise_ontology.metadata import DocumentValidity, PolicyObservation, read_document_metadata
 from app.rag.kg.enterprise_ontology.metrics import MetricQuery, MetricResult, evaluate_snapshot_metric
 from app.rag.kg.enterprise_ontology.objects import (
     BusinessObject,
+    HistoricalStateUnavailableError,
     RelatedObjects,
     find_objects_by_name,
     primary_binding,
@@ -39,7 +40,6 @@ from app.rag.kg.enterprise_ontology.queries import NamedQueryResult, run_named_q
 from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.rag.llm.base import BaseLLMClient
 from app.rag.llm.models import LLMMessage, LLMRole
-from app.services.datasets.management import assert_dataset_readable, get_dataset
 
 _CHINESE_DATE = r"([0-9]{4})\s{0,3}年\s{0,3}([0-9]{1,2})\s{0,3}月\s{0,3}([0-9]{1,2})\s{0,3}日"
 _ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
@@ -277,6 +277,10 @@ class OntologyAnswer(BaseModel):
     unavailable: list[str] = Field(default_factory=list)
     answer: str
 
+    def note_history_gap(self) -> None:
+        if _HISTORICAL_STATE_UNAVAILABLE not in self.unavailable:
+            self.unavailable.append(_HISTORICAL_STATE_UNAVAILABLE)
+
 
 def _key_pattern(value: str) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(value) + r"(?![A-Za-z0-9_-])", re.IGNORECASE)
@@ -451,14 +455,30 @@ def _grounded_as_of(question: str, candidate: str | None) -> str | None:
     return None
 
 
+def _question_timezone(definition: OntologyDefinition, plan: QuestionPlan) -> ZoneInfo | None:
+    metric = definition.metrics.get(plan.metric_id)
+    if metric is not None:
+        return ZoneInfo(metric.timezone)
+    function = definition.functions.get(plan.function_id)
+    if function is not None:
+        return ZoneInfo(definition.metrics[function.metric].timezone)
+    rule = definition.rules.get(plan.rule_id)
+    if rule is None:
+        return None
+    zones = {
+        definition.metrics[definition.functions[item.function].metric].timezone
+        for item in rule.conditions
+        if item.function
+    }
+    return ZoneInfo(zones.pop()) if len(zones) == 1 else None
+
+
 def _question_observation_time(
     definition: OntologyDefinition, plan: QuestionPlan, reference_time: datetime
 ) -> datetime:
     if plan.as_of is None:
         return reference_time
-    function = definition.functions.get(plan.function_id)
-    metric = definition.metrics.get(plan.metric_id or (function.metric if function else None))
-    timezone = ZoneInfo(metric.timezone) if metric else reference_time.tzinfo
+    timezone = _question_timezone(definition, plan) or reference_time.tzinfo
     chinese_date = re.fullmatch(_CHINESE_DATE, plan.as_of)
     if chinese_date:
         return datetime(*map(int, chinese_date.groups()), tzinfo=timezone)
@@ -523,21 +543,20 @@ def grounded_citation(
     return None
 
 
-def _legacy_applicability(doc: Document, observed_at: datetime) -> Literal["applicable", "outside_window", "pending"]:
-    metadata = doc.doc_metadata or {}
-    for key, after in (("effective_at", False), ("expires_at", True)):
-        value = metadata.get(key)
-        if value is None:
-            continue
-        try:
-            boundary = datetime.fromisoformat(value)
-        except (ValueError, TypeError):
-            return "pending"
-        if boundary.tzinfo is None:
-            boundary = boundary.replace(tzinfo=observed_at.tzinfo)
-        if (after and observed_at >= boundary) or (not after and observed_at < boundary):
-            return "outside_window"
-    return "applicable" if metadata.get("effective_at") else "pending"
+def policy_observation(
+    definition: OntologyDefinition,
+    request: OntologyQuestion,
+    plan: QuestionPlan,
+    *,
+    observed_at: datetime | None = None,
+) -> PolicyObservation:
+    if observed_at is None:
+        observed_at = _question_observation_time(definition, plan, request.observed_at)
+    timezone = _question_timezone(definition, plan)
+    return PolicyObservation(
+        observed_at=observed_at.astimezone(timezone) if timezone else observed_at,
+        confirmed_only=_CONFIRMED_POLICY_REQUEST.search(request.question) is not None,
+    )
 
 
 @dataclass(frozen=True)
@@ -565,17 +584,13 @@ class _CitationSource:
 def _citation_sources(
     rows: Iterable[DocumentEvidence],
     definition: OntologyDefinition,
-    observed_at: datetime,
+    observation: PolicyObservation,
 ) -> Iterator[_CitationSource]:
     for row in rows:
         document = row.document
         metadata = read_document_metadata(definition, [preview for preview, _chunk in row.previews])
-        applicability = (
-            document_applicability(metadata, observed_at)
-            if {"effective_at", "expires_at"} & metadata.keys()
-            else _legacy_applicability(document, observed_at)
-        )
-        if applicability == "outside_window":
+        applicability = observation.status(DocumentValidity.from_metadata(metadata, document.doc_metadata))
+        if applicability is None:
             continue
         confirmed = {
             key: [value.value for value in field.confirmed] for key, field in metadata.items() if field.confirmed
@@ -659,11 +674,9 @@ def _path_citations(
     return follow(0, root_identity, set()) or [], None
 
 
-def _document_citations(sources: Iterable[_CitationSource], *, confirmed_only: bool) -> list[OntologyCitation]:
+def _document_citations(sources: Iterable[_CitationSource]) -> list[OntologyCitation]:
     citations = []
     for source in sources:
-        if confirmed_only and source.applicability != "applicable":
-            continue
         text = source.chunk.content
         citations.append(source.cite(EvidenceSpan(quote=text, start_char=0, end_char=len(text), source="quote")))
         if len(citations) == 8:
@@ -691,23 +704,25 @@ def read_ontology_citations(
         return [], ["请选择明确的业务对象"]
     datasets = []
     unavailable: list[str] = []
+    if not request.dataset_ids:
+        return [], unavailable
+    try:
+        versions = readable_dataset_versions(db, tenant_id, account_id, request.dataset_ids)
+    except HTTPException as exc:
+        if exc.status_code not in {403, 404}:
+            raise
+        return [], ["知识库不可读"] * len(set(request.dataset_ids))
     for dataset_id in dict.fromkeys(request.dataset_ids):
-        try:
-            assert_dataset_readable(db, get_dataset(db, tenant_id, dataset_id), account_id)
-        except HTTPException as exc:
-            if exc.status_code not in {403, 404}:
-                raise
+        if dataset_id not in versions:
             unavailable.append("知识库不可读")
             continue
-        if require_active and active_version_id(db, tenant_id, dataset_id) != version_id:
+        if require_active and versions[dataset_id] != version_id:
             unavailable.append("知识库的本体版本不可用")
             continue
         datasets.append(dataset_id)
     if not datasets or request.document_ids == []:
         return [], unavailable
-    metric = definition.metrics.get(plan.metric_id)
-    document_time = observed_at.astimezone(ZoneInfo(metric.timezone)) if metric else observed_at
-    confirmed_only = _CONFIRMED_POLICY_REQUEST.search(request.question) is not None
+    observation = policy_observation(definition, request, plan, observed_at=observed_at)
 
     def sources_for(source_ids: set[UUID] | None = None) -> Iterator[_CitationSource]:
         selected = source_ids
@@ -717,6 +732,8 @@ def read_ontology_citations(
             )
         if selected is not None and not selected:
             return
+        # Concept sources and intermediate hops need not mention the starting object.
+        single_object = source_ids is None and plan.relation_path is None
         rows = iter_readable_evidence(
             db,
             tenant_id=tenant_id,
@@ -724,20 +741,18 @@ def read_ontology_citations(
             dataset_ids=datasets,
             version_id=version_id,
             document_ids=selected,
-            # Concept sources and intermediate hops need not mention the starting object.
-            object_type=plan.object_type if source_ids is None and plan.relation_path is None else None,
+            object_type=plan.object_type if single_object else None,
+            business_key=plan.business_key if single_object else None,
         )
-        yield from _citation_sources(rows, definition, document_time)
+        yield from _citation_sources(rows, definition, observation)
 
     if not plan.business_key or not plan.object_type:
-        return _document_citations(sources_for(query_sources), confirmed_only=confirmed_only), unavailable
+        return _document_citations(sources_for(query_sources)), unavailable
 
     concept_citations = []
     if concept_sources:
-        concept_citations = _document_citations(sources_for(concept_sources), confirmed_only=confirmed_only)
+        concept_citations = _document_citations(sources_for(concept_sources))
     sources = sources_for()
-    if confirmed_only:
-        sources = (source for source in sources if source.applicability == "applicable")
     if plan.relation_path is not None:
         citations, issue = _path_citations(
             sources, definition, path=plan.relation_path, object_type=plan.object_type, business_key=plan.business_key
@@ -1293,9 +1308,14 @@ def _read_planned_behaviors(
                 version_id=version_id,
                 rule_id=plan.rule_id,
                 request=RuleRequest(key=_planned_key(definition, plan), observed_at=observed_at),
+                historical_state=plan.as_of is not None,
             )
+            if any(item.reason == "historical_state_unavailable" for item in result.rule.functions):
+                result.note_history_gap()
             outcome = {"true": "成立", "false": "不成立", "unknown": "待确认"}[result.rule.outcome]
             parts.append(f"{rule.label or plan.rule_id}：{outcome}。")
+        except HistoricalStateUnavailableError:
+            result.note_history_gap()
         except (HTTPException, PermissionError, ValueError, FileNotFoundError, KeyError):
             result.unavailable.append("规则或对象事实不可用")
     if plan.function_id:
@@ -1322,12 +1342,10 @@ def _read_planned_behaviors(
             )
             if result.function.result.complete and result.function.result.value is not None:
                 parts.append(f"{function.label or plan.function_id}为 {result.function.result.value}。")
+            elif result.function.result.reason == "historical_state_unavailable":
+                result.note_history_gap()
             else:
-                result.unavailable.append(
-                    _HISTORICAL_STATE_UNAVAILABLE
-                    if result.function.result.reason == "historical_state_unavailable"
-                    else "函数所需数据覆盖不足"
-                )
+                result.unavailable.append("函数所需数据覆盖不足")
         except _UnsupportedMetricSpecificityError as exc:
             result.unavailable.append(str(exc))
         except (HTTPException, PermissionError, ValueError, FileNotFoundError, KeyError):
@@ -1413,6 +1431,7 @@ def execute_question_plan(
         result.unavailable = [_HISTORICAL_STATE_UNAVAILABLE]
         result.answer = _HISTORICAL_STATE_UNAVAILABLE
         return result
+    historical_at = observed_at if plan.as_of is not None else None
     result.metric_choices = list(
         dict.fromkeys(metric_id for metric_id in plan.metric_candidates if metric_id in definition.metrics)
     )
@@ -1436,6 +1455,20 @@ def execute_question_plan(
                 object_type=plan.object_type,
                 name=plan.object_name,
                 filters=plan.object_filters,
+                historical_at=historical_at,
+            )
+        except HistoricalStateUnavailableError:
+            result.note_history_gap()
+            return _finish_answer(
+                db,
+                result,
+                [],
+                definition=definition,
+                tenant_id=tenant_id,
+                account_id=account_id,
+                request=request,
+                observed_at=observed_at,
+                require_active=require_active,
             )
         except (HTTPException, PermissionError, ValueError, FileNotFoundError):
             choices, complete = [], False
@@ -1480,8 +1513,11 @@ def execute_question_plan(
                         query_id=query_id,
                         parameters=query_parameters,
                         document_ids=request.document_ids,
+                        historical_at=historical_at,
                     )
                 )
+            except HistoricalStateUnavailableError:
+                result.note_history_gap()
             except (HTTPException, PermissionError, FileNotFoundError) as exc:
                 if isinstance(exc, HTTPException) and exc.status_code not in {403, 404}:
                     raise
@@ -1543,15 +1579,13 @@ def execute_question_plan(
                     parts.append("分组结果已达到单次返回上限。")
             elif result.metric.groups == [] and result.metric.complete:
                 parts.append(f"{label}在当前授权和筛选条件下没有分组。")
+            elif result.metric.reason == "historical_state_unavailable":
+                result.note_history_gap()
             elif result.metric.value is None:
                 result.unavailable.append(
-                    _HISTORICAL_STATE_UNAVAILABLE
-                    if result.metric.reason == "historical_state_unavailable"
-                    else (
-                        "除数为零，无法计算比例"
-                        if result.metric.reason == "zero_formula_denominator"
-                        else "指标值缺少可用数据"
-                    )
+                    "除数为零，无法计算比例"
+                    if result.metric.reason == "zero_formula_denominator"
+                    else "指标值缺少可用数据"
                 )
             else:
                 parts.append(f"{prefix}{label}为 {result.metric.value}{configured.unit or ''}。")
@@ -1581,8 +1615,11 @@ def execute_question_plan(
                 account_id=account_id,
                 object_type=plan.object_type,
                 key=key,
+                historical_at=historical_at,
             )
             parts.append("，".join(f"{prop}：{value}" for prop, value in result.object.attributes.items()))
+        except HistoricalStateUnavailableError:
+            result.note_history_gap()
         except (HTTPException, PermissionError, ValueError, FileNotFoundError, KeyError):
             result.unavailable.append("对象或数据来源不可用")
     if (
@@ -1600,10 +1637,13 @@ def execute_question_plan(
                 relation_id=plan.relation_id,
                 from_object=plan.object_type,
                 key=key,
+                historical_at=historical_at,
             )
             label = definition.relations[plan.relation_id].label or plan.relation_id
             objects = "、".join("/".join(map(str, item.key.values())) for item in result.related.objects) or "无"
             parts.append(f"{label}：{objects}" + ("" if result.related.complete else "（部分结果）"))
+        except HistoricalStateUnavailableError:
+            result.note_history_gap()
         except (HTTPException, PermissionError, ValueError, FileNotFoundError, KeyError):
             result.unavailable.append("关系或数据来源不可用")
     parts.extend(
@@ -1624,12 +1664,38 @@ def execute_question_plan(
             parts.append(f"可预演动作「{action.label or plan.action_id}」，对象 {plan.business_key}。")
         else:
             result.unavailable.append("请选择有效的业务动作和对象")
+    return _finish_answer(
+        db,
+        result,
+        parts,
+        definition=definition,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        request=request,
+        observed_at=observed_at,
+        require_active=require_active,
+    )
+
+
+def _finish_answer(
+    db: Session,
+    result: OntologyAnswer,
+    parts: list[str],
+    *,
+    definition: OntologyDefinition,
+    tenant_id: UUID,
+    account_id: str,
+    request: OntologyQuestion,
+    observed_at: datetime,
+    require_active: bool,
+) -> OntologyAnswer:
+    plan = result.plan
     if plan.include_documents or plan.concept_ids:
         result.citations, unavailable = read_ontology_citations(
             db,
             tenant_id=tenant_id,
             account_id=account_id,
-            version_id=version_id,
+            version_id=result.ontology_version_id,
             request=request,
             plan=plan,
             definition=definition,

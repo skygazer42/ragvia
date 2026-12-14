@@ -556,9 +556,7 @@ async def test_named_metric_and_function_share_historical_time_with_policy(
         return {"rows": [[7]], "truncated": False}
 
     monkeypatch.setattr(consumption, "read_business_object", lambda *args, **kwargs: SimpleNamespace(key=kwargs["key"]))
-    monkeypatch.setattr(consumption, "get_dataset", lambda *args: None)
-    monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *args: None)
-    monkeypatch.setattr(consumption, "active_version_id", lambda *args: version_id)
+    monkeypatch.setattr(consumption, "readable_dataset_versions", lambda *args: {dataset_id: version_id})
     monkeypatch.setattr(consumption, "iter_readable_evidence", lambda *_args, **_kwargs: iter(rows))
     monkeypatch.setattr(
         metrics,

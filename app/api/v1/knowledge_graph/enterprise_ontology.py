@@ -65,10 +65,11 @@ from app.rag.kg.enterprise_ontology.actions import (
     validate_action_targets,
 )
 from app.rag.kg.enterprise_ontology.activation import (
-    active_version_id,
+    active_dataset_version,
     clear_dataset_version,
     get_dataset_ontology_status,
     published_version,
+    readable_dataset_versions,
     switch_dataset_version,
 )
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
@@ -657,6 +658,8 @@ def publish_version_route(
 ) -> EnterpriseOntologyVersion:
     _require_editor(db, tenant_id, account_id, publish=True)
     workspace = _require_workspace(db, tenant_id, ontology_id)
+    if workspace.draft_revision != request.expected_revision:
+        raise HTTPException(status_code=409, detail="Ontology draft changed")
     definition = OntologyDefinition.model_validate(workspace.draft)
     try:
         validate_action_targets(tenant_id, definition)
@@ -1266,6 +1269,17 @@ async def ask_ontology_route(
 ) -> OntologyAnswer:
     ensure_member(db, tenant_id, account_id)
     version = require_published_release(db, tenant_id, ontology_id, version_id)
+    return await _answer_release(db, tenant_id, account_id, version, request)
+
+
+async def _answer_release(
+    db: Session, tenant_id: UUID, account_id: str, version: EnterpriseOntologyVersion, request: OntologyQuestion
+) -> OntologyAnswer:
+    async def planner_client():
+        # Only the model path waits on a remote service. Release the read connection first.
+        db.rollback()
+        return await create_llm_client()
+
     return await answer_ontology_question(
         db,
         definition=OntologyDefinition.model_validate(version.definition),
@@ -1273,7 +1287,7 @@ async def ask_ontology_route(
         tenant_id=tenant_id,
         account_id=account_id,
         request=request,
-        llm_client=create_llm_client,
+        llm_client=planner_client,
     )
 
 
@@ -1286,20 +1300,11 @@ async def ask_dataset_ontology_route(
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
     assert_dataset_readable(db, get_dataset(db, tenant_id, dataset_id), account_id)
-    version_id = active_version_id(db, tenant_id, dataset_id)
-    version = published_version(db, tenant_id, version_id) if version_id else None
+    version = active_dataset_version(db, tenant_id, dataset_id)
     if version is None:
         raise HTTPException(status_code=404, detail="知识库没有启用企业本体")
     scoped = request.model_copy(update={"dataset_ids": list(dict.fromkeys([dataset_id, *request.dataset_ids]))})
-    return await answer_ontology_question(
-        db,
-        definition=OntologyDefinition.model_validate(version.definition),
-        version_id=version.id,
-        tenant_id=tenant_id,
-        account_id=account_id,
-        request=scoped,
-        llm_client=create_llm_client,
-    )
+    return await _answer_release(db, tenant_id, account_id, version, scoped)
 
 
 @router.post("/ask", response_model=OntologyAnswer)
@@ -1309,18 +1314,8 @@ async def ask_from_datasets_route(
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
-    ensure_member(db, tenant_id, account_id)
-    candidates = {}
-    for dataset_id in dict.fromkeys(request.dataset_ids):
-        try:
-            assert_dataset_readable(db, get_dataset(db, tenant_id, dataset_id), account_id)
-        except HTTPException as exc:
-            if exc.status_code not in {403, 404}:
-                raise
-            continue
-        version_id = active_version_id(db, tenant_id, dataset_id)
-        if version_id is not None:
-            candidates[version_id] = dataset_id
+    bindings = readable_dataset_versions(db, tenant_id, account_id, request.dataset_ids)
+    candidates = {version: dataset for dataset, version in bindings.items() if version is not None}
     if not candidates:
         raise HTTPException(status_code=404, detail="请选择启用了企业本体的知识库")
     if len(candidates) != 1:
@@ -1334,5 +1329,9 @@ async def ask_from_datasets_route(
                 ],
             },
         )
-    [dataset_id] = candidates.values()
-    return await ask_dataset_ontology_route(dataset_id, request, db, tenant_id, account_id)
+    [(version_id, dataset_id)] = candidates.items()
+    version = published_version(db, tenant_id, version_id)
+    if version is None:
+        raise HTTPException(status_code=404, detail="知识库没有启用企业本体")
+    scoped = request.model_copy(update={"dataset_ids": list(dict.fromkeys([dataset_id, *request.dataset_ids]))})
+    return await _answer_release(db, tenant_id, account_id, version, scoped)

@@ -25,7 +25,17 @@ class GroundingClient:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("phrase", "linked"),
-    [("归属于", True), ("不归属于", False), ("和", False), ("可能归属于", False)],
+    [
+        ("归属于设备一号泵", True),
+        ("归属于设备编号为", True),
+        ("不归属于设备一号泵", False),
+        ("和设备一号泵", False),
+        ("可能归属于设备一号泵", False),
+        ("归属于设备可能是", False),
+        ("归属于设备并非", False),
+        ("归属于设备编号不是", False),
+        ("归属于设备暂未确认是否为", False),
+    ],
 )
 async def test_declared_identity_and_explicit_mapped_relation_survive_a_model_omission(phrase, linked):
     model = """
@@ -48,7 +58,7 @@ bindings:
 relation_bindings:
   belongs: {source_columns: [asset_id], target_columns: [id]}
 """
-    source = f"工单 WO-01 {phrase}设备一号泵 E-102。"
+    source = f"工单 WO-01 {phrase} E-102。"
 
     class Client(GroundingClient):
         async def chat_with_schema(self, messages, **kwargs):

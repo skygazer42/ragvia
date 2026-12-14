@@ -163,7 +163,7 @@ def prepare_action(
     normalized = normalize_action_inputs(definition, action, inputs)
     target = ActionTarget(tenant_id, action, authorization)
     identity = tenant_id, inputs.request_id
-    row = db.get(EnterpriseOntologyActionRequest, identity)
+    row = db.get(EnterpriseOntologyActionRequest, identity, populate_existing=True)
     if row is None:
         row = EnterpriseOntologyActionRequest(
             tenant_id=tenant_id,
@@ -195,11 +195,21 @@ def prepare_action(
     return ActionView.model_validate(row)
 
 
+def _awaiting_receipt(row: EnterpriseOntologyActionRequest) -> bool:
+    return row.state in {"dispatching", "unknown", "submitted", "manual_review"} or (
+        row.receipt is not None and row.receipt["sync_status"] == "pending"
+    )
+
+
 def _apply_receipt(row: EnterpriseOntologyActionRequest, response: httpx.Response) -> None:
     response.raise_for_status()
     receipt = ActionReceipt.model_validate(response.json())
     if receipt.request_id != row.request_id:
         raise ValueError("Receipt request ID does not match")
+    if row.receipt is not None and receipt.receipt_id != row.receipt["receipt_id"]:
+        raise ValueError("Receipt ID changed for the same action request")
+    if row.state in {"succeeded", "failed"} and receipt.status != row.state:
+        raise ValueError("A terminal action outcome cannot change")
     row.state = receipt.status
     row.receipt = receipt.model_dump(mode="json")
 
@@ -223,7 +233,7 @@ def advance_action(
     operation: Literal["approve", "execute", "receipt"],
     workflow_request_id: UUID | None = None,
 ) -> ActionView:
-    row = db.get(EnterpriseOntologyActionRequest, (tenant_id, request_id), with_for_update=True)
+    row = db.get(EnterpriseOntologyActionRequest, (tenant_id, request_id), with_for_update=True, populate_existing=True)
     if (
         row is None
         or row.version_id != version_id
@@ -258,15 +268,13 @@ def advance_action(
             EnterpriseOntologyActionRequest, (tenant_id, request_id), with_for_update=True, populate_existing=True
         )
         try:
-            if response is not None and row.state in {"dispatching", "manual_review"}:
+            if response is not None and _awaiting_receipt(row):
                 _apply_receipt(row, response)
         except (httpx.HTTPError, ValueError):
             response = None
         if response is None and row.state == "dispatching":
             row.state = "unknown"
-    elif row.state in {"dispatching", "unknown", "submitted", "manual_review"} or (
-        row.receipt and row.receipt["sync_status"] == "pending"
-    ):
+    elif _awaiting_receipt(row):
         try:
             response = target.request("GET", f"receipts/{request_id}")
             if response.status_code == 404:

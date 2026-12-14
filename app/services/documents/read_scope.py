@@ -185,11 +185,16 @@ def _resolve_allowed_dataset_ids(
         return {}, set()
 
     datasets = db.query(Dataset).filter(Dataset.tenant_id == tenant_id, Dataset.id.in_(list(dataset_ids))).all()
-    dataset_map = {ds.id: ds for ds in datasets}
+    return {ds.id: ds for ds in datasets}, readable_dataset_ids(db, tenant_id, account_id, datasets)
 
+
+def readable_dataset_ids(db: Session, tenant_id: UUID, account_id: str, datasets: list[Dataset]) -> set[UUID]:
+    """Resolve dataset grants for an authenticated tenant member."""
     allowed_dataset_ids: set[UUID] = set()
     partial_dataset_ids: set[UUID] = set()
     for ds in datasets:
+        if ds.tenant_id != tenant_id:
+            continue
         if ds.owner_id == account_id or ds.permission == DatasetPermissionEnum.ALL_TEAM_MEMBERS:
             allowed_dataset_ids.add(ds.id)
             continue
@@ -233,7 +238,7 @@ def _resolve_allowed_dataset_ids(
             else:
                 observe_group_permission_check(resource="dataset", action="read", result="deny_no_match")
 
-    return dataset_map, allowed_dataset_ids
+    return allowed_dataset_ids
 
 
 def _doc_ids_needing_allowlist(

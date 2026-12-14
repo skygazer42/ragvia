@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, delete, select, update
+from sqlalchemy.orm import Session, load_only
 
 from app.models.datasets.records import Dataset
 from app.models.knowledge_graph.enterprise_ontology import (
@@ -16,7 +16,8 @@ from app.models.knowledge_graph.enterprise_ontology import (
     EnterpriseOntologyVersion,
 )
 from app.rag.kg.enterprise_ontology.documents import dataset_evidence_coverage, require_dataset_evidence
-from app.services.datasets.management import assert_dataset_writable
+from app.services.datasets.management import assert_dataset_writable, ensure_member
+from app.services.documents.read_scope import readable_dataset_ids
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +95,42 @@ def active_version_id(db: Session, tenant_id: UUID, dataset_id: UUID) -> UUID | 
     return db.scalar(
         select(EnterpriseOntologyDataset.version_id).where(
             EnterpriseOntologyDataset.tenant_id == tenant_id, EnterpriseOntologyDataset.dataset_id == dataset_id
+        )
+    )
+
+
+def readable_dataset_versions(
+    db: Session, tenant_id: UUID, account_id: str, dataset_ids: list[UUID]
+) -> dict[UUID, UUID | None]:
+    """Keep readable datasets in request order, including those without a binding."""
+    ensure_member(db, tenant_id, account_id)
+    if not dataset_ids:
+        return {}
+    requested = dict.fromkeys(dataset_ids)
+    rows = db.execute(
+        select(Dataset, EnterpriseOntologyDataset.version_id)
+        .outerjoin(
+            EnterpriseOntologyDataset,
+            and_(EnterpriseOntologyDataset.dataset_id == Dataset.id, EnterpriseOntologyDataset.tenant_id == tenant_id),
+        )
+        .where(Dataset.tenant_id == tenant_id, Dataset.id.in_(requested))
+        .options(load_only(Dataset.id, Dataset.tenant_id, Dataset.owner_id, Dataset.permission))
+        .execution_options(populate_existing=True)
+    ).all()
+    allowed = readable_dataset_ids(db, tenant_id, account_id, [dataset for dataset, _ in rows])
+    versions = {dataset.id: version_id for dataset, version_id in rows}
+    return {key: versions[key] for key in requested if key in allowed}
+
+
+def active_dataset_version(db: Session, tenant_id: UUID, dataset_id: UUID) -> EnterpriseOntologyVersion | None:
+    return db.scalar(
+        select(EnterpriseOntologyVersion)
+        .join(EnterpriseOntology, EnterpriseOntology.id == EnterpriseOntologyVersion.ontology_id)
+        .join(EnterpriseOntologyDataset, EnterpriseOntologyDataset.version_id == EnterpriseOntologyVersion.id)
+        .where(
+            EnterpriseOntology.tenant_id == tenant_id,
+            EnterpriseOntologyDataset.tenant_id == tenant_id,
+            EnterpriseOntologyDataset.dataset_id == dataset_id,
         )
     )
 

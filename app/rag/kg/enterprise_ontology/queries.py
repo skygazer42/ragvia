@@ -3,7 +3,7 @@
 import re
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -11,8 +11,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, PropertyDefinition, Scalar
-from app.rag.kg.enterprise_ontology.objects import find_objects_by_name, primary_binding, read_business_object
-from app.rag.kg.enterprise_ontology.snapshots import authorized_snapshot, authorized_snapshot_set
+from app.rag.kg.enterprise_ontology.objects import (
+    find_objects_by_name,
+    primary_binding,
+    read_business_object,
+    require_snapshot,
+)
+from app.rag.kg.enterprise_ontology.snapshots import authorized_snapshot, authorized_snapshot_set, mapped_column_sql
 from app.services.tables.store import ScopedTableView, run_table_query
 from app.services.tables.store_paths import parse_table_id, quote_sqlite_ident
 
@@ -39,6 +44,7 @@ def run_named_query(
     query_id: str,
     parameters: dict[str, Scalar | None],
     document_ids: list[UUID] | None = None,
+    historical_at: datetime | None = None,
 ) -> NamedQueryResult:
     configured = definition.named_queries[query_id]
     # CTEs could impersonate a security view's name; published queries use SELECT/subqueries instead.
@@ -68,6 +74,7 @@ def run_named_query(
 
         for object_type in configured.objects:
             binding = primary_binding(definition, object_type)
+            require_snapshot(binding, historical_at)
             if binding.additional_asset_ids:
                 doc, table, allowed, _ = authorized_snapshot_set(
                     db, tenant_id=tenant_id, account_id=account_id, binding=binding
@@ -95,10 +102,13 @@ def run_named_query(
             for prop, mapping in binding.columns.items():
                 if mapping.column not in allowed:
                     continue
-                expression = quote_sqlite_ident(mapping.column)
-                if mapping.values:
-                    cases = " ".join(f"WHEN {literal(k)} THEN {literal(v)}" for k, v in mapping.values.items())
-                    expression = f"CASE {expression} {cases} ELSE {expression} END"
+                expression = mapped_column_sql(
+                    quote_sqlite_ident(mapping.column),
+                    mapping,
+                    definition.object_types[object_type].properties[prop],
+                    literal,
+                    table_store=True,
+                )
                 fields.append(f"{expression} AS {quote_sqlite_ident(prop)}")
             if not set(binding.identity_columns) <= allowed or (
                 binding.row_access_column is not None and binding.row_access_column not in allowed
@@ -128,6 +138,7 @@ def run_named_query(
                 object_type=parameter.object_type,
                 key={obj.key[0]: value},
                 properties=set(),
+                historical_at=historical_at,
             )
         except HTTPException as exc:
             if exc.status_code != 404:
@@ -140,6 +151,7 @@ def run_named_query(
                 object_type=parameter.object_type,
                 name=str(value),
                 filters={},
+                historical_at=historical_at,
             )
             if not resolved or len(matches) != 1:
                 raise ValueError(f"Query parameter {name} does not identify one readable business object") from exc

@@ -35,9 +35,10 @@ from app.rag.kg.enterprise_ontology.consumption import (
     asks_for_ontology_metric,
     execute_question_plan,
     plan_question,
+    policy_observation,
 )
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition
-from app.rag.kg.enterprise_ontology.documents import load_document_chunks
+from app.rag.kg.enterprise_ontology.documents import load_policy_sources
 from app.rag.llm.factory import create_llm_client
 from app.rag.llm.fallback import AllProvidersFailedError, is_retryable_provider_error
 from app.rag.llm.models import LLMMessage
@@ -272,49 +273,28 @@ def build_ontology_evidence(
         for item in answer.citations
     ]
     documents = []
-    policy_documents: dict[UUID, list[ContextDocument]] = {}
+    policies = {}
     if answer.queries:
         version = published_version(db, tenant_id, answer.ontology_version_id)
         definition = OntologyDefinition.model_validate(version.definition)
         source_ids = {source for item in answer.queries for source in definition.named_queries[item.query].sources}
         if document_ids is not None:
             source_ids.intersection_update(document_ids)
-        for source_id in sorted(source_ids):
-            try:
-                doc, pipeline, chunks = load_document_chunks(db, tenant_id, account_id, source_id, limit=4)
-            except HTTPException as exc:
-                if exc.status_code not in {403, 404}:
-                    raise
-                continue
-            if (
-                doc.dataset_id not in dataset_ids
-                or doc.archived_at is not None
-                or doc.disabled_at is not None
-                or doc.publication_status != "published"
-            ):
-                continue
-            policy_documents[source_id] = [
-                ContextDocument(
-                    page_content=chunk.content,
-                    metadata={
-                        "document_id": str(doc.id),
-                        "chunk_id": str(chunk.id),
-                        "source": doc.filename,
-                        "pipeline_hash": pipeline,
-                        "page_number": chunk.page_number,
-                        "retrieval_role": "ontology",
-                        "ontology_evidence": True,
-                        "ontology_version_id": str(answer.ontology_version_id),
-                    },
-                    id=str(chunk.id),
-                )
-                for chunk in chunks
-            ]
+        policies = load_policy_sources(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            dataset_ids=dataset_ids,
+            source_ids=source_ids,
+            definition=definition,
+            version_id=answer.ontology_version_id,
+            observation=policy_observation(definition, turn.query, answer.plan),
+        )
     usable_queries = set()
     used_policy_sources = set()
     for item in answer.queries:
         required_sources = set(definition.named_queries[item.query].sources)
-        if required_sources - policy_documents.keys():
+        if required_sources - policies.keys():
             evidence["unavailable"].append(f"{item.label}：缺少可引用的制度来源")
             continue
         usable_queries.add(item.query)
@@ -354,7 +334,25 @@ def build_ontology_evidence(
             )
         )
     evidence["queries"] = [item for item in evidence["queries"] if item["query"] in usable_queries]
-    documents.extend(document for source_id in sorted(used_policy_sources) for document in policy_documents[source_id])
+    for source_id in sorted(used_policy_sources):
+        policy = policies[source_id]
+        documents.extend(
+            ContextDocument(
+                page_content=chunk.content,
+                metadata={
+                    "document_id": str(source_id),
+                    "chunk_id": str(chunk.id),
+                    "source": policy.document.filename,
+                    "pipeline_hash": policy.pipeline,
+                    "page_number": chunk.page_number,
+                    "retrieval_role": "ontology",
+                    "ontology_evidence": True,
+                    "ontology_version_id": str(answer.ontology_version_id),
+                },
+                id=str(chunk.id),
+            )
+            for chunk in policy.chunks
+        )
     documents.extend(citation_documents)
     observations = (
         "metric",
@@ -379,6 +377,8 @@ def build_ontology_evidence(
     # The query receipt rechecks row/field permissions when a saved generated answer is opened again.
     receipt = {**turn.receipt_metadata[_RECEIPT_KEY], "dataset_id": str(dataset_ids[0])}
     receipt["source_document_ids"] = sorted({doc.metadata["document_id"] for doc in documents})
+    if answer.queries:
+        receipt["policy_fingerprints"] = {str(key): policies[key].fingerprint() for key in used_policy_sources}
     metrics[_FUSION_KEY] = receipt
     return OntologyEvidence(
         context=evidence,
@@ -520,6 +520,24 @@ def protect_fused_answer(content: str, citations: list, metrics: dict) -> tuple[
     return ONTOLOGY_HISTORY_PLACEHOLDER, [], {**public_metrics, _FUSION_KEY: receipt}
 
 
+def _replay_query(
+    db: Session, tenant_id: UUID, account_id: str, version_id: UUID, definition: OntologyDefinition, receipt: dict
+) -> tuple[OntologyQuestion, OntologyAnswer]:
+    query = OntologyQuestion.model_validate(receipt["request"])
+    answer = execute_question_plan(
+        db,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        version_id=version_id,
+        definition=definition,
+        request=query,
+        plan=QuestionPlan.model_validate(receipt["plan"]),
+        require_active=False,
+        documents_only=receipt.get("documents_only", False),
+    )
+    return query, answer
+
+
 def _visible_fused_message(
     db: Session, *, tenant_id: UUID, account_id: str, message: Message, metadata: dict
 ) -> MessageSchema:
@@ -531,19 +549,29 @@ def _visible_fused_message(
     action_proposal = None
     if version is not None:
         definition = OntologyDefinition.model_validate(version.definition)
-        query = OntologyQuestion.model_validate(receipt["request"])
-        current = execute_question_plan(
-            db,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            version_id=version.id,
-            definition=definition,
-            request=query,
-            plan=QuestionPlan.model_validate(receipt["plan"]),
-            require_active=False,
-            documents_only=receipt.get("documents_only", False),
-        )
+        query, current = _replay_query(db, tenant_id, account_id, version.id, definition, receipt)
         evidence_matches = _evidence_digest(current) == receipt["digest"]
+        expected = receipt.get("policy_fingerprints")
+        if evidence_matches and expected is None and current.queries:
+            # Legacy query receipts identify the policy document but cannot prove which text was used.
+            recorded = set(receipt.get("source_document_ids", []))
+            evidence_matches = not any(
+                str(source) in recorded
+                for item in current.queries
+                for source in definition.named_queries[item.query].sources
+            )
+        if evidence_matches and expected:
+            policies = load_policy_sources(
+                db,
+                tenant_id=tenant_id,
+                account_id=account_id,
+                dataset_ids=query.dataset_ids,
+                source_ids={UUID(key) for key in expected},
+                definition=definition,
+                version_id=version.id,
+                observation=policy_observation(definition, query, current.plan),
+            )
+            evidence_matches = {str(key): policy.fingerprint() for key, policy in policies.items()} == expected
     if evidence_matches:
         payload = json.loads(decrypt_secret(receipt["response"]))
         ids = {UUID(value) for value in receipt.get("source_document_ids", [])}
@@ -701,17 +729,7 @@ def visible_ontology_message(
         text = "原查询的证据或访问范围已有变化，可重新查询。"
         if version is not None:
             definition = OntologyDefinition.model_validate(version.definition)
-            query = OntologyQuestion.model_validate(receipt["request"])
-            current = execute_question_plan(
-                db,
-                tenant_id=tenant_id,
-                account_id=account_id,
-                version_id=version.id,
-                definition=definition,
-                request=query,
-                plan=QuestionPlan.model_validate(receipt["plan"]),
-                require_active=False,
-            )
+            query, current = _replay_query(db, tenant_id, account_id, version.id, definition, receipt)
             if _evidence_digest(current) == receipt["digest"]:
                 text, citations = current.answer, _citations(current)
                 proposal = build_action_proposal(version.ontology_id, version.id, definition, current.plan)

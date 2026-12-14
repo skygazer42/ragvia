@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.knowledge_graph.routes_support.projection import _build_ontology_graph_response
 from app.api.v1.knowledge_graph.routes_support.types import KGGraphProjectionLimits
+from app.models.datasets.access import DatasetPermissionEnum
 from app.models.datasets.records import Dataset
 from app.models.documents.records import Document
-from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDocument
+from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDataset, EnterpriseOntologyDocument
 from app.rag.kg.enterprise_ontology import consumption
 from app.rag.kg.enterprise_ontology.documents import dataset_evidence_coverage, save_document_evidence
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, chunk_source_hash
@@ -181,3 +182,84 @@ def test_a_moved_source_can_be_prepared_in_its_new_dataset(concept_release):  # 
     )
     assert row.dataset_id == case.dataset.id
     assert [cite.document_id for cite in _citations(case)] == [case.policy.id]
+
+
+def test_automatic_selection_reads_twenty_datasets_in_bounded_round_trips(concept_release):  # noqa: F811
+    case = concept_release
+    ids = [case.dataset.id]
+    for i in range(19):
+        other = Dataset(tenant_id=case.dataset.tenant_id, owner_id="publisher", name=f"handbook-{i}")
+        case.db.add(other)
+        case.db.flush()
+        case.db.add(
+            EnterpriseOntologyDataset(
+                dataset_id=other.id,
+                tenant_id=other.tenant_id,
+                version_id=case.version.id,
+                updated_by="publisher",
+                updated_at=OBSERVED,
+            )
+        )
+        ids.append(other.id)
+    case.db.commit()
+    statements = []
+    engine = case.db.get_bind()
+
+    def record(_conn, _cursor, statement, *_args):
+        if statement.lstrip().startswith("SELECT"):
+            statements.append(statement)
+
+    def ask(scope):
+        statements.clear()
+        response = case.client.post(
+            "/api/v1/kg/ontologies/ask",
+            json={
+                "question": "查询担架申请依据。",
+                "dataset_ids": [str(i) for i in scope],
+                "observed_at": OBSERVED.isoformat(),
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert [c["chunk_id"] for c in response.json()["citations"]] == [str(case.chunk.id)]
+        return response.json(), len(statements)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        expected, single = ask(ids[:1])
+        actual, many = ask(ids)
+        assert actual == expected
+        assert many <= single + 2
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+def test_auto_selection_hides_private_versions_and_preserves_missing_scope_feedback(concept_release):  # noqa: F811
+    case = concept_release
+    private = Dataset(
+        tenant_id=case.dataset.tenant_id, owner_id="publisher", name="private", permission=DatasetPermissionEnum.ONLY_ME
+    )
+    unbound = Dataset(tenant_id=case.dataset.tenant_id, owner_id="publisher", name="unbound")
+    case.db.add_all([private, unbound])
+    case.db.flush()
+    case.db.add(
+        EnterpriseOntologyDataset(
+            dataset_id=private.id,
+            tenant_id=private.tenant_id,
+            version_id=uuid4(),
+            updated_by="publisher",
+            updated_at=OBSERVED,
+        )
+    )
+    case.db.commit()
+    missing = uuid4()
+    body = {
+        "question": "查询担架制度。",
+        "dataset_ids": [str(id_) for id_ in (case.dataset.id, private.id, unbound.id, missing, private.id)],
+    }
+    response = case.client.post("/api/v1/kg/ontologies/ask", json=body)
+    assert response.status_code == 200
+    assert [c["chunk_id"] for c in response.json()["citations"]] == [str(case.chunk.id)]
+    assert response.json()["unavailable"] == ["知识库不可读", "知识库的本体版本不可用", "知识库不可读"]
+    assert str(private.id) not in response.text
+    assert case.client.post(f"/api/v1/kg/ontologies/datasets/{private.id}/ask", json=body).status_code == 403
+    assert case.client.post(f"/api/v1/kg/ontologies/datasets/{missing}/ask", json=body).status_code == 404

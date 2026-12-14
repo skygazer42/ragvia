@@ -3,7 +3,6 @@
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from math import isfinite
 from typing import Literal
 from uuid import UUID
 
@@ -34,6 +33,7 @@ from app.rag.kg.enterprise_ontology.snapshots import (
     authorized_snapshot,
     authorized_snapshot_set,
     identity_check_sql,
+    mapped_column_sql,
     snapshot_query_sources,
 )
 from app.services.tables.store import TableIdentityError, run_table_query
@@ -143,15 +143,19 @@ def compile_snapshot_metric(
     quote = mysql_identifier if dialect == "mysql" else quote_sqlite_ident
     placeholder = "%s" if dialect == "mysql" else "?"
 
+    def bind(value: Scalar) -> str:
+        parameters.append(value)
+        return placeholder
+
     def column(property_id: str) -> str:
         mapping = binding.columns[property_id]
-        quoted = quote(mapping.column)
-        if not mapping.values:
-            return quoted
-        for source, target in mapping.values.items():
-            parameters.extend((source, target))
-        clauses = " ".join(f"WHEN {placeholder} THEN {placeholder}" for _ in mapping.values)
-        return f"(CASE {quoted} {clauses} ELSE {quoted} END)"
+        return mapped_column_sql(
+            quote(mapping.column),
+            mapping,
+            properties[property_id],
+            bind,
+            table_store=dialect == "sqlite" and edo_columns is None,
+        )
 
     dimension_selects = [
         f"{column(field)} AS {quote(f'dimension_{index}')}" for index, field in enumerate(query.group_by)
@@ -175,8 +179,6 @@ def compile_snapshot_metric(
         for property_id, raw in filters.items():
             prop = properties[property_id]
             parsed = prop.parse(raw)
-            if isinstance(parsed, float) and not isfinite(parsed):
-                raise ValueError(f"Metric filter must be finite: {property_id}")
             mapping = binding.columns[property_id]
             source_type = edo_columns[mapping.column] if edo_columns is not None else None
             value = parsed.isoformat() if isinstance(parsed, date) else parsed

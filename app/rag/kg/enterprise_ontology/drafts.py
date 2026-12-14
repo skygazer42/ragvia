@@ -61,6 +61,8 @@ def render_draft(template: DocumentTemplate, answer: OntologyAnswer, manual_fiel
             value = next(iter(candidates)) if len(candidates) == 1 else None
         elif field.source == "manual":
             value = manual_fields.get(key)
+            if value is not None and not value.strip():
+                value = None
         else:
             value = values[field.source]
         if value and field.type != "string":
@@ -132,6 +134,4 @@ def reopen_draft_document(
     stored.citations = [item for item in stored.citations if item.model_dump(mode="json") in current_citations]
     stored.object = current.object if stored.object is not None else None
     stored.related = current.related if stored.related is not None else None
-    if stored.metric is None and not stored.citations:
-        stored.plan = stored.plan.model_copy(update={"business_key": None})
     return render_draft(definition.document_templates[request.template_id], stored, request.manual_fields)

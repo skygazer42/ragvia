@@ -166,6 +166,8 @@ def test_computed_query_and_its_policy_precede_supplementary_mentions(context_li
         OntologyQuestion,
         QuestionPlan,
     )
+    from app.rag.kg.enterprise_ontology.documents import PolicySource
+    from app.rag.kg.enterprise_ontology.metadata import DocumentValidity
     from app.rag.kg.enterprise_ontology.queries import NamedQueryResult
     from app.rag.kg.extraction.evidence import EvidenceSpan
     from app.services.chat import enterprise_ontology as chat
@@ -187,7 +189,13 @@ def test_computed_query_and_its_policy_precede_supplementary_mentions(context_li
     )
     policy_chunk = SimpleNamespace(id=uuid4(), content=policy_text, page_number=1)
     monkeypatch.setattr(chat, "published_version", lambda *_args: SimpleNamespace(definition=definition.model_dump()))
-    monkeypatch.setattr(chat, "load_document_chunks", lambda *_a, **_k: (policy, "v1", [policy_chunk]))
+    monkeypatch.setattr(
+        chat,
+        "load_policy_sources",
+        lambda *_a, **_k: {
+            policy_id: PolicySource(policy, "v1", [policy_chunk], DocumentValidity.from_metadata({}, None))
+        },
+    )
     supplement = "对象的补充提及。" * 160
     query = NamedQueryResult(
         query="total",

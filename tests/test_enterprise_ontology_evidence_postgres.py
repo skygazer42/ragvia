@@ -7,10 +7,12 @@ from datetime import UTC, datetime
 from threading import Barrier
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.orm import Session
 
 from app.api.v1.knowledge_graph import enterprise_ontology as routes
+from app.models.datasets.access import DatasetPermissionEnum
+from app.models.datasets.records import Dataset
 from app.models.documents.records import Document, DocumentChunk
 from app.models.knowledge_graph.enterprise_ontology import (
     EnterpriseOntologyBindingJob,
@@ -73,6 +75,32 @@ def test_streaming_citations_reach_the_second_page_and_refresh_sources(pg_engine
         assert read() == []
 
 
+def test_ask_releases_connection_for_planning_and_rechecks_read_scope(pg_engine, monkeypatch):
+    checked_out = []
+
+    class Planner:
+        async def chat_with_schema(self, *_args, **_kwargs):
+            checked_out.append(pg_engine.pool.checkedout())
+            with Session(pg_engine) as writer:
+                writer.get(Dataset, DATASET).permission = DatasetPermissionEnum.ONLY_ME
+                writer.commit()
+            return {"object_type": "equipment", "business_key": "E-102", "include_documents": True}
+
+        async def aclose(self):
+            checked_out.append(pg_engine.pool.checkedout())
+
+    async def create_client():
+        checked_out.append(pg_engine.pool.checkedout())
+        return Planner()
+
+    monkeypatch.setattr(routes, "create_llm_client", create_client)
+    with Session(pg_engine, expire_on_commit=False) as db:
+        request = consumption.OntologyQuestion(question="请核实设备 E-102 的原文。", observed_at=OBSERVED)
+        answer = asyncio.run(routes.ask_dataset_ontology_route(DATASET, request, db, TENANT, ACTOR))
+        assert answer.citations == [] and "知识库不可读" in answer.unavailable
+        assert checked_out == [0, 0, 0]
+
+
 @pytest.mark.parametrize("scoped", [False, True])
 def test_sparse_object_reads_keep_manual_corrections_and_skip_unrelated_chunks(pg_engine, scoped):
     with Session(pg_engine) as db:
@@ -95,7 +123,7 @@ def test_sparse_object_reads_keep_manual_corrections_and_skip_unrelated_chunks(p
         queries = []
 
         def count(_conn, _cursor, statement, *_args):
-            if "FROM document_chunks" in statement:
+            if statement.lstrip().startswith("SELECT document_chunks.id") and "FROM document_chunks" in statement:
                 queries.append(statement)
 
         event.listen(pg_engine, "before_cursor_execute", count)
@@ -115,6 +143,68 @@ def test_sparse_object_reads_keep_manual_corrections_and_skip_unrelated_chunks(p
         assert not errors
         assert [item.chunk_id for item in citations] == [CHUNK]
         assert len(queries) == 1
+
+
+def test_unscoped_lookup_does_not_read_every_device_payload(pg_engine):
+    with Session(pg_engine, expire_on_commit=False) as db:
+        definition = OntologyDefinition.model_validate(db.get(EnterpriseOntologyVersion, VERSION).definition)
+        scope = dict(
+            tenant_id=TENANT, account_id=ACTOR, version_id=VERSION, definition=definition, observed_at=OBSERVED
+        )
+        for row in db.query(EnterpriseOntologyDocument).filter(EnterpriseOntologyDocument.document_id != POLICY):
+            [payload] = row.chunks
+            quote = "巡检已记录，状态正常。"
+            row.chunks = [
+                {
+                    **payload,
+                    "entities": [
+                        {
+                            "id": "other",
+                            "name": "巡检",
+                            "object_type": "equipment",
+                            "evidence": {"quote": quote, "start_char": 0, "end_char": len(quote), "source": "quote"},
+                        }
+                    ],
+                }
+            ]
+        db.commit()
+        neighbor = db.query(DocumentChunk).filter(DocumentChunk.id != CHUNK).first()
+        neighbor.content = "设备 E-1024 和 E-0102 不属于该计划。"
+        db.commit()
+        db.expunge(neighbor)
+
+        def read(key):
+            citations, errors = consumption.read_ontology_citations(
+                db,
+                **scope,
+                request=consumption.OntologyQuestion(question=f"查询 {key}", dataset_ids=[DATASET]),
+                plan=consumption.QuestionPlan(object_type="equipment", business_key=key, include_documents=True),
+            )
+            assert errors == []
+            return [c.chunk_id for c in citations]
+
+        loaded = []
+
+        def track(_session, instance):
+            if isinstance(instance, DocumentChunk):
+                loaded.append(instance.id)
+
+        event.listen(db, "loaded_as_persistent", track)
+        try:
+            assert read("e-102") == [CHUNK]
+            assert loaded == [CHUNK]
+            loaded.clear()
+            assert read("E-991122") == []
+            assert loaded == []
+            assert read("E-10") == []
+            assert read("102") == []
+            db.execute(
+                update(DocumentChunk).where(DocumentChunk.id == CHUNK).values(content="设备 E-102，内容已更新。")
+            )
+            db.commit()
+            assert read("E-102") == []
+        finally:
+            event.remove(db, "loaded_as_persistent", track)
 
 
 def test_concurrent_binding_claims_and_source_change_during_extraction(pg_engine, monkeypatch):

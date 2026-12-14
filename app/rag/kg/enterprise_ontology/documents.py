@@ -1,5 +1,6 @@
 """Read and prepare ontology evidence without mixing document or ontology revisions."""
 
+import re
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,13 +14,17 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.infrastructure.hashing import stable_json_hash
 from app.models.documents.records import Document, DocumentChunk
 from app.models.knowledge_graph.enterprise_ontology import EnterpriseOntologyDocument
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition
 from app.rag.kg.enterprise_ontology.metadata import (
     DocumentMetadataReview,
+    DocumentValidity,
+    PolicyObservation,
     apply_metadata_review,
     document_metadata_candidate,
+    read_document_metadata,
 )
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation, chunk_source_hash
 from app.rag.kg.extraction.evidence import EvidenceSpan
@@ -249,6 +254,98 @@ def _live_documents(tenant_id: UUID, dataset_ids: Collection[UUID]):
     )
 
 
+@dataclass(frozen=True, slots=True)
+class PolicySource:
+    document: Document
+    pipeline: str
+    chunks: list[DocumentChunk]
+    validity: DocumentValidity
+
+    def fingerprint(self) -> str:
+        return stable_json_hash(
+            (
+                self.document.dataset_id,
+                self.document.filename,
+                self.pipeline,
+                self.validity.effective_at,
+                self.validity.expires_at,
+                self.validity.expiry_required,
+                [(chunk.id, chunk_source_hash(chunk)) for chunk in self.chunks],
+            ),
+            length=64,
+        )
+
+
+def load_policy_sources(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    account_id: str,
+    dataset_ids: Collection[UUID],
+    source_ids: set[UUID],
+    version_id: UUID,
+    definition: OntologyDefinition,
+    observation: PolicyObservation,
+) -> dict[UUID, PolicySource]:
+    """Read the same first four enabled chunks per policy for generation and replay."""
+    if not source_ids:
+        return {}
+    allowed, _ = get_allowed_document_id_sets(db, tenant_id, account_id, list(source_ids))
+    if not allowed:
+        return {}
+    docs = list(
+        db.scalars(
+            select(Document)
+            .where(*_live_documents(tenant_id, dataset_ids), completed_document_filter(), Document.id.in_(allowed))
+            .execution_options(populate_existing=True)
+        )
+    )
+    if not docs:
+        return {}
+    reviewed = {}
+    if {"effective_at", "expires_at"} & definition.document_metadata.keys():
+        # The reviewed dates can be on any page, even beyond the four excerpts included in the prompt.
+        for row in iter_authorized_evidence(
+            db,
+            tenant_id=tenant_id,
+            dataset_ids=dataset_ids,
+            version_id=version_id,
+            allowed_document_ids=[doc.id for doc in docs],
+        ):
+            reviewed[row.document.id] = read_document_metadata(definition, [preview for preview, _ in row.previews])
+    sources = {}
+    missing = read_document_metadata(definition, [])
+    for doc in docs:
+        validity = DocumentValidity.from_metadata(reviewed.get(doc.id, missing), doc.doc_metadata)
+        if observation.status(validity) is not None:
+            pipeline = get_selected_pipeline_hash(doc.doc_metadata, None) or "legacy"
+            sources[doc.id] = PolicySource(doc, pipeline, [], validity)
+    if not sources:
+        return {}
+    pipelines = {key: source.pipeline for key, source in sources.items()}
+    rank = (
+        func.row_number()
+        .over(partition_by=DocumentChunk.document_id, order_by=(DocumentChunk.chunk_index, DocumentChunk.id))
+        .label("position")
+    )
+    ranked = (
+        _current_chunk_statement(tenant_id, pipelines)
+        .order_by(None)
+        .with_only_columns(DocumentChunk.id, rank)
+        .subquery()
+    )
+    statement = (
+        select(DocumentChunk)
+        .join(ranked, ranked.c.id == DocumentChunk.id)
+        .where(ranked.c.position <= 4)
+        .order_by(DocumentChunk.document_id, ranked.c.position)
+        .execution_options(populate_existing=True)
+    )
+    for chunk in db.scalars(statement):
+        sources[chunk.document_id].chunks.append(chunk)
+    return {key: item for key, item in sources.items() if item.chunks}
+
+
 def _evidence_scope(db: Session, tenant_id: UUID, version_id: UUID, object_type: str | None):
     conditions = [
         EnterpriseOntologyDocument.tenant_id == tenant_id,
@@ -295,7 +392,12 @@ def iter_authorized_evidence(
 
 
 def _evidence_candidates(
-    db: Session, tenant_id: UUID, dataset_ids: Collection[UUID], version_id: UUID, object_type: str | None
+    db: Session,
+    tenant_id: UUID,
+    dataset_ids: Collection[UUID],
+    version_id: UUID,
+    object_type: str | None,
+    business_key: str | None,
 ) -> Iterator[Sequence[UUID]]:
     candidates = select(Document.id).where(
         *_live_documents(tenant_id, dataset_ids),
@@ -307,6 +409,17 @@ def _evidence_candidates(
         )
         .exists(),
     )
+    if business_key and db.get_bind().dialect.name == "postgresql":
+        # Grounded keys must occur in a current quote. Digits survive Unicode case folding
+        # and a run of three can use the existing pg_trgm index on enabled chunks.
+        digits = max(re.findall(r"[0-9]{3,}", business_key), key=len, default="")
+        if digits:
+            matching = select(DocumentChunk.document_id).where(
+                DocumentChunk.tenant_id == tenant_id,
+                DocumentChunk.disabled_at.is_(None),
+                DocumentChunk.content.regexp_match(rf"(^|[^0-9]){digits}([^0-9]|$)"),
+            )
+            candidates = candidates.where(Document.id.in_(matching))
     candidates = candidates.order_by(Document.updated_at.desc(), Document.id)
     with db.scalars(candidates.execution_options(yield_per=_DOCUMENT_BATCH_SIZE)) as ids:
         yield from ids.partitions()
@@ -321,10 +434,11 @@ def iter_readable_evidence(
     version_id: UUID,
     document_ids: Collection[UUID] | None,
     object_type: str | None = None,
+    business_key: str | None = None,
 ) -> Iterator[DocumentEvidence]:
     """Explicit selections fit in one ACL batch. Stream only IDs for unscoped questions."""
     batches = (
-        _evidence_candidates(db, tenant_id, dataset_ids, version_id, object_type)
+        _evidence_candidates(db, tenant_id, dataset_ids, version_id, object_type, business_key)
         if document_ids is None
         else (document_ids,)
     )

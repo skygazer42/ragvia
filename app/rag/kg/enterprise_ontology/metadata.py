@@ -1,8 +1,8 @@
 """Review typed document metadata against a single set of extracted chunks."""
 
 import re
+from dataclasses import dataclass
 from datetime import date, datetime, time
-from math import isfinite
 from typing import TYPE_CHECKING, Literal, Self
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -84,10 +84,7 @@ def parse_source_value(definition: PropertyDefinition, raw: str) -> Fact:
             raw = date(year, month, day).isoformat()
         if _ISO_DATE_PREFIX.match(raw) is None:
             raise ValueError("A temporal evidence value must contain an explicit calendar date")
-    value = definition.parse(raw)
-    if isinstance(value, float) and not isfinite(value):
-        raise ValueError("A numeric evidence value must be finite")
-    return value
+    return definition.parse(raw)
 
 
 def document_metadata_candidate(
@@ -167,27 +164,72 @@ def apply_metadata_review(
         candidate.confirmed_at = reviewed_at if confirmed else None
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentValidity:
+    effective_at: date | None
+    expires_at: date | None
+    expiry_required: bool
+
+    @classmethod
+    def from_metadata(cls, fields: dict[str, DocumentMetadataStatus], legacy: dict[str, object] | None) -> Self:
+        # Once the ontology defines a date, only reviewed values establish its validity.
+        if "effective_at" in fields or "expires_at" in fields:
+            return cls(
+                _confirmed_date(fields.get("effective_at")),
+                _confirmed_date(fields.get("expires_at")),
+                "expires_at" in fields,
+            )
+        raw = legacy or {}
+        start, end = raw.get("effective_at"), raw.get("expires_at")
+        return cls(_legacy_date(start), _legacy_date(end), end is not None)
+
+    def applicability(self, observed_at: datetime) -> Literal["applicable", "outside_window", "pending"]:
+        start = self._boundary(self.effective_at, observed_at)
+        end = self._boundary(self.expires_at, observed_at)
+        if (start is not None and observed_at < start) or (end is not None and observed_at >= end):
+            return "outside_window"
+        if start is None or (self.expiry_required and end is None):
+            return "pending"
+        return "applicable"
+
+    @staticmethod
+    def _boundary(value: date | None, observed_at: datetime) -> datetime | None:
+        if isinstance(value, datetime):
+            return value if value.tzinfo is not None else value.replace(tzinfo=observed_at.tzinfo)
+        return datetime.combine(value, time.min, tzinfo=observed_at.tzinfo) if value is not None else None
+
+
+def _confirmed_date(field: DocumentMetadataStatus | None) -> date | None:
+    if field is None or not field.confirmed:
+        return None
+    value = field.confirmed[0].value
+    if not isinstance(value, date):
+        raise ValueError("Document validity requires a date or datetime")
+    return value
+
+
+def _legacy_date(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def document_applicability(
     fields: dict[str, DocumentMetadataStatus], observed_at: datetime
 ) -> Literal["applicable", "outside_window", "pending"]:
-    boundaries: dict[str, datetime] = {}
-    for key in ("effective_at", "expires_at"):
-        field = fields.get(key)
-        if field is None or not field.confirmed:
-            continue
-        value = field.confirmed[0].value
-        if isinstance(value, datetime):
-            boundary = value if value.tzinfo is not None else value.replace(tzinfo=observed_at.tzinfo)
-        elif isinstance(value, date):
-            boundary = datetime.combine(value, time.min, tzinfo=observed_at.tzinfo)
-        else:
-            raise ValueError(f"Document metadata field {key} requires a date or datetime")
-        boundaries[key] = boundary
-    start, end = boundaries.get("effective_at"), boundaries.get("expires_at")
-    if start is not None and end is not None and start >= end:
-        return "pending"
-    if (start is not None and observed_at < start) or (end is not None and observed_at >= end):
-        return "outside_window"
-    if start is None or ("expires_at" in fields and end is None):
-        return "pending"
-    return "applicable"
+    return DocumentValidity.from_metadata(fields, None).applicability(observed_at)
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyObservation:
+    observed_at: datetime
+    confirmed_only: bool
+
+    def status(self, validity: DocumentValidity) -> Literal["applicable", "pending"] | None:
+        status = validity.applicability(self.observed_at)
+        if status == "outside_window" or (self.confirmed_only and status == "pending"):
+            return None
+        return status

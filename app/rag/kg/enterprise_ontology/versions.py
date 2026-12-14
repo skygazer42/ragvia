@@ -16,9 +16,9 @@ class StaleDraftError(ValueError):
 
 def get_ontology(db: Session, tenant_id: UUID, ontology_id: UUID) -> EnterpriseOntology | None:
     return db.scalar(
-        select(EnterpriseOntology).where(
-            EnterpriseOntology.tenant_id == tenant_id, EnterpriseOntology.id == ontology_id
-        )
+        select(EnterpriseOntology)
+        .where(EnterpriseOntology.tenant_id == tenant_id, EnterpriseOntology.id == ontology_id)
+        .execution_options(populate_existing=True)
     )
 
 

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
 
 from app.rag.kg.enterprise_ontology import consumption
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, QueryParameter
@@ -294,6 +293,8 @@ def test_ontology_observations_continue_through_document_retrieval(monkeypatch):
 
 @pytest.mark.parametrize("rows", [[[20]], [[0]], []])
 def test_ontology_prompt_injects_policy_documents_only_for_usable_queries(monkeypatch, rows):
+    from app.rag.kg.enterprise_ontology.documents import PolicySource
+    from app.rag.kg.enterprise_ontology.metadata import DocumentValidity
     from app.services.chat import enterprise_ontology as chat
 
     tenant, dataset, version = uuid4(), uuid4(), uuid4()
@@ -331,26 +332,21 @@ def test_ontology_prompt_injects_policy_documents_only_for_usable_queries(monkey
     async def answer_from_snapshot(*_args, **_kwargs) -> chat.OntologyChatTurn:
         return turn
 
-    def load_policy(_db, _tenant, _account, source, *, limit):
-        if source == missing_source:
-            raise HTTPException(status_code=404)
-        return (
-            SimpleNamespace(
-                id=source,
-                dataset_id=dataset,
-                archived_at=None,
-                disabled_at=None,
-                publication_status="published",
-                filename=f"{source}.md",
-            ),
-            "published",
-            [SimpleNamespace(id=uuid4(), content="授权采购制度。", page_number=1)],
-        )
+    def load_policies(_db, *, source_ids, **_scope):
+        return {
+            source: PolicySource(
+                SimpleNamespace(id=source, dataset_id=dataset, filename=f"{source}.md"),
+                "published",
+                [SimpleNamespace(id=uuid4(), content="授权采购制度。", page_number=1)],
+                DocumentValidity.from_metadata({}, None),
+            )
+            for source in source_ids - {missing_source}
+        }
 
     monkeypatch.setattr(chat, "active_version_id", lambda *_args: version)
     monkeypatch.setattr(chat, "answer_scoped_ontology", answer_from_snapshot)
     monkeypatch.setattr(chat, "published_version", lambda *_args: SimpleNamespace(definition=definition.model_dump()))
-    monkeypatch.setattr(chat, "load_document_chunks", load_policy)
+    monkeypatch.setattr(chat, "load_policy_sources", load_policies)
     evidence = chat.prepare_ontology_evidence(
         None, tenant_id=tenant, account_id="reader", dataset_id=dataset, document_ids=None, question=query.question
     )
@@ -360,6 +356,7 @@ def test_ontology_prompt_injects_policy_documents_only_for_usable_queries(monkey
     assert [result["query"] for result in context["queries"]] == ["daily"]
     assert {doc.metadata["document_id"] for doc in evidence.documents} == {str(workbook), str(shared_source)}
     assert evidence.metrics["ontology_fusion"]["source_document_ids"] == sorted((str(workbook), str(shared_source)))
+    assert set(evidence.metrics["ontology_fusion"]["policy_fingerprints"]) == {str(shared_source)}
     data = json.loads(
         next(doc.page_content for doc in evidence.documents if doc.metadata.get("ontology_kind") == "query")
     )
@@ -635,9 +632,7 @@ def test_aggregate_query_policy_citations_do_not_require_an_arbitrary_business_o
     preview = ChunkPreview(document_id=source, chunk_id=chunk_id, page=1)
     doc = SimpleNamespace(id=source, filename="统计口径.md", doc_metadata={"effective_at": "2026-11-01"})
     db = object()
-    monkeypatch.setattr(consumption, "get_dataset", lambda *_args: SimpleNamespace(id=dataset))
-    monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *_args: None)
-    monkeypatch.setattr(consumption, "active_version_id", lambda *_args: version)
+    monkeypatch.setattr(consumption, "readable_dataset_versions", lambda *_args: {dataset: version})
 
     def evidence(_db, **scope):
         assert scope["document_ids"] == {source}
@@ -665,9 +660,7 @@ def test_aggregate_query_citations_respect_the_explicit_document_selection(monke
     tenant, dataset, version, source = (uuid4() for _ in range(4))
     definition = query_definition("fixture")
     definition.named_queries["total"].sources = [source]
-    monkeypatch.setattr(consumption, "get_dataset", lambda *_args: SimpleNamespace(id=dataset))
-    monkeypatch.setattr(consumption, "assert_dataset_readable", lambda *_args: None)
-    monkeypatch.setattr(consumption, "active_version_id", lambda *_args: version)
+    monkeypatch.setattr(consumption, "readable_dataset_versions", lambda *_args: {dataset: version})
 
     citations, unavailable = consumption.read_ontology_citations(
         None,

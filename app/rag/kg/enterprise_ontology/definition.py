@@ -2,7 +2,9 @@
 
 import json
 from datetime import UTC, date, datetime
+from math import inf, nextafter
 from operator import eq, ge, gt, le, lt, ne
+from sys import float_info
 from typing import Annotated, Literal, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -13,6 +15,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    FiniteFloat,
     StringConstraints,
     TypeAdapter,
     field_validator,
@@ -27,7 +30,7 @@ Fact = Scalar | date | datetime
 _PROPERTY_TYPES = {
     "string": TypeAdapter(str),
     "integer": TypeAdapter(int),
-    "number": TypeAdapter(float),
+    "number": TypeAdapter(FiniteFloat),
     "boolean": TypeAdapter(bool),
     "date": TypeAdapter(date),
     "datetime": TypeAdapter(datetime),
@@ -98,6 +101,23 @@ class RelationDefinition(DefinitionModel):
 class ColumnMapping(DefinitionModel):
     column: Name
     values: dict[str, str] = Field(default_factory=dict)
+
+    def typed_values(self, field: PropertyDefinition) -> dict[str, Scalar]:
+        """Use the same logical type for SQL projections and previewed property values."""
+        if field.type == "string":
+            return self.values
+        targets = {}
+        for raw, target in self.values.items():
+            parsed = field.parse(target)
+            targets[raw] = parsed.isoformat() if isinstance(parsed, date) else parsed
+        return targets
+
+    def source_values(self, field: PropertyDefinition, value: Fact) -> tuple[Scalar, ...]:
+        logical = value.isoformat() if isinstance(value, date) else value
+        choices: list[Scalar] = [raw for raw, mapped in self.typed_values(field).items() if mapped == logical]
+        if str(logical) not in self.values:
+            choices.append(logical)
+        return tuple(choices)
 
 
 class EdoBinding(DefinitionModel):
@@ -236,6 +256,9 @@ class DocumentMetadataField(PropertyDefinition):
     aliases: list[Name] = Field(default_factory=list)
 
 
+FunctionBinding = tuple[str, tuple[tuple[str, str], ...]]
+
+
 class RuleCondition(DefinitionModel):
     property: SemanticId
     operator: Literal["eq", "ne", "lt", "le", "gt", "ge"]
@@ -243,6 +266,11 @@ class RuleCondition(DefinitionModel):
     value: Scalar | None = None
     function: SemanticId | None = None
     function_filters: dict[SemanticId, SemanticId] = Field(default_factory=dict)
+
+    def function_binding(self) -> FunctionBinding | None:
+        if self.function is None:
+            return None
+        return self.function, tuple(sorted(self.function_filters.items()))
 
     @model_validator(mode="after")
     def check_operand(self) -> Self:
@@ -305,10 +333,35 @@ def _literal_conditions_are_impossible(prop: PropertyDefinition, conditions: lis
         )
     lower = [(value, operator == "gt") for operator, value in values if operator in {"gt", "ge"}]
     upper = [(value, operator == "lt") for operator, value in values if operator in {"lt", "le"}]
+    if prop.type == "date":
+        lower.append((date.min, False))
+        upper.append((date.max, False))
+    elif prop.type == "number":
+        lower.append((-float_info.max, False))
+        upper.append((float_info.max, False))
     if not (lower and upper):
         return False
     minimum, excludes_minimum = max(lower)
     maximum, excludes_maximum = min(upper, key=lambda bound: (bound[0], not bound[1]))
+    if prop.type == "number":
+        candidate = nextafter(minimum, inf) if excludes_minimum else minimum
+        excluded = {value for operator, value in values if operator == "ne"}
+        while candidate in excluded:
+            candidate = nextafter(candidate, inf)
+        return candidate > maximum or (candidate == maximum and excludes_maximum)
+    if prop.type in {"integer", "date", "datetime"}:
+        distance = maximum - minimum
+        steps = distance if prop.type == "integer" else distance // minimum.resolution
+        available = steps + 1 - excludes_minimum - excludes_maximum
+        excluded = {
+            value
+            for operator, value in values
+            if operator == "ne"
+            and minimum <= value <= maximum
+            and not (excludes_minimum and value == minimum)
+            and not (excludes_maximum and value == maximum)
+        }
+        return available <= len(excluded)
     return minimum > maximum or (
         minimum == maximum and (excludes_minimum or excludes_maximum or ("ne", minimum) in values)
     )
@@ -425,12 +478,21 @@ class OntologyDefinition(DefinitionModel):
     def validate_rules_for_publication(self) -> None:
         for rule_id, rule in self.rules.items():
             literals: dict[str, list[RuleCondition]] = {}
+            references: dict[tuple[str, FunctionBinding | None], list[RuleCondition]] = {}
             for condition in rule.conditions:
                 if condition.operand == "literal":
                     literals.setdefault(condition.property, []).append(condition)
+                else:
+                    references.setdefault((condition.property, condition.function_binding()), []).append(condition)
             properties = self.object_types[rule.object_type].properties
             for field, conditions in literals.items():
                 if _literal_conditions_are_impossible(properties[field], conditions):
+                    raise ValueError(f"Contradictory conditions for {field} in rule {rule_id}")
+            for (field, _), conditions in references.items():
+                if not any(
+                    all(RULE_COMPARISONS[condition.operator](order, 0) for condition in conditions)
+                    for order in (-1, 0, 1)
+                ):
                     raise ValueError(f"Contradictory conditions for {field} in rule {rule_id}")
 
     def _validate_behaviors(self, primary: dict[str, ObjectBinding]) -> None:

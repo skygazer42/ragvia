@@ -10,17 +10,34 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.rag.kg.enterprise_ontology.definition import Fact, ObjectBinding, OntologyDefinition, Scalar
+from app.rag.kg.enterprise_ontology.definition import (
+    ColumnMapping,
+    Fact,
+    ObjectBinding,
+    OntologyDefinition,
+    PropertyDefinition,
+    Scalar,
+)
 from app.rag.kg.enterprise_ontology.edo_source import EdoProvenance, authorized_edo_table
 from app.rag.kg.enterprise_ontology.mysql_source import authorized_mysql_asset, mysql_identifier
 from app.rag.kg.enterprise_ontology.snapshots import (
     authorized_snapshot,
     authorized_snapshot_set,
     check_sample,
+    mapped_column_sql,
     snapshot_query_sources,
 )
 from app.services.tables.store import run_table_query
 from app.services.tables.store_paths import quote_sqlite_ident
+
+
+class HistoricalStateUnavailableError(ValueError):
+    """A structured source cannot establish facts at the requested instant."""
+
+
+def require_snapshot(binding: ObjectBinding, historical_at: datetime | None) -> None:
+    if historical_at is not None and binding.snapshot_observed_at != historical_at:
+        raise HistoricalStateUnavailableError
 
 
 class ObjectKey(BaseModel):
@@ -64,30 +81,44 @@ def primary_binding(definition: OntologyDefinition, object_type: str) -> ObjectB
     raise ValueError(f"No primary asset for {object_type}")
 
 
-def _lookup_key(
-    definition: OntologyDefinition, binding: ObjectBinding, key: dict[str, Scalar]
-) -> dict[str, tuple[Scalar, ...]]:
+@dataclass(frozen=True, slots=True)
+class _ColumnFilter:
+    column: str
+    values: tuple[Fact, ...]
+    projection: tuple[ColumnMapping, PropertyDefinition] | None = None
+
+
+def _property_filter(binding: ObjectBinding, field: str, prop: PropertyDefinition, value: Fact) -> _ColumnFilter:
+    mapping = binding.columns[field]
+    if (
+        mapping.values
+        and prop.type in {"integer", "number", "boolean"}
+        and binding.edo_binding is None
+        and not binding.asset_id.startswith("catalog:")
+    ):
+        return _ColumnFilter(mapping.column, (value,), (mapping, prop))
+    return _ColumnFilter(mapping.column, mapping.source_values(prop, value))
+
+
+def _lookup_key(definition: OntologyDefinition, binding: ObjectBinding, key: dict[str, Scalar]) -> list[_ColumnFilter]:
     obj = definition.object_types[binding.object_type]
     if key.keys() != set(obj.key):
         raise ValueError("Object key must contain exactly the declared business key fields")
-    conditions = {}
+    conditions = []
     for field in obj.key:
-        value = obj.properties[field].parse(key[field])
-        mapping = binding.columns[field]
-        raw = value.isoformat() if isinstance(value, date) else value
-        choices = [item for item, mapped in mapping.values.items() if mapped == raw]
-        if str(raw) not in mapping.values:
-            choices.append(raw)
-        if not choices or raw == "":
+        prop = obj.properties[field]
+        value = prop.parse(key[field])
+        condition = _property_filter(binding, field, prop, value)
+        if not condition.values or value == "":
             raise ValueError(f"Invalid value for business key {field}")
-        conditions[mapping.column] = tuple(choices)
+        conditions.append(condition)
     return conditions
 
 
 def _select_rows(
     table: str,
     fields: list[str],
-    filters: dict[str, tuple],
+    filters: list[_ColumnFilter],
     row_column: str | None,
     account_id: str,
     quote: Callable[[str], str],
@@ -96,13 +127,21 @@ def _select_rows(
 ) -> tuple[str, tuple]:
     conditions = []
     params = []
+
+    def bind(value: Fact) -> str:
+        params.append(value.isoformat() if isinstance(value, date) else value)
+        return placeholder
+
     if row_column:
         conditions.append(f"{quote(row_column)} = {placeholder}")
         params.append(account_id)
-    for column, values in filters.items():
-        placeholders = ", ".join(placeholder for _ in values)
-        conditions.append(f"{quote(column)} IN ({placeholders})")
-        params.extend(value.isoformat() if isinstance(value, date) else value for value in values)
+    for item in filters:
+        expression = quote(item.column)
+        if item.projection:
+            mapping, prop = item.projection
+            expression = mapped_column_sql(expression, mapping, prop, bind, table_store=True)
+        placeholders = ", ".join(bind(value) for value in item.values)
+        conditions.append(f"{expression} IN ({placeholders})")
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     columns = ", ".join(quote(field) for field in fields)
     return f"SELECT {columns} FROM {quote(table)}{where} LIMIT {limit}", tuple(params)
@@ -115,11 +154,13 @@ def select_bound_rows(
     account_id: str,
     binding: ObjectBinding,
     columns: list[str],
-    filters: dict[str, tuple],
+    filters: list[_ColumnFilter],
     required: set[str],
     limit: int,
+    historical_at: datetime | None = None,
 ) -> SourceRows:
-    mandatory = required | filters.keys()
+    require_snapshot(binding, historical_at)
+    mandatory = required | {item.column for item in filters}
     if binding.row_access_column is not None:
         mandatory.add(binding.row_access_column)
     is_mysql = binding.asset_id.startswith("catalog:")
@@ -163,6 +204,8 @@ def select_bound_rows(
             limit + 1,
         )
         result = edo.select(sorted(set(fields) | mandatory), sql, params)
+        if historical_at is not None and result.provenance.synced_at != historical_at:
+            raise HistoricalStateUnavailableError
         return SourceRows(
             fields,
             result.rows[:limit],
@@ -218,9 +261,10 @@ def _project_records(
     account_id: str,
     definition: OntologyDefinition,
     binding: ObjectBinding,
-    filters: dict[str, tuple],
+    filters: list[_ColumnFilter],
     properties: set[str] | None,
     limit: int,
+    historical_at: datetime | None,
 ) -> tuple[list[BusinessObject], bool]:
     obj = definition.object_types[binding.object_type]
     fields = {
@@ -237,6 +281,7 @@ def _project_records(
         filters=filters,
         required=set(binding.identity_columns),
         limit=limit,
+        historical_at=historical_at,
     )
     indices = {name: index for index, name in enumerate(source.columns)}
     fields = {name: item for name, item in fields.items() if item.column in indices}
@@ -272,6 +317,7 @@ def read_business_object(
     object_type: str,
     key: dict[str, Scalar],
     properties: set[str] | None = None,
+    historical_at: datetime | None = None,
 ) -> BusinessObject:
     binding = primary_binding(definition, object_type)
     records, complete = _project_records(
@@ -283,6 +329,7 @@ def read_business_object(
         filters=_lookup_key(definition, binding, key),
         properties=properties,
         limit=1,
+        historical_at=historical_at,
     )
     if not records:
         raise HTTPException(status_code=404, detail="No readable object has that business key")
@@ -307,9 +354,13 @@ def read_business_object(
                 account_id=account_id,
                 binding=enrichment,
                 columns=[*enrichment.identity_columns, *(field.column for field in requested.values())],
-                filters={column: (value,) for column, value in zip(enrichment.identity_columns, raw_key, strict=True)},
+                filters=[
+                    _ColumnFilter(column, (value,))
+                    for column, value in zip(enrichment.identity_columns, raw_key, strict=True)
+                ],
                 required=set(enrichment.identity_columns),
                 limit=1,
+                historical_at=historical_at,
             )
         except (HTTPException, PermissionError, FileNotFoundError):
             continue
@@ -337,6 +388,7 @@ def read_related_objects(
     relation_id: str,
     from_object: str,
     key: dict[str, Scalar],
+    historical_at: datetime | None = None,
 ) -> RelatedObjects:
     relation = definition.relations.get(relation_id)
     mapping = definition.relation_bindings.get(relation_id)
@@ -357,6 +409,7 @@ def read_related_objects(
         filters=_lookup_key(definition, source, key),
         required=set(own_columns),
         limit=1,
+        historical_at=historical_at,
     )
     if not anchor.rows:
         raise HTTPException(status_code=404, detail="No readable origin object has that business key")
@@ -382,9 +435,10 @@ def read_related_objects(
             account_id=account_id,
             binding=bridge,
             columns=bridge_other,
-            filters={column: (value,) for column, value in zip(bridge_own, values, strict=True)},
+            filters=[_ColumnFilter(column, (value,)) for column, value in zip(bridge_own, values, strict=True)],
             required=set(bridge_other),
             limit=50,
+            historical_at=historical_at,
         )
         joins = list(dict.fromkeys(tuple(values) for values in join_rows.rows if None not in values))
         related.complete = join_rows.complete
@@ -398,9 +452,10 @@ def read_related_objects(
             account_id=account_id,
             definition=definition,
             binding=target,
-            filters={column: (value,) for column, value in zip(other_columns, values, strict=True)},
+            filters=[_ColumnFilter(column, (value,)) for column, value in zip(other_columns, values, strict=True)],
             properties=None,
             limit=2 if single else 50,
+            historical_at=historical_at,
         )
         related.objects.extend(records)
         related.complete = related.complete and complete
@@ -427,6 +482,7 @@ def find_objects_by_name(
     object_type: str,
     name: str,
     filters: dict[str, Scalar],
+    historical_at: datetime | None = None,
 ) -> tuple[list[BusinessObject], bool]:
     binding = primary_binding(definition, object_type)
     obj = definition.object_types[object_type]
@@ -434,26 +490,14 @@ def find_objects_by_name(
     mapping = binding.columns.get(field)
     if mapping is None:
         return [], True
-    values = [raw for raw, value in mapping.values.items() if value == name]
-    if name not in mapping.values:
-        values.append(name)
-    if not values:
-        return [], True
-    criteria = {mapping.column: tuple(values)}
+    criteria = [_property_filter(binding, field, obj.properties[field], name)]
     for field, raw in filters.items():
         if field not in binding.columns or field not in obj.properties or obj.properties[field].multiple:
             raise ValueError(f"Object qualifier must be a mapped scalar property: {field}")
-        value = obj.properties[field].parse(raw)
-        column = binding.columns[field]
-        value = value.isoformat() if isinstance(value, date) else value
-        choices = [source for source, mapped in column.values.items() if mapped == value]
-        if str(value) not in column.values:
-            choices.append(value)
-        if column.column in criteria:
-            choices = [item for item in choices if item in criteria[column.column]]
-        if not choices:
-            return [], True
-        criteria[column.column] = tuple(choices)
+        prop = obj.properties[field]
+        criteria.append(_property_filter(binding, field, prop, prop.parse(raw)))
+    if any(not item.values for item in criteria):
+        return [], True
     return _project_records(
         db,
         tenant_id=tenant_id,
@@ -463,4 +507,5 @@ def find_objects_by_name(
         filters=criteria,
         properties=None,
         limit=6,
+        historical_at=historical_at,
     )
