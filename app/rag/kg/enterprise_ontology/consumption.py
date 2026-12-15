@@ -21,11 +21,22 @@ from app.models.documents.records import DocumentChunk
 from app.rag.ingestion.parsing.utils.markdown_table import build_markdown_table
 from app.rag.kg.enterprise_ontology.activation import readable_dataset_versions
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
-from app.rag.kg.enterprise_ontology.definition import Fact, MetricDefinition, OntologyDefinition, Scalar
+from app.rag.kg.enterprise_ontology.definition import (
+    Fact,
+    MetricDefinition,
+    OntologyDefinition,
+    PropertyDefinition,
+    Scalar,
+)
 from app.rag.kg.enterprise_ontology.documents import DocumentEvidence, iter_readable_evidence, span_matches
 from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
 from app.rag.kg.enterprise_ontology.metadata import DocumentValidity, PolicyObservation, read_document_metadata
-from app.rag.kg.enterprise_ontology.metrics import MetricQuery, MetricResult, evaluate_snapshot_metric
+from app.rag.kg.enterprise_ontology.metrics import (
+    MetricQuery,
+    MetricResult,
+    RelatedMetricQuery,
+    evaluate_snapshot_metric,
+)
 from app.rag.kg.enterprise_ontology.objects import (
     BusinessObject,
     HistoricalStateUnavailableError,
@@ -34,18 +45,27 @@ from app.rag.kg.enterprise_ontology.objects import (
     primary_binding,
     read_business_object,
     read_related_objects,
+    read_relation_anchor,
 )
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation
 from app.rag.kg.enterprise_ontology.queries import NamedQueryResult, run_named_query
+from app.rag.kg.enterprise_ontology.question_values import QuestionValues
 from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.rag.llm.base import BaseLLMClient
 from app.rag.llm.models import LLMMessage, LLMRole
+from app.services.tables.store import TableIdentityError
 
 _CHINESE_DATE = r"([0-9]{4})\s{0,3}年\s{0,3}([0-9]{1,2})\s{0,3}月\s{0,3}([0-9]{1,2})\s{0,3}日"
 _ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _DAY_RANGE = re.compile(
     rf"(?<![0-9A-Za-z_-])({_ISO_DATE})\s*(?:至|到|~|～|through|to)\s*({_ISO_DATE})(?![0-9A-Za-z_:/-]|\s+\d{{1,2}}:)",
     re.IGNORECASE,
+)
+_ALL_TIME_REQUEST = re.compile(
+    r"不限时间|不限制时间|不限定时间|全部时间|所有时间|全时段|\ball[- ]time\b", re.IGNORECASE
+)
+_PERIOD_COMPARISON = re.compile(
+    r"比较|对比|相比|环比|同比|较上|相较|\b(?:compare|versus|vs|comparison)\b", re.IGNORECASE
 )
 _ISO_TIME = r"[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
 _AS_OF_PREFIX = r"(?:\bas\s+(?:of|at)\b|截至|截止(?:到|至)?)\s*[:：]?\s*"
@@ -364,6 +384,8 @@ def _exact_metric_lookup(definition: OntologyDefinition, request: OntologyQuesti
 
 
 def _metric_window_context(request: OntologyQuestion) -> str:
+    if _ALL_TIME_REQUEST.search(request.question):
+        return ""
     context = "\n".join(
         [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
     )
@@ -374,9 +396,16 @@ def _metric_window_context(request: OntologyQuestion) -> str:
 
 def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
     context = _metric_window_context(request)
-    day_ranges = _DAY_RANGE.findall(request.question)
+    day_ranges = _DAY_RANGE.findall(QuestionValues(request.question).normalized.replace("/", "-"))
+    comparison = _PERIOD_COMPARISON.search(context)
+    if not comparison and plan.metric_query is not None:
+        plan.metric_query.comparison = None
     if day_ranges or not _CURRENT_MONTH_REQUEST.search(context):
         plan.metric_period = None
+    elif _CURRENT_MONTH_REQUEST.search(request.question) and not comparison:
+        plan.metric_period = "current_month"
+        if plan.metric_query is not None:
+            plan.metric_query.start = plan.metric_query.end = None
     metric_id = plan.metric_id
     if plan.function_id in definition.functions:
         metric_id = definition.functions[plan.function_id].metric
@@ -970,8 +999,6 @@ async def plan_question(
     for field, catalog in (
         ("relation_id", definition.relations),
         ("rule_id", definition.rules),
-        ("function_id", definition.functions),
-        ("metric_id", definition.metrics),
     ):
         explicit = [key for key in catalog if _mentions_key(key, request.question, folded)]
         if len(explicit) == 1:
@@ -981,17 +1008,12 @@ async def plan_question(
         plan.action_parameters = {}
     action = definition.actions.get(plan.action_id)
     if action is not None:
-        parameters = {}
-        for name, value in plan.action_parameters.items():
-            parameter = action.parameters.get(name)
-            if parameter is None:
-                continue
-            if parameter.type == "string" and (
-                not isinstance(value, str) or not value.strip() or not _key_pattern(value).search(request.question)
-            ):
-                continue
-            parameters[name] = value
-        plan.action_parameters = parameters
+        supplied = QuestionValues(request.question)
+        plan.action_parameters = {
+            name: value
+            for name, value in plan.action_parameters.items()
+            if name in action.parameters and supplied.supports(name, value, action.parameters[name])
+        }
     function = definition.functions.get(plan.function_id)
     if function and not (plan.rule_id or plan.action_id):
         candidates = {metric_id for metric_id in plan.metric_candidates if metric_id in definition.metrics}
@@ -1059,34 +1081,32 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
     user_context = "\n".join(
         [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
     )
-    normalized = re.sub(
-        _CHINESE_DATE,
-        lambda match: f"{int(match[1]):04}-{int(match[2]):02}-{int(match[3]):02}",
-        user_context,
-    )
-    normalized = re.sub(
-        r"([0-9]{4})年([0-9]{1,2})月",
-        lambda match: f"{int(match[1]):04}-{int(match[2]):02}",
-        normalized,
-    )
+    supplied = QuestionValues(user_context)
+    if plan.metric_query and plan.metric_query.filters:
+        metric_ids = set(plan.metric_ids)
+        if plan.metric_id:
+            metric_ids.add(plan.metric_id)
+        if plan.function_id:
+            metric_ids.add(definition.functions[plan.function_id].metric)
+        for metric_id in metric_ids:
+            metric = definition.metrics[metric_id]
+            properties = definition.object_types[metric.object_type].properties
+            for name, value in plan.metric_query.filters.items():
+                if metric.required_filters.get(name) == value:
+                    continue
+                if name not in metric.allowed_filters or not supplied.supports(name, value, properties[name]):
+                    raise InvalidOntologyPlanError()
     for query_id in plan.query_parameters:
+        configured = definition.named_queries[query_id]
         for parameters in plan.parameter_sets(query_id):
             for name, value in parameters.items():
-                if not isinstance(value, str):
+                parameter = configured.parameters.get(name)
+                if parameter is None:
+                    raise InvalidOntologyPlanError()
+                if value is None:
                     continue
-                parameter = definition.named_queries[query_id].parameters.get(name)
-                if value in user_context:
-                    if (
-                        parameter is not None
-                        and parameter.object_type is not None
-                        and not _key_pattern(value).search(user_context)
-                    ):
-                        raise InvalidOntologyPlanError()
-                    continue
-                if value not in normalized and not (
-                    re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?", value)
-                    and value.replace("T", "") in normalized.replace(" ", "")
-                ):
+                field = PropertyDefinition(type=parameter.type, enum=parameter.enum)
+                if not supplied.supports(name, value, field):
                     raise InvalidOntologyPlanError()
     for query_id in plan.query_ids:
         configured = definition.named_queries[query_id]
@@ -1154,13 +1174,24 @@ async def _request_question_plan(
     request: OntologyQuestion,
 ) -> QuestionPlan:
     schema = _question_plan_schema(definition)
-    try:
+    folded = _search_text(request.question)
+    explicit = {}
+    for field, catalog in (("function_id", definition.functions), ("metric_id", definition.metrics)):
+        names = [key for key in catalog if _mentions_key(key, request.question, folded)]
+        if len(names) == 1:
+            explicit[field] = names[0]
+
+    async def validated(temperature: float) -> QuestionPlan:
         plan = QuestionPlan.model_validate(
-            await llm_client.chat_with_schema(messages, response_schema=schema, temperature=0.1)
+            await llm_client.chat_with_schema(messages, response_schema=schema, temperature=temperature)
         )
         _validate_plan_catalogue(definition, plan)
+        plan = plan.model_copy(update=explicit)
         _validate_query_parameters(definition, request, plan)
         return plan
+
+    try:
+        return await validated(0.1)
     except (ValueError, InvalidOntologyPlanError) as error:
         if isinstance(error, ValidationError):
             invalid = ", ".join(".".join(map(str, item["loc"])) for item in error.errors(include_input=False))
@@ -1180,12 +1211,7 @@ async def _request_question_plan(
         ),
     )
     try:
-        plan = QuestionPlan.model_validate(
-            await llm_client.chat_with_schema(messages, response_schema=schema, temperature=0)
-        )
-        _validate_plan_catalogue(definition, plan)
-        _validate_query_parameters(definition, request, plan)
-        return plan
+        return await validated(0)
     except (ValueError, InvalidOntologyPlanError) as exc:
         raise InvalidOntologyPlanError() from exc
 
@@ -1233,14 +1259,16 @@ def _scope_metric_to_object(
     metric = definition.metrics[metric_id]
     key = _planned_key(definition, plan)
     [key_field] = key
+    target = primary_binding(definition, plan.object_type)
+    source = primary_binding(definition, metric.object_type)
     if metric.object_type == plan.object_type:
         field = key_field
     else:
-        source = primary_binding(definition, metric.object_type)
-        target = primary_binding(definition, plan.object_type)
         target_key = target.columns[key_field].column
         join_columns = set()
         for name, mapping in definition.relation_bindings.items():
+            if plan.relation_id is not None and name != plan.relation_id:
+                continue
             rel = definition.relations[name]
             if mapping.bridge_asset_id is not None:
                 continue
@@ -1258,6 +1286,30 @@ def _scope_metric_to_object(
         [field] = dimensions
     if field not in metric.allowed_filters:
         raise ValueError("Metric does not declare the requested object dimension")
+    prop = definition.object_types[plan.object_type].properties[key_field]
+    logical_key = prop.parse(key[key_field])
+    if field in query.filters and prop.parse(query.filters[field]) != logical_key:
+        raise _UnsupportedMetricSpecificityError("对象编号与指标筛选条件不一致，请确认查询范围")
+    if metric.object_type != plan.object_type and (target.columns[key_field].values or source.columns[field].values):
+        [raw] = read_relation_anchor(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            definition=definition,
+            source=target,
+            key=key,
+            columns=target.identity_columns,
+            historical_at=query.observed_at if query.historical_state else None,
+        )
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            raise ValueError("Relation requires a non-empty source identity")
+        return RelatedMetricQuery(
+            **query.model_dump(exclude={"filters"}),
+            filters={**query.filters, field: logical_key.isoformat() if isinstance(logical_key, date) else logical_key},
+            relation_type=metric.object_type,
+            relation_field=field,
+            source_key=raw.isoformat() if isinstance(raw, date) else raw,
+        )
     resolved = read_business_object(
         db,
         definition=definition,
@@ -1494,6 +1546,7 @@ def execute_question_plan(
     for query_id in plan.query_ids:
         if query_id not in definition.named_queries:
             raise ValueError(f"Unknown ontology business query: {query_id}")
+        batch = []
         for parameters in plan.parameter_sets(query_id):
             try:
                 query_parameters = dict(parameters)
@@ -1504,7 +1557,7 @@ def execute_question_plan(
                         and query_parameters.get(name) in (None, plan.object_name)
                     ):
                         query_parameters[name] = plan.business_key
-                result.queries.append(
+                batch.append(
                     run_named_query(
                         db,
                         definition=definition,
@@ -1518,78 +1571,75 @@ def execute_question_plan(
                 )
             except HistoricalStateUnavailableError:
                 result.note_history_gap()
-            except (HTTPException, PermissionError, FileNotFoundError) as exc:
+            except (HTTPException, TableIdentityError, PermissionError, FileNotFoundError) as exc:
+                if isinstance(exc, TableIdentityError) or isinstance(exc, HTTPException) and exc.status_code == 409:
+                    batch.clear()
+                    result.unavailable.append(
+                        f"{definition.named_queries[query_id].label}：数据源已变更，请复核绑定和业务键"
+                    )
+                    break
                 if isinstance(exc, HTTPException) and exc.status_code not in {403, 404}:
                     raise
                 result.unavailable.append(f"{definition.named_queries[query_id].label}：无法访问查询数据来源")
             except ValueError as exc:
                 result.unavailable.append(f"{definition.named_queries[query_id].label}：{exc}")
-    for metric_id in dict.fromkeys(plan.metric_ids):
-        if metric_id == plan.metric_id:
-            continue
-        item = execute_question_plan(
-            db,
-            definition=definition,
-            version_id=version_id,
-            tenant_id=tenant_id,
-            account_id=account_id,
-            request=request,
-            require_active=require_active,
-            plan=QuestionPlan(
-                metric_id=metric_id,
-                metric_query=plan.metric_query,
-                metric_period=plan.metric_period,
-                object_type=plan.object_type,
-                business_key=plan.business_key,
-                as_of=plan.as_of,
-            ),
-        )
-        if item.metric is not None:
-            result.metrics.append(item.metric)
-        result.unavailable.extend(item.unavailable)
-        parts.append(item.answer)
+        result.queries.extend(batch)
+    metric_ids = [item for item in dict.fromkeys(plan.metric_ids) if item != plan.metric_id]
     if plan.metric_id is not None:
+        metric_ids.append(plan.metric_id)
+    for metric_id in metric_ids:
         try:
-            _check_metric_specificity(definition, plan.metric_id, plan, request)
-            metric_query = _planned_metric_query(definition, plan.metric_id, plan, observed_at)
+            metric_plan = plan
+            metric_time = observed_at
+            if plan.metric_ids:
+                # Calendar days have a different UTC instant for each published business timezone.
+                metric_plan = plan.model_copy(
+                    deep=True, update={"metric_id": metric_id, "metric_ids": [], "function_id": None}
+                )
+                _ground_metric_time(definition, request, metric_plan)
+                metric_time = _question_observation_time(definition, metric_plan, request.observed_at)
+            _check_metric_specificity(definition, metric_id, metric_plan, request)
+            metric_query = _planned_metric_query(definition, metric_id, metric_plan, metric_time)
             metric_query = _scope_metric_to_object(
                 db,
                 definition,
-                plan.metric_id,
-                plan,
+                metric_id,
+                metric_plan,
                 metric_query,
                 tenant_id=tenant_id,
                 account_id=account_id,
             )
-            result.metric = evaluate_snapshot_metric(
+            reading = evaluate_snapshot_metric(
                 db,
                 definition=definition,
-                metric_id=plan.metric_id,
+                metric_id=metric_id,
                 query=metric_query,
                 tenant_id=tenant_id,
                 account_id=account_id,
             )
-            configured = definition.metrics[plan.metric_id]
-            label = configured.label or plan.metric_id
-            prefix = "" if result.metric.complete else "在当前数据覆盖范围内，"
-            if result.metric.groups:
+            if metric_id == plan.metric_id:
+                result.metric = reading
+            else:
+                result.metrics.append(reading)
+            configured = definition.metrics[metric_id]
+            label = configured.label or metric_id
+            prefix = "" if reading.complete else "在当前数据覆盖范围内，"
+            if reading.groups:
                 parts.append(f"{prefix}{label}的分组结果如下。")
-                parts.append(_grouped_metric_table(result.metric, definition, configured))
-                if result.metric.reason == "group_limit_reached":
+                parts.append(_grouped_metric_table(reading, definition, configured))
+                if reading.reason == "group_limit_reached":
                     parts.append("分组结果已达到单次返回上限。")
-            elif result.metric.groups == [] and result.metric.complete:
+            elif reading.groups == [] and reading.complete:
                 parts.append(f"{label}在当前授权和筛选条件下没有分组。")
-            elif result.metric.reason == "historical_state_unavailable":
+            elif reading.reason == "historical_state_unavailable":
                 result.note_history_gap()
-            elif result.metric.value is None:
+            elif reading.value is None:
                 result.unavailable.append(
-                    "除数为零，无法计算比例"
-                    if result.metric.reason == "zero_formula_denominator"
-                    else "指标值缺少可用数据"
+                    "除数为零，无法计算比例" if reading.reason == "zero_formula_denominator" else "指标值缺少可用数据"
                 )
             else:
-                parts.append(f"{prefix}{label}为 {result.metric.value}{configured.unit or ''}。")
-            comparison = result.metric.comparison
+                parts.append(f"{prefix}{label}为 {reading.value}{configured.unit or ''}。")
+            comparison = reading.comparison
             if comparison is not None:
                 if comparison.change is None:
                     result.unavailable.append("对比期间缺少完整可用数据")

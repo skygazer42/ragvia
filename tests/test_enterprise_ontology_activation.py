@@ -103,6 +103,7 @@ def _document(db: Session, dataset: Dataset) -> Document:
         file_type="pdf",
         file_path="sla.pdf",
         file_size=123,
+        status="completed",
         doc_metadata={"active_pipeline_hash": "approved", "pipeline_hash": "historical"},
     )
     db.add(document)

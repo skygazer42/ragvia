@@ -250,6 +250,9 @@ def identity_check_sql(
         parameters.append(account_id)
     cast_type = "CHAR" if dialect == "mysql" else "TEXT"
     missing = " OR ".join(f"{key} IS NULL OR TRIM(CAST({key} AS {cast_type})) = ''" for key in keys)
+    if dialect == "mysql":
+        # MySQL can merge the projection and lose a mapped CASE alias in a bare HAVING predicate.
+        missing = f"MAX({missing}) = 1"
     sql = (
         f"SELECT 1 FROM (SELECT {', '.join(projections)} FROM {quote(table)}{scope}) AS {quote('identities')} "
         f"GROUP BY {', '.join(keys)} HAVING COUNT(*) > 1 OR {missing} LIMIT 1"

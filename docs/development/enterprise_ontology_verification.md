@@ -1,5 +1,37 @@
 # Ragvia 企业本体验收记录
 
+## 2026-12-15 问数、增量准备和版本一致性
+
+本轮从 `7693e0291` 开始复查。验收重点是同一业务对象在关系、汇总、函数和会话历史里的结果能否相互印证。
+
+**相同测试的前后对照。** 隔离加载该提交的 `app/`，运行本轮六个新增测试文件，101 项失败、21 项通过。用相同测试验证修复后的代码，122 项全部通过。失败数按场景统计，多个场景可能对应同一个根因。
+
+最终后端主套件通过 6,221 项。另有 26 项在对应环境通过，包含 PostgreSQL 迁移与集成 11 项、Helm 模板 9 项、Linux 进程 3 项、MagicPDF 健康和上传限制 2 项、智谱端到端 1 项。按测试编号去重共 6,247 项。独立 MySQL 验收单独计算。OpenAPI 导出与上轮逐字节一致。
+
+| 用户场景 | 修复前的例子 | 验收结果 |
+| --- | --- | --- |
+| [核对问题中的参数](../../tests/test_enterprise_ontology_parameter_sources.py) | 用户说 8 件，规划器取了助手上轮提到的 99 件。按客户分组时还会凭空增加客户筛选。 | 具名查询和指标筛选核对用户输入与字段类型。纠正一次后仍无法核实就拒绝该计划。动作预填省略缺少依据的参数，保留明确的零值和布尔值。 |
+| [设备编号和关联工单](../../tests/test_enterprise_ontology_relation_scope.py) | 两张未完成工单为 10 元和 20 元，编号映射后，汇总却得到 99 元、129 元或空值。 | 关系和汇总都使用经过授权的来源键，问数和函数均返回 30 元。响应中的筛选条件仍显示用户选择的设备编号。指定的关系可用于消除多条关联路径的歧义。 |
+| [日期和时间范围](../../tests/test_enterprise_ontology_calendar_windows.py) | 指定 11 月 20 日却计算了模型给出的 12 月。仅含日期的字段按 UTC 零点比较时可能被归入前一天。 | 在每个指标的业务时区解释用户给出的起止日。起始日和结束日都计入，查询上界为结束日的次日零点。纯日期型逾期条件只计观察日之前的记录。 |
+| [函数候选](../../tests/test_enterprise_ontology_candidate_consistency.py) | 修改无关对象的标签后，已审核且可发布的函数被标为过期。其他编辑者保存后，旧会话仍显示旧测试。 | 已应用候选按当前函数定义和依赖核对，未应用候选继续校验草稿修订。12 个候选的列表绑定检查从 12 次降至 1 次，发布时查询候选表从 13 次降至 1 次。每个请求单独校验，测试结果按本人和当前数据范围显示。 |
+| [文档就绪、图谱和版本切换](../../tests/test_enterprise_ontology_pipeline_readiness.py) | 首次处理未完成却显示已覆盖。切换版本后，旧任务仍继续抽取。内容相同的分块能误用旧的编辑修订号。 | 覆盖、激活、读取和抽取使用同一就绪条件。重建期间保留可用旧版。版本变化后停止旧任务，拒绝迟到的结果。编辑时核对分块 ID 和来源指纹，冲突返回 409。 |
+| [历史消息和批量问数](../../tests/test_enterprise_ontology_query_replay.py) | 增量表列类型变化后，一条过期查询会中断会话读取。批次中途出现重复业务键时，答案仍保留同批较早的结果。 | 受影响的消息提示重新查询。来源冲突时撤回同批结果，独立查询仍可返回。直接读表仍报告 409，服务不可用时保留 503。 |
+
+**复验方法**
+
+在仓库根目录使用已安装开发依赖的 Python 3.11。第一条命令运行本轮专项测试。后续命令启用真实数据库检查，需要现有本地测试 PostgreSQL 和已下载的 MySQL 8.0.36 镜像。
+
+```powershell
+python -m pytest -q tests/test_enterprise_ontology_parameter_sources.py tests/test_enterprise_ontology_relation_scope.py tests/test_enterprise_ontology_calendar_windows.py tests/test_enterprise_ontology_candidate_consistency.py tests/test_enterprise_ontology_pipeline_readiness.py tests/test_enterprise_ontology_query_replay.py
+$env:RAGVIA_ONTOLOGY_POSTGRES='1'
+python -m pytest -q tests/test_enterprise_ontology_pipeline_readiness.py tests/test_enterprise_ontology_evidence_postgres.py tests/test_enterprise_ontology_versions.py
+python -m scripts.smoke_enterprise_ontology_mysql
+```
+
+[MySQL 验收脚本](../../scripts/smoke_enterprise_ontology_mysql.py) 在回环地址创建临时实例。未修复时，MySQL 严格模式在分组查询中无法识别映射键别名，返回错误 1054。复验覆盖登录身份、绑定预检、发布、设备 E-900 的三张可读工单与 30 元未完成金额、三个时区的六种日期条件、重复键、缺失键和真实列变更。测试结束后删除临时数据库与容器。
+
+**适用范围。** 参数验证可以发现未提供的值、错误类型、编号片段和截断时间戳。多个同类型数字在原文中分别代表什么，仍要结合业务字段核对。发生图谱版本冲突时应重新加载再编辑。历史查询仍依赖对应时点的快照。测试使用合成数据，未向实际业务目标派发动作。
+
 ## 2026-12-14 业务一致性回归
 
 这次主要核对用户能观察到的结果，包括实际派发次数、正式文书内容、历史答复能否重开，以及同一业务键在不同查询中的含义。

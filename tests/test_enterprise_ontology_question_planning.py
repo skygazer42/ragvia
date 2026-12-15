@@ -208,7 +208,7 @@ async def test_unrequested_time_qualifiers_are_removed_without_changing_filters_
     )
     selected = next(iter(selection.values()))
     names = "、".join(selected) if isinstance(selected, list) else selected
-    question = "请按设备分组核对 " + names
+    question = "请按设备分组核对 E-102 的 " + names
     plan = await plan_question(planning_definition, OntologyQuestion(question=question), client)
     assert plan.metric_period is None and plan.metric_query.start is None and plan.metric_query.end is None
     assert plan.metric_query.comparison is None and not plan.metric_query.historical_state

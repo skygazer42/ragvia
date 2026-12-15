@@ -23,7 +23,7 @@ from app.rag.kg.enterprise_ontology.activation import switch_dataset_version
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition
 from app.rag.kg.enterprise_ontology.documents import (
     PendingPipeline,
-    load_document_chunks,
+    load_binding_chunks,
     pending_dataset_pipelines,
     save_binding_evidence,
 )
@@ -147,20 +147,28 @@ class _InactiveAttemptError(Exception):
     """A late worker no longer owns the job and must not change its receipt."""
 
 
+@dataclass(frozen=True, slots=True)
+class _BindingAttempt:
+    job_id: UUID
+    previous: tuple[UUID, datetime] | None
+
+
 def _running_attempt(
-    db: Session, target: BindingTarget, job_id: UUID, *, lock: bool = False
+    db: Session, target: BindingTarget, attempt: _BindingAttempt, *, lock: bool = False
 ) -> EnterpriseOntologyBindingJob:
-    job = _attempt(db, target, job_id, lock=lock)
+    job = _attempt(db, target, attempt.job_id, lock=lock)
     if job.state != "running" or _expired(job):
         raise _InactiveAttemptError
+    if _pointer(db, target) != attempt.previous:
+        raise HTTPException(status_code=409, detail="绑定已更改，请刷新后重试。")
     return job
 
 
 def _start_progress(
-    db: Session, target: BindingTarget, job_id: UUID
+    db: Session, target: BindingTarget, attempt: _BindingAttempt
 ) -> tuple[OntologyDefinition, dict[UUID, PendingPipeline]] | None:
     _dataset(db, target)
-    _running_attempt(db, target, job_id)
+    _running_attempt(db, target, attempt)
     _, version = _version(db, target)
     pending, reused = pending_dataset_pipelines(
         db,
@@ -170,7 +178,7 @@ def _start_progress(
         account_id=target.account_id,
     )
     work = (OntologyDefinition.model_validate(version.definition), pending) if pending else None
-    job = _running_attempt(db, target, job_id, lock=True)
+    job = _running_attempt(db, target, attempt, lock=True)
     job.total = len(pending) + reused
     job.prepared = job.reused = reused
     job.updated_at = datetime.now(UTC)
@@ -181,7 +189,7 @@ def _start_progress(
 async def _prepare(
     engine: Engine,
     target: BindingTarget,
-    job_id: UUID,
+    attempt: _BindingAttempt,
     definition: OntologyDefinition,
     pending: dict[UUID, PendingPipeline],
 ) -> None:
@@ -189,18 +197,15 @@ async def _prepare(
         for document_id, work in pending.items():
             with Session(engine, expire_on_commit=False) as db:
                 _dataset(db, target)
-                _running_attempt(db, target, job_id)
-                document, pipeline, chunks = load_document_chunks(
-                    db, target.tenant_id, target.account_id, document_id, None
+                _running_attempt(db, target, attempt)
+                chunks = load_binding_chunks(
+                    db,
+                    tenant_id=target.tenant_id,
+                    dataset_id=target.dataset_id,
+                    account_id=target.account_id,
+                    document_id=document_id,
+                    pipeline_hash=work.pipeline_hash,
                 )
-                if (
-                    document.dataset_id != target.dataset_id
-                    or document.disabled_at is not None
-                    or document.archived_at is not None
-                    or document.publication_status != "published"
-                    or pipeline != work.pipeline_hash
-                ):
-                    raise HTTPException(status_code=409, detail="文档或当前版本已变更。")
                 chunks = [chunk for chunk in chunks if work.needs(chunk)]
                 db.commit()
                 try:
@@ -210,8 +215,8 @@ async def _prepare(
                         status_code=502, detail="Model returned an invalid ontology extraction response"
                     ) from exc
                 db.expire_all()
-                _dataset(db, target)
-                job = _running_attempt(db, target, job_id, lock=True)
+                _dataset(db, target, lock=True)
+                job = _running_attempt(db, target, attempt, lock=True)
                 job.prepared += 1
                 job.updated_at = datetime.now(UTC)
                 save_binding_evidence(
@@ -221,7 +226,7 @@ async def _prepare(
                     account_id=target.account_id,
                     document_id=document_id,
                     version_id=target.version_id,
-                    pipeline_hash=pipeline,
+                    pipeline_hash=work.pipeline_hash,
                     previews=previews,
                 )
 
@@ -244,16 +249,15 @@ def _record_failure(engine: Engine, target: BindingTarget, job_id: UUID, exc: Ba
 async def _execute_binding(
     engine: Engine, target: BindingTarget, job_id: UUID, previous: tuple[UUID, datetime] | None
 ) -> EnterpriseOntologyBindingJob:
+    attempt = _BindingAttempt(job_id, previous)
     try:
         with Session(engine, expire_on_commit=False) as db:
-            work = _start_progress(db, target, job_id)
+            work = _start_progress(db, target, attempt)
         if work is not None:
-            await _prepare(engine, target, job_id, *work)
+            await _prepare(engine, target, attempt, *work)
         with Session(engine, expire_on_commit=False) as db:
             dataset = _dataset(db, target, lock=True)
-            job = _running_attempt(db, target, job_id, lock=True)
-            if _pointer(db, target) != previous:
-                raise HTTPException(status_code=409, detail="绑定已更改，请刷新后重试。")
+            job = _running_attempt(db, target, attempt, lock=True)
             workspace, version = _version(db, target)
             # The switch checks coverage under lock and commits the pointer and receipt together.
             job.state = "succeeded"

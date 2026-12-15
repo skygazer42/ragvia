@@ -101,12 +101,12 @@ from app.rag.kg.enterprise_ontology.drafts import (
 )
 from app.rag.kg.enterprise_ontology.function_candidates import (
     FunctionCandidateProposal,
-    can_read_candidate_tests,
     candidate_is_stale,
     edit_function_candidate,
     generate_function_candidate,
     get_function_candidate,
     list_function_candidates,
+    readable_candidate_test_ids,
     review_apply_function_candidate,
     test_function_candidate,
 )
@@ -286,7 +286,11 @@ def _require_version(db: Session, workspace: EnterpriseOntology, version_id: UUI
 
 
 def _candidate_view(
-    row: EnterpriseOntologyFunctionCandidate, workspace: EnterpriseOntology, *, include_tests: bool = True
+    row: EnterpriseOntologyFunctionCandidate,
+    workspace: EnterpriseOntology,
+    *,
+    include_tests: bool = True,
+    definition: OntologyDefinition | None = None,
 ) -> FunctionCandidateView:
     return FunctionCandidateView(
         **row.proposal,
@@ -295,7 +299,9 @@ def _candidate_view(
         draft_revision=row.draft_revision,
         candidate_revision=row.candidate_revision,
         requirement=row.requirement,
-        stale=candidate_is_stale(row, workspace),
+        stale=candidate_is_stale(
+            row, workspace, definition if definition is not None else OntologyDefinition.model_validate(workspace.draft)
+        ),
         test_run=row.test_run if include_tests else None,
         test_run_restricted=row.test_run is not None and not include_tests,
         reviewed_by=row.reviewed_by,
@@ -322,12 +328,10 @@ def list_function_candidates_route(
 ) -> list[FunctionCandidateView]:
     _require_editor(db, tenant_id, account_id)
     workspace = _require_workspace(db, tenant_id, ontology_id)
-    return [
-        _candidate_view(
-            row, workspace, include_tests=can_read_candidate_tests(db, workspace, row, account_id=account_id)
-        )
-        for row in list_function_candidates(db, workspace)
-    ]
+    rows = list_function_candidates(db, workspace)
+    definition = OntologyDefinition.model_validate(workspace.draft)
+    readable = readable_candidate_test_ids(db, workspace, definition, rows, account_id=account_id)
+    return [_candidate_view(row, workspace, include_tests=row.id in readable, definition=definition) for row in rows]
 
 
 @router.post("/{ontology_id}/function-candidates/generate", response_model=FunctionCandidateView, status_code=201)

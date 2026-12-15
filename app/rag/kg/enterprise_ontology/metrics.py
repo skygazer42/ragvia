@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -74,6 +75,14 @@ class MetricQuery(BaseModel):
         if len(set(self.group_by)) != len(self.group_by):
             raise ValueError("Metric grouping dimensions must be unique")
         return self
+
+
+class RelatedMetricQuery(MetricQuery):
+    """Internal join values are bound by the platform and stay out of user-visible evidence."""
+
+    relation_type: str = Field(exclude=True)
+    relation_field: str = Field(exclude=True)
+    source_key: Scalar = Field(exclude=True)
 
 
 class MetricGroup(BaseModel):
@@ -175,7 +184,14 @@ def compile_snapshot_metric(
     if binding.row_access_column is not None:
         conditions.append(f"{quote(binding.row_access_column)} = {placeholder}")
         parameters.append(account_id)
-    for filters in (metric.required_filters, query.filters):
+    filters_from_query = query.filters
+    if isinstance(query, RelatedMetricQuery):
+        if metric.object_type != query.relation_type:
+            raise ValueError("A mapped relation requires a compatible source object for both operands")
+        conditions.append(f"{quote(binding.columns[query.relation_field].column)} = {placeholder}")
+        parameters.append(query.source_key)
+        filters_from_query = {name: value for name, value in query.filters.items() if name != query.relation_field}
+    for filters in (metric.required_filters, filters_from_query):
         for property_id, raw in filters.items():
             prop = properties[property_id]
             parsed = prop.parse(raw)
@@ -211,7 +227,11 @@ def compile_snapshot_metric(
             if metric.time_property is None:
                 raise ValueError("This metric does not have a time property")
             operand = column(metric.time_property)
-            if dialect == "mysql":
+            if properties[metric.time_property].type == "date":
+                # A DATE is a calendar day in the metric's zone, including the overdue cutoff.
+                conditions.append(f"{operand} {operator} {placeholder}")
+                parameters.append(value.astimezone(ZoneInfo(metric.timezone)).date().isoformat())
+            elif dialect == "mysql":
                 conditions.append(f"{operand} {operator} {placeholder}")
                 parameters.append(value.astimezone(UTC).replace(tzinfo=None).isoformat(sep=" "))
             else:

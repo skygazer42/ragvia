@@ -379,6 +379,36 @@ def read_business_object(
     return record
 
 
+def read_relation_anchor(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    account_id: str,
+    definition: OntologyDefinition,
+    source: ObjectBinding,
+    key: dict[str, Scalar],
+    columns: list[str],
+    historical_at: datetime | None,
+) -> tuple[Fact | None, ...]:
+    """Resolve the authorized source row before applying display or enumeration mappings."""
+    anchor = select_bound_rows(
+        db,
+        tenant_id=tenant_id,
+        account_id=account_id,
+        binding=source,
+        columns=columns,
+        filters=_lookup_key(definition, source, key),
+        required=set(columns),
+        limit=1,
+        historical_at=historical_at,
+    )
+    if not anchor.rows:
+        raise HTTPException(status_code=404, detail="No readable origin object has that business key")
+    if not anchor.complete:
+        raise HTTPException(status_code=409, detail="Business key resolves to multiple source rows")
+    return tuple(anchor.rows[0])
+
+
 def read_related_objects(
     db: Session,
     *,
@@ -400,22 +430,16 @@ def read_related_objects(
     other_columns = mapping.target_columns if forward else mapping.source_columns
     source = primary_binding(definition, from_object)
     target = primary_binding(definition, other_type)
-    anchor = select_bound_rows(
+    values = read_relation_anchor(
         db,
         tenant_id=tenant_id,
         account_id=account_id,
-        binding=source,
+        definition=definition,
+        source=source,
+        key=key,
         columns=own_columns,
-        filters=_lookup_key(definition, source, key),
-        required=set(own_columns),
-        limit=1,
         historical_at=historical_at,
     )
-    if not anchor.rows:
-        raise HTTPException(status_code=404, detail="No readable origin object has that business key")
-    if not anchor.complete:
-        raise HTTPException(status_code=409, detail="Business key resolves to multiple source rows")
-    [values] = anchor.rows
     related = RelatedObjects(relation=relation_id, objects=[], complete=True)
     if any(value is None for value in values):
         return related

@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Query, Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -501,9 +501,13 @@ def filter_allowed_document_ids(
     return [doc_id for doc_id in doc_ids if doc_id in allowed_ids]
 
 
-def completed_document_filter() -> ColumnElement[bool]:
+def completed_document_filter(db: Session) -> ColumnElement[bool]:
     """An earlier completed pipeline stays readable while a replacement is processing."""
-    return (DBDocument.status == "completed") | (DBDocument.doc_metadata["active_pipeline_ready"].astext == "true")
+    ready = DBDocument.doc_metadata["active_pipeline_ready"].astext == "true"
+    if db.get_bind().dialect.name == "sqlite":
+        # SQLite ->> returns 1 for JSON true. Check the type to exclude actual numeric 1.
+        ready = ready | (func.json_type(DBDocument.doc_metadata, "$.active_pipeline_ready") == "true")
+    return (DBDocument.status == "completed") | ready
 
 
 def list_accessible_document_ids(
@@ -530,7 +534,7 @@ def list_accessible_document_ids(
         query = query.filter(DBDocument.dataset_id == dataset_id)
     if status:
         if status.lower() == "completed":
-            query = query.filter(completed_document_filter())
+            query = query.filter(completed_document_filter(db))
         else:
             query = query.filter(DBDocument.status == status)
 

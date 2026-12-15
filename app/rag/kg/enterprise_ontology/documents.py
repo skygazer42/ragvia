@@ -75,9 +75,13 @@ def load_document_chunks(
 
 def _read_document(db: Session, tenant_id: UUID, account_id: str, document_id: UUID, *, lock: bool = False) -> Document:
     filter_allowed_document_ids(db, tenant_id, account_id, [document_id])
-    statement = select(Document).where(Document.tenant_id == tenant_id, Document.id == document_id)
+    statement = (
+        select(Document)
+        .where(Document.tenant_id == tenant_id, Document.id == document_id)
+        .execution_options(populate_existing=True)
+    )
     if lock:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
+        statement = statement.with_for_update()
     document = db.scalar(statement)
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -296,7 +300,7 @@ def load_policy_sources(
     docs = list(
         db.scalars(
             select(Document)
-            .where(*_live_documents(tenant_id, dataset_ids), completed_document_filter(), Document.id.in_(allowed))
+            .where(*_live_documents(tenant_id, dataset_ids), completed_document_filter(db), Document.id.in_(allowed))
             .execution_options(populate_existing=True)
         )
     )
@@ -377,7 +381,7 @@ def iter_authorized_evidence(
         .join(Document, Document.id == EnterpriseOntologyDocument.document_id)
         .where(
             *_live_documents(tenant_id, dataset_ids),
-            completed_document_filter(),
+            completed_document_filter(db),
             Document.id.in_(allowed_document_ids),
             *_evidence_scope(db, tenant_id, version_id, object_type),
         )
@@ -401,7 +405,7 @@ def _evidence_candidates(
 ) -> Iterator[Sequence[UUID]]:
     candidates = select(Document.id).where(
         *_live_documents(tenant_id, dataset_ids),
-        completed_document_filter(),
+        completed_document_filter(db),
         select(EnterpriseOntologyDocument.document_id)
         .where(
             *_evidence_scope(db, tenant_id, version_id, object_type),
@@ -455,9 +459,9 @@ def iter_readable_evidence(
 
 
 def read_evidence_row(
-    db: Session, document: Document, version_id: UUID, pipeline_hash: str, *, refresh: bool = False
+    db: Session, document: Document, version_id: UUID, pipeline_hash: str
 ) -> EnterpriseOntologyDocument:
-    row = db.get(EnterpriseOntologyDocument, (version_id, document.id, pipeline_hash), populate_existing=refresh)
+    row = db.get(EnterpriseOntologyDocument, (version_id, document.id, pipeline_hash), populate_existing=True)
     if row is None or row.tenant_id != document.tenant_id or row.dataset_id != document.dataset_id:
         raise HTTPException(status_code=404, detail="No ontology evidence for the selected document version")
     return row
@@ -496,6 +500,52 @@ def save_document_evidence(
     return _save_locked_evidence(db, document, version_id, pipeline_hash, previews)
 
 
+def _binding_source(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    account_id: str,
+    document_id: UUID,
+    pipeline_hash: str,
+    lock: bool,
+) -> Document:
+    statement = (
+        _published_documents(tenant_id, dataset_id)
+        .where(Document.id == document_id, completed_document_filter(db))
+        .execution_options(populate_existing=True)
+    )
+    document = db.scalar(statement.with_for_update() if lock else statement)
+    if document is None or (get_selected_pipeline_hash(document.doc_metadata, None) or "legacy") != pipeline_hash:
+        raise HTTPException(status_code=409, detail="Document or active pipeline changed during ontology binding")
+    filter_allowed_document_ids(db, tenant_id, account_id, [document.id])
+    return document
+
+
+def load_binding_chunks(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    account_id: str,
+    document_id: UUID,
+    pipeline_hash: str,
+) -> list[DocumentChunk]:
+    _binding_source(
+        db,
+        tenant_id=tenant_id,
+        dataset_id=dataset_id,
+        account_id=account_id,
+        document_id=document_id,
+        pipeline_hash=pipeline_hash,
+        lock=False,
+    )
+    chunks = list(db.scalars(_chunk_statement(tenant_id, document_id, pipeline_hash)))
+    if not chunks:
+        raise HTTPException(status_code=409, detail="No enabled chunks for the selected binding pipeline")
+    return chunks
+
+
 def save_binding_evidence(
     db: Session,
     *,
@@ -508,15 +558,15 @@ def save_binding_evidence(
     previews: list[ChunkPreview],
 ) -> EnterpriseOntologyDocument:
     """After model work, lock and recheck the original binding target before persisting."""
-    document = db.scalar(
-        _published_documents(tenant_id, dataset_id)
-        .where(Document.id == document_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
+    document = _binding_source(
+        db,
+        tenant_id=tenant_id,
+        dataset_id=dataset_id,
+        account_id=account_id,
+        document_id=document_id,
+        pipeline_hash=pipeline_hash,
+        lock=True,
     )
-    if document is None or (get_selected_pipeline_hash(document.doc_metadata, None) or "legacy") != pipeline_hash:
-        raise HTTPException(status_code=409, detail="Document or active pipeline changed during ontology binding")
-    filter_allowed_document_ids(db, tenant_id, account_id, [document.id])
     return _save_locked_evidence(db, document, version_id, pipeline_hash, previews)
 
 
@@ -620,7 +670,7 @@ def review_document_metadata(
 ) -> EnterpriseOntologyDocument:
     document = _read_document(db, tenant_id, account_id, document_id, lock=True)
     selected = get_selected_pipeline_hash(document.doc_metadata, pipeline_hash) or "legacy"
-    row = read_evidence_row(db, document, version_id, selected, refresh=True)
+    row = read_evidence_row(db, document, version_id, selected)
     chunks = {chunk.id: chunk for chunk in db.scalars(_chunk_statement(tenant_id, document_id, selected))}
     stored = stored_previews(row)
     visible = _visible_previews(stored, chunks)
@@ -676,6 +726,23 @@ def review_document_metadata(
 
 def _published_documents(tenant_id: UUID, dataset_id: UUID) -> Select[tuple[Document]]:
     return select(Document).where(*_live_documents(tenant_id, [dataset_id]))
+
+
+def _published_pipelines(
+    db: Session, tenant_id: UUID, dataset_id: UUID, *, lock: bool = False
+) -> tuple[dict[UUID, str], dict[UUID, str]]:
+    statement = (
+        _published_documents(tenant_id, dataset_id)
+        .with_only_columns(Document.id, Document.filename, Document.doc_metadata, completed_document_filter(db))
+        .order_by(Document.id)
+    )
+    filenames = {}
+    pipelines = {}
+    for doc_id, filename, metadata, ready in db.execute(statement.with_for_update() if lock else statement):
+        filenames[doc_id] = filename
+        if ready:
+            pipelines[doc_id] = get_selected_pipeline_hash(metadata, None) or "legacy"
+    return filenames, pipelines
 
 
 @dataclass(frozen=True)
@@ -734,17 +801,14 @@ def dataset_evidence_coverage(
     documents = _published_documents(tenant_id, dataset_id)
     if version_id is None:
         return db.execute(documents.with_only_columns(func.count(Document.id))).scalar_one(), 0
-    pipelines = {
-        document_id: get_selected_pipeline_hash(metadata, None) or "legacy"
-        for document_id, metadata in db.execute(documents.with_only_columns(Document.id, Document.doc_metadata))
-    }
+    filenames, pipelines = _published_pipelines(db, tenant_id, dataset_id)
     prepared = 0
     for _, state in _dataset_coverage(
         db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
     ):
         if state.chunk_ids and state.chunk_ids <= state.prepared_ids:
             prepared += 1
-    return len(pipelines), prepared
+    return len(filenames), prepared
 
 
 @dataclass(frozen=True, slots=True)
@@ -760,11 +824,7 @@ class PendingPipeline:
 def pending_dataset_pipelines(
     db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str | None = None
 ) -> tuple[dict[UUID, PendingPipeline], int]:
-    statement = _published_documents(tenant_id, dataset_id).order_by(Document.id)
-    pipelines = {
-        document_id: get_selected_pipeline_hash(metadata, None) or "legacy"
-        for document_id, metadata in db.execute(statement.with_only_columns(Document.id, Document.doc_metadata))
-    }
+    _, pipelines = _published_pipelines(db, tenant_id, dataset_id)
     pending_pipelines = {}
     already_prepared = 0
     for document_id, state in _dataset_coverage(
@@ -816,16 +876,20 @@ def require_dataset_evidence(
     db: Session, *, tenant_id: UUID, dataset_id: UUID, version_id: UUID, account_id: str
 ) -> None:
     # Evidence preparation and review lock the document before writing.
-    documents = db.execute(
-        _published_documents(tenant_id, dataset_id)
-        .with_only_columns(Document.id, Document.filename, Document.doc_metadata)
-        .order_by(Document.id)
-        .with_for_update()
-    ).all()
-    pipelines = {
-        document_id: get_selected_pipeline_hash(metadata, None) or "legacy" for document_id, _, metadata in documents
-    }
-    filenames = {document_id: filename for document_id, filename, _ in documents}
+    filenames, pipelines = _published_pipelines(db, tenant_id, dataset_id, lock=True)
+
+    def unavailable(document_id: UUID, issue: str) -> HTTPException:
+        allowed_ids, _ = get_allowed_document_id_sets(db, tenant_id, account_id, [document_id], check_member=False)
+        detail = (
+            f"Document {filenames[document_id]} ({document_id}) {issue}"
+            if document_id in allowed_ids
+            else "Document evidence is not ready for this version"
+        )
+        return HTTPException(status_code=409, detail=detail)
+
+    for document_id in filenames:
+        if document_id not in pipelines:
+            raise unavailable(document_id, "has no completed pipeline")
     for document_id, state in _dataset_coverage(
         db, tenant_id=tenant_id, dataset_id=dataset_id, version_id=version_id, pipelines=pipelines
     ):
@@ -836,10 +900,4 @@ def require_dataset_evidence(
             if not missing_ids:
                 continue
             issue = f"is missing prepared evidence for chunks {', '.join(missing_ids)}"
-        allowed_ids, _ = get_allowed_document_id_sets(db, tenant_id, account_id, [document_id], check_member=False)
-        detail = (
-            f"Document {filenames[document_id]} ({document_id}) {issue}"
-            if document_id in allowed_ids
-            else "Document evidence is not ready for this version"
-        )
-        raise HTTPException(status_code=409, detail=detail)
+        raise unavailable(document_id, issue)

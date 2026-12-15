@@ -129,6 +129,7 @@ def list_function_candidates(db: Session, workspace: EnterpriseOntology) -> list
                 EnterpriseOntologyFunctionCandidate.ontology_id == workspace.id,
             )
             .order_by(EnterpriseOntologyFunctionCandidate.created_at.desc())
+            .execution_options(populate_existing=True)
         )
     )
 
@@ -257,8 +258,11 @@ async def generate_function_candidate(
     return row
 
 
-def candidate_is_stale(row: EnterpriseOntologyFunctionCandidate, workspace: EnterpriseOntology) -> bool:
-    definition = OntologyDefinition.model_validate(workspace.draft)
+def candidate_is_stale(
+    row: EnterpriseOntologyFunctionCandidate, workspace: EnterpriseOntology, definition: OntologyDefinition
+) -> bool:
+    if row.applied_revision is None and workspace.draft_revision != row.draft_revision:
+        return True
     proposal = FunctionCandidateProposal.model_validate(row.proposal)
     if proposal.function.metric not in definition.metrics:
         return True
@@ -269,33 +273,41 @@ def candidate_is_stale(row: EnterpriseOntologyFunctionCandidate, workspace: Ente
         or applied.model_copy(update={"generated_candidate_id": None}) != proposal.function
     ):
         return True
-    return (
-        workspace.draft_revision != (row.applied_revision or row.draft_revision)
-        or dependency_digest(definition, proposal) != row.definition_digest
-    )
+    return dependency_digest(definition, proposal) != row.definition_digest
 
 
-def can_read_candidate_tests(
-    db: Session, workspace: EnterpriseOntology, row: EnterpriseOntologyFunctionCandidate, *, account_id: str
-) -> bool:
-    if row.test_run is None:
-        return True
-    run = FunctionCandidateTestRun.model_validate(row.test_run)
-    if run.tested_by != account_id:
-        return False
-    proposal = FunctionCandidateProposal.model_validate(row.proposal)
-    definition = OntologyDefinition.model_validate(workspace.draft)
-    if proposal.function.metric not in definition.metrics:
-        return False
+def readable_candidate_test_ids(
+    db: Session,
+    workspace: EnterpriseOntology,
+    definition: OntologyDefinition,
+    rows: list[EnterpriseOntologyFunctionCandidate],
+    *,
+    account_id: str,
+) -> set[UUID]:
+    """Use one authorization snapshot for this list only, then check each saved dependency digest."""
+    own = [
+        row
+        for row in rows
+        if row.test_run is not None
+        and row.test_run["tested_by"] == account_id
+        and row.proposal["function"]["metric"] in definition.metrics
+    ]
+    if not own:
+        return set()
     try:
         frozen = _frozen_definition(db, workspace, definition, account_id)
     except (PermissionError, ValueError):
-        return False
+        return set()
     except HTTPException as exc:
         if exc.status_code in {403, 404}:
-            return False
+            return set()
         raise
-    return run.dependency_digest == dependency_digest(frozen, proposal)
+    return {
+        row.id
+        for row in own
+        if row.test_run["dependency_digest"]
+        == dependency_digest(frozen, FunctionCandidateProposal.model_validate(row.proposal))
+    }
 
 
 def _candidate_revision(row: EnterpriseOntologyFunctionCandidate, revision: int) -> None:
@@ -371,10 +383,11 @@ def test_function_candidate(
     _candidate_revision(row, candidate_revision)
     if row.applied_revision is not None:
         raise ValueError("An applied candidate is fixed")
-    if candidate_is_stale(row, current):
+    draft = OntologyDefinition.model_validate(current.draft)
+    if candidate_is_stale(row, current, draft):
         raise StaleDraftError("Candidate dependencies changed; save the candidate again before testing")
     proposal = FunctionCandidateProposal.model_validate(row.proposal)
-    definition = _frozen_definition(db, current, OntologyDefinition.model_validate(current.draft), account_id)
+    definition = _frozen_definition(db, current, draft, account_id)
     db.commit()
     results = []
     for case in cases:
@@ -414,22 +427,25 @@ def test_function_candidate(
 def validate_generated_functions(
     db: Session, workspace: EnterpriseOntology, definition: OntologyDefinition, *, check_dependencies: bool = True
 ) -> None:
-    reserved = {
-        row.function_id
+    candidates = {
+        row.id: row
         for row in db.scalars(
-            select(EnterpriseOntologyFunctionCandidate).where(
+            select(EnterpriseOntologyFunctionCandidate)
+            .where(
                 EnterpriseOntologyFunctionCandidate.ontology_id == workspace.id,
                 EnterpriseOntologyFunctionCandidate.tenant_id == workspace.tenant_id,
                 EnterpriseOntologyFunctionCandidate.function_id.in_(definition.functions),
             )
+            .execution_options(populate_existing=True)
         )
     }
+    reserved = {row.function_id for row in candidates.values()}
     for function_id, function in definition.functions.items():
         if function.generated_candidate_id is None:
             if function_id in reserved:
                 raise ValueError("Generated function identifiers require their persisted test and review provenance")
             continue
-        row = get_function_candidate(db, workspace, function.generated_candidate_id)
+        row = candidates.get(function.generated_candidate_id)
         if row is None or row.applied_revision is None or row.reviewed_by is None or row.test_run is None:
             raise ValueError("Generated functions require persisted passing tests and explicit review")
         proposal = FunctionCandidateProposal.model_validate(row.proposal)
@@ -459,10 +475,10 @@ def review_apply_function_candidate(
 ) -> EnterpriseOntology:
     current = _workspace(db, workspace, expected_revision)
     _candidate_revision(row, candidate_revision)
-    if row.applied_revision is not None or candidate_is_stale(row, current):
+    definition = OntologyDefinition.model_validate(current.draft)
+    if row.applied_revision is not None or candidate_is_stale(row, current, definition):
         raise StaleDraftError("Candidate was applied or its saved draft changed")
     proposal = FunctionCandidateProposal.model_validate(row.proposal)
-    definition = OntologyDefinition.model_validate(current.draft)
     _validate_proposal(definition, proposal)
     frozen = _frozen_definition(db, current, definition, account_id)
     if row.test_run is None:

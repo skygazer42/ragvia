@@ -12,7 +12,10 @@ import secrets
 import subprocess
 import time
 from contextlib import closing, contextmanager
+from copy import deepcopy
+from datetime import UTC, datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pymysql
 from fastapi import FastAPI
@@ -218,7 +221,77 @@ def verify(engine, config, cursor):
             data = request(prefix + "/ask", {"question": question, "observed_at": OBSERVED})
             assert data["metric"]["value"] == expected and not data["unavailable"], data["answer"]
             print(data["answer"], flush=True)
+        check_mapped_amount(request, model)
+        check_calendar_dates(cursor, config, model)
         check_changes(request, prefix, model, cursor)
+
+
+def check_mapped_amount(request, model):
+    mapped = deepcopy(model)
+    mapped["ontology"] = "equipment_aliases"
+    mapped["object_types"]["equipment"]["key_prefix"] = "E-"
+    mapped["bindings"][0]["columns"]["equipment_id"] = {"column": "id", "values": {"E-102": "E-900"}}
+    workspace = request("", mapped, 201)
+    versions = f"/{workspace['id']}/versions"
+    version = request(versions, {"expected_revision": 1}, 201)
+    prefix = f"{versions}/{version['id']}"
+    key = {"equipment_id": "E-900"}
+    related = request(prefix + "/relations/order_for_equipment/from/equipment", {"key": key})
+    assert {row["key"]["order_id"] for row in related["objects"]} == {"WO-01", "WO-02", "WO-03"}
+    result = request(prefix + "/ask", {"question": "设备 E-900 的未完成工单金额是多少元？", "observed_at": OBSERVED})
+    assert result["metric"]["value"] == 30 and result["metric"]["query"]["filters"] == key
+    print("Mapped relation and published amount agree for E-900", flush=True)
+
+
+def check_calendar_dates(cursor, config, model):
+    from app.rag.kg.enterprise_ontology.definition import OntologyDefinition
+    from app.rag.kg.enterprise_ontology.metrics import MetricQuery, compile_snapshot_metric
+
+    cursor.execute(
+        "CREATE TABLE calendar_orders (deadline DATE, amount DECIMAL(12,2), state VARCHAR(20), visible_to VARCHAR(80))"
+    )
+    cursor.executemany(
+        "INSERT INTO calendar_orders VALUES (%s,%s,'OPEN',%s)",
+        [
+            ("2026-10-31", 40, ACCOUNT),
+            ("2026-11-01", 10, ACCOUNT),
+            ("2026-11-02", 20, ACCOUNT),
+            ("2026-11-01", 999, "other"),
+        ],
+    )
+    payload = deepcopy(model)
+    payload["object_types"]["work_order"]["properties"]["due_at"] = "date"
+    payload["metrics"]["open_amount"]["time_property"] = "due_at"
+    definition = OntologyDefinition.model_validate(payload)
+    connection = pymysql.connect(
+        host=config["host"],
+        port=config["port"],
+        database=config["database"],
+        user=config["username"],
+        password=config["password"],
+        connect_timeout=5,
+    )
+    with closing(connection), connection.cursor() as reader:
+        for name in ("America/Los_Angeles", "Asia/Shanghai", "UTC"):
+            zone = ZoneInfo(name)
+            metric = definition.metrics["open_amount"]
+            metric.timezone = name
+            for before, expected in [(False, 10), (True, 40)]:
+                metric.before_observation = before
+                query = (
+                    MetricQuery(observed_at=datetime(2026, 11, 1, 15, 30, tzinfo=zone).astimezone(UTC))
+                    if before
+                    else MetricQuery(
+                        start=datetime(2026, 11, 1, tzinfo=zone).astimezone(UTC),
+                        end=datetime(2026, 11, 2, tzinfo=zone).astimezone(UTC),
+                    )
+                )
+                sql, params = compile_snapshot_metric(
+                    definition, "open_amount", "calendar_orders", query, account_id=ACCOUNT, dialect="mysql"
+                )
+                reader.execute(sql, params)
+                assert reader.fetchone() == (expected,), (name, before)
+    print("Six MySQL DATE checks passed across three business timezones", flush=True)
 
 
 def check_changes(request, prefix, model, cursor):

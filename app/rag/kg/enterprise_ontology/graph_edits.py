@@ -168,7 +168,7 @@ def document_graph(
     document, pipeline, chunks = load_document_chunks(db, tenant_id, account_id, document_id, lock=edit is not None)
     if document.dataset_id != dataset_id or document.archived_at is not None:
         raise HTTPException(status_code=404, detail="文档不在当前知识库范围内")
-    row = read_evidence_row(db, document, version.id, pipeline, refresh=edit is not None)
+    row = read_evidence_row(db, document, version.id, pipeline)
     stored = stored_previews(row)
     by_id = {item.chunk_id: item for item in stored if item.document_id == document_id}
     candidates = [chunk for chunk in chunks if chunk.id in by_id and preview_is_current(by_id[chunk.id], chunk)]
@@ -190,7 +190,8 @@ def document_graph(
     def revision() -> str:
         payload = {
             "pipeline_hash": pipeline,
-            "source": digest,
+            "chunk_id": str(chunk.id),
+            "source": preview.source_hash,
             "entities": [item.model_dump(mode="json") for item in preview_graph.entities],
             "relations": [item.model_dump(mode="json") for item in preview_graph.relations],
             "edited_at": preview.manual_graph.edited_at.isoformat() if preview.manual_graph is not None else None,
