@@ -167,6 +167,8 @@ def test_question_packages_use_published_definitions_and_safe_binding_summaries(
         assert manifest["version_id"] == str(version_id)
         assert manifest["version_number"] == number
         assert f"{prefix}/ask`" in files["SKILL.md"]
+        assert f"{prefix}/snapshots`" in files["SKILL.md"]
+        assert all(name in files["SKILL.md"] for name in ("snapshot_id", "conditions", "not_in"))
         assert f"{prefix}/ask/knowledge`" in files["SKILL.md"]
         assert f"版本 {number}" in files["SKILL.md"]
         object_doc = files[f"references/objects/{obj}.md"]

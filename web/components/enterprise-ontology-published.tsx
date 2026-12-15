@@ -36,6 +36,8 @@ import { downloadBlob } from '@/lib/download'
 import { queryKeys } from '@/lib/query-keys'
 import { OntologyActionForm } from './enterprise-ontology-action-form'
 import { OntologyMetadataReview } from './enterprise-ontology-metadata'
+import { OntologySnapshots } from './enterprise-ontology-snapshots'
+import type { EnterpriseOntologySnapshot } from '@/types/enterprise-ontology'
 import { PublishedOntologyWorkflows } from './enterprise-ontology-workflows'
 import { getBoundAssetSummary, getPublishedCapabilities, PublishedOntologySkills } from './enterprise-ontology-skills'
 import styles from './enterprise-ontology-published.module.css'
@@ -111,6 +113,8 @@ export function PublishedOntologyWorkspace({
   const [prepared, setPrepared] = useState<PreparedDocument | null>(null)
   const [application, setApplication] = useState('metrics')
   const [question, setQuestion] = useState('')
+  const [turns, setTurns] = useState<string[]>([])
+  const [snapshot, setSnapshot] = useState<EnterpriseOntologySnapshot | null>(null)
   const questionInput = useRef<HTMLTextAreaElement>(null)
   const [datasetIds, setDatasetIds] = useState<string[]>([])
   const [answer, setAnswer] = useState<Answer | null>(null)
@@ -160,6 +164,10 @@ export function PublishedOntologyWorkspace({
   const questionPayload: Question = {
     question: question.trim(),
     dataset_ids: questionMode === 'knowledge' ? datasetIds : [],
+    ...(questionMode === 'metrics' && snapshot ? { snapshot_id: snapshot.id } : {}),
+    ...(questionMode === 'metrics' && turns.length
+      ? { history: turns.map((content) => ({ role: 'user' as const, content })) }
+      : {}),
   }
   const actions = definition.actions ?? {}
   const hasActions = Object.keys(actions).length > 0
@@ -218,6 +226,7 @@ export function PublishedOntologyWorkspace({
           headers: edoHeaders,
         })
         setAnswer(data)
+        setTurns((previous) => [...previous, questionPayload.question].slice(-8))
       }
     })
   }
@@ -281,6 +290,51 @@ export function PublishedOntologyWorkspace({
               >
                 <div className={styles.studioColumn}>
                   <div className={styles.composerCard}>
+                    {questionMode === 'metrics' && (
+                      <div className={styles.queryControls}>
+                        <OntologySnapshots
+                          sessionKey={sessionKey}
+                          ontologyId={ontologyId}
+                          versionId={version.id}
+                          busy={busy}
+                          value={snapshot}
+                          canCapture={
+                            definition.bindings.some((item) => item.role === 'primary') &&
+                            definition.bindings.every(
+                              (item) =>
+                                item.role === 'document_evidence' ||
+                                (!item.edo_binding && item.asset_id.startsWith('doc:')),
+                            )
+                          }
+                          onChange={(item) => {
+                            setSnapshot(item)
+                            setTurns([])
+                            clearResults()
+                          }}
+                        />
+                        {snapshot && (
+                          <span>
+                            业务时间 {new Date(snapshot.observed_at).toLocaleString('zh-CN', { hour12: false })}
+                          </span>
+                        )}
+                        {!!turns.length && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => {
+                              setTurns([])
+                              setQuestion('')
+                              clearResults()
+                              questionInput.current?.focus()
+                            }}
+                          >
+                            清空追问（{turns.length}）
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     <label htmlFor="ontology-runtime-question" className="sr-only">
                       业务问题
                     </label>
@@ -798,6 +852,17 @@ function Facts({ item, definition }: { item: ObjectFact; definition: PublishedDe
   )
 }
 
+const conditionNames = {
+  eq: '等于',
+  ne: '不等于',
+  ge: '不低于',
+  gt: '大于',
+  le: '不超过',
+  lt: '小于',
+  in: '属于',
+  not_in: '不属于',
+}
+
 function MetricEvidence({
   result,
   definition,
@@ -878,6 +943,20 @@ function MetricEvidence({
             </dd>
           </div>
         )}
+        {!!query.conditions?.length && (
+          <div>
+            <dt className="inline text-muted-foreground">筛选范围 · </dt>
+            <dd className="inline wrap-anywhere">
+              {query.conditions
+                .map((item) => {
+                  const prop = properties?.[item.field]
+                  const label = typeof prop === 'object' ? prop.label || item.field : item.field
+                  return label + ' ' + conditionNames[item.operator] + ' ' + item.values.join('、')
+                })
+                .join('，且 ')}
+            </dd>
+          </div>
+        )}
       </dl>
       {result.source_updated_at && <p className={status}>来源更新 · {result.source_updated_at}</p>}
       {result.edo && <OntologyEdoSource source={result.edo} />}
@@ -887,7 +966,11 @@ function MetricEvidence({
 }
 
 function QuestionEvidence({ answer, definition }: { answer: Answer; definition: PublishedDefinition }) {
-  const hasGroupedRows = Boolean(answer.metric?.groups?.length || answer.function?.result.groups?.length)
+  const hasGroupedRows = Boolean(
+    answer.metric?.groups?.length ||
+    answer.function?.result.groups?.length ||
+    answer.metrics?.some((item) => item.groups?.length),
+  )
   return (
     <div className={styles.evidenceCard}>
       {!answer.queries?.length &&
@@ -965,6 +1048,9 @@ function QuestionEvidence({ answer, definition }: { answer: Answer; definition: 
         </section>
       ))}
       {answer.metric && <MetricEvidence result={answer.metric} definition={definition} />}
+      {answer.metrics?.map((item) => (
+        <MetricEvidence key={item.metric} result={item} definition={definition} />
+      ))}
       {answer.function && (
         <MetricEvidence
           result={answer.function.result}

@@ -419,11 +419,13 @@ def _delete_document_minio_images(db: Session, *, tenant_id: UUID, document_id: 
 def _delete_document_table_store(*, tenant_id: UUID, document_id: UUID, document: DBDocument) -> None:
     if document.dataset_id is None or document.file_type.lower() not in {"csv", "xls", "xlsx"}:
         return
-    from app.services.tables.store_paths import table_store_path
+    from app.services.tables.store_paths import snapshot_file_prefix, table_store_path
 
     db_path = table_store_path(tenant_id=tenant_id, dataset_id=document.dataset_id, document_id=document.id)
     if db_path.exists():
         db_path.unlink(missing_ok=True)
+    for archive in db_path.parent.glob(f"{snapshot_file_prefix(document.id)}.*.hdb"):
+        archive.unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         db_path.parent.rmdir()
     with contextlib.suppress(OSError):

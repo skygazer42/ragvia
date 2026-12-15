@@ -67,6 +67,8 @@ export type EnterpriseOntologyDocumentGraph = Omit<OpenApiSchema<'OntologyDocume
 export type EnterpriseOntologyGraphEdit = OpenApiSchema<'OntologyGraphEditRequest'>
 export type EnterpriseOntologyGraphChanges = OpenApiSchema<'OntologyGraphChanges'>
 export type EnterpriseOntologyQuestion = OpenApiSchema<'OntologyQuestion'>
+export type EnterpriseOntologySnapshot = OpenApiSchema<'SnapshotInfo'>
+export type EnterpriseOntologySnapshotCreate = OpenApiSchema<'DataSnapshotCreate'>
 export type EnterpriseOntologyAnswer = OpenApiSchema<'OntologyAnswer'>
 export type EnterpriseOntologyKnowledgeQuestion = OpenApiSchema<'OntologyKnowledgeQuestion'>
 export type EnterpriseOntologyDocumentDraftRequest = OpenApiSchema<'DocumentDraftRequest'>
@@ -121,9 +123,13 @@ type EnterpriseOntologyCitationView = OpenApiSchema<'OntologyCitation'> &
 type EnterpriseOntologyFunctionView = Omit<OpenApiSchema<'FunctionResult'>, 'result'> & {
   result: EnterpriseOntologyMetricView
 }
-export type EnterpriseOntologyAnswerView = Omit<EnterpriseOntologyAnswer, 'metric' | 'function' | 'citations'> &
+export type EnterpriseOntologyAnswerView = Omit<
+  EnterpriseOntologyAnswer,
+  'metric' | 'metrics' | 'function' | 'citations'
+> &
   Required<Pick<EnterpriseOntologyAnswer, 'conflicts' | 'unavailable'>> & {
     metric?: EnterpriseOntologyMetricView | null
+    metrics?: EnterpriseOntologyMetricView[]
     function?: EnterpriseOntologyFunctionView | null
     citations: EnterpriseOntologyCitationView[]
   }

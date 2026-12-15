@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import JSON, MetaData, create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 import app.models.registry  # noqa: F401
 from app.infrastructure.config import settings
@@ -87,7 +88,7 @@ class RegisteredSources:
 def registered_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "TABLE_STORE_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(settings, "LOCAL_DEV_TENANT_BOOTSTRAP_ENABLED", False)
-    engine = create_engine("sqlite://")
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     metadata = MetaData()
     for model in (Dataset, Document):
         model.__table__.to_metadata(metadata).c["metadata"].type = JSON()

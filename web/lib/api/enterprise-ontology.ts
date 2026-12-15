@@ -28,6 +28,8 @@ import type {
   EnterpriseOntologyPreviewInput,
   EnterpriseOntologyPublishRequest,
   EnterpriseOntologyQuestion,
+  EnterpriseOntologySnapshot,
+  EnterpriseOntologySnapshotCreate,
   EnterpriseOntologyKnowledgeQuestion,
   EnterpriseOntologyKnowledgeAnswer,
   EnterpriseOntologyRuleCandidate,
@@ -48,6 +50,36 @@ import type {
 type EnterpriseOntologyRequestOptions = ApiRequestOptions & { headers?: EnterpriseOntologyHeaders }
 
 export const enterpriseOntologyApi = {
+  async assetColumns(assetId: string, options?: ApiRequestOptions) {
+    const { data } = await apiClient.get<string[]>('/kg/ontologies/assets/columns', {
+      ...options,
+      params: { asset_id: assetId },
+    })
+    return data
+  },
+
+  async listSnapshots(ontologyId: string, versionId: string, at: string | undefined, options?: ApiRequestOptions) {
+    const { data } = await apiClient.get<EnterpriseOntologySnapshot[]>(
+      `/kg/ontologies/${ontologyId}/versions/${versionId}/snapshots`,
+      { ...options, params: { at } },
+    )
+    return data
+  },
+
+  async captureSnapshot(
+    ontologyId: string,
+    versionId: string,
+    body: EnterpriseOntologySnapshotCreate,
+    options?: ApiRequestOptions,
+  ) {
+    const { data } = await apiClient.post<EnterpriseOntologySnapshot>(
+      `/kg/ontologies/${ontologyId}/versions/${versionId}/snapshots`,
+      body,
+      options,
+    )
+    return data
+  },
+
   async listFunctionCandidates(
     ontologyId: string,
     options?: EnterpriseOntologyRequestOptions,

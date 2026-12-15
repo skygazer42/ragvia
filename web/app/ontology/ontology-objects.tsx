@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FieldMessage } from '@/components/ui/field-message'
 import { Input } from '@/components/ui/input'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import type {
   EnterpriseOntologyObjectDefinitionView as ObjectType,
   EnterpriseOntologyPropertyInputView as Property,
@@ -236,9 +237,24 @@ export function OntologyRelations({
   objectOnly?: boolean
 }) {
   const [id, setId] = useState('')
-  const entries = Object.entries(c.definition.relations).filter(
-    ([, relation]) => !objectOnly || relation.from === c.selected || relation.to === c.selected,
-  )
+  const [page, setPage] = useState(0)
+  const selected = !objectOnly && c.definition.relations[c.selectedAsset]
+  const entries = selected
+    ? [[c.selectedAsset, selected] as const]
+    : Object.entries(c.definition.relations).filter(
+        ([, relation]) => !objectOnly || relation.from === c.selected || relation.to === c.selected,
+      )
+  const pageSize = 12
+  const last = Math.max(0, Math.ceil(entries.length / pageSize) - 1)
+  const current = Math.min(page, last)
+  const objects = c.objectIds.map((value) => {
+    const name = c.definition.object_types[value].label
+    return { value, label: name && name !== value ? name + ' · ' + value : value }
+  })
+  const cardinalities = ['one_to_one', 'one_to_many', 'many_to_one', 'many_to_many'].map((value) => ({
+    label: value,
+    value,
+  }))
   return (
     <fieldset className={styles.formGroup} disabled={Boolean(c.busy) || c.unappliedDefinition}>
       <div className={styles.tableScroll}>
@@ -253,7 +269,7 @@ export function OntologyRelations({
             </tr>
           </thead>
           <tbody>
-            {entries.map(([relationId, relation]) => (
+            {entries.slice(current * pageSize, (current + 1) * pageSize).map(([relationId, relation]) => (
               <tr key={relationId} data-selected={c.selectedAsset === relationId}>
                 <th scope="row">
                   <code>{relationId}</code>
@@ -261,7 +277,11 @@ export function OntologyRelations({
                 </th>
                 {(['from', 'to', 'cardinality'] as const).map((field) => (
                   <td key={field}>
-                    <Select
+                    <SearchableSelect
+                      aria-label={relationId + ' ' + (field === 'from' ? '起点' : field === 'to' ? '终点' : '关系基数')}
+                      options={field === 'cardinality' ? cardinalities : objects}
+                      searchPlaceholder="搜索对象名称或标识"
+                      pageSize={60}
                       value={relation[field]}
                       onValueChange={(value) =>
                         c.mutate({
@@ -273,26 +293,7 @@ export function OntologyRelations({
                         })
                       }
                       disabled={Boolean(c.busy) || c.unappliedDefinition}
-                    >
-                      <SelectTrigger
-                        controlSize="sm"
-                        aria-label={
-                          relationId + ' ' + (field === 'from' ? '起点' : field === 'to' ? '终点' : '关系基数')
-                        }
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(field === 'cardinality'
-                          ? ['one_to_one', 'one_to_many', 'many_to_one', 'many_to_many']
-                          : c.objectIds
-                        ).map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {item}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </td>
                 ))}
               </tr>
@@ -301,6 +302,19 @@ export function OntologyRelations({
         </table>
       </div>
       {!entries.length && <p className={styles.help}>尚未配置关联关系。</p>}
+      {last > 0 && (
+        <div className={styles.inlineCreate}>
+          <Button variant="ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            上一页
+          </Button>
+          <span>
+            {current + 1} / {last + 1} · 共 {entries.length} 条
+          </span>
+          <Button variant="ghost" disabled={current === last} onClick={() => setPage(current + 1)}>
+            下一页
+          </Button>
+        </div>
+      )}
       <div className={styles.inlineCreate}>
         <label className={styles.field}>
           新关系标识
@@ -321,6 +335,8 @@ export function OntologyRelations({
                 },
               },
             })
+            if (objectOnly) setPage(Math.floor(entries.length / pageSize))
+            else c.chooseAsset('relations', id.trim())
             setId('')
           }}
         >

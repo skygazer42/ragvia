@@ -3604,6 +3604,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kg/ontologies/assets/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Columns Route */
+        get: operations["asset_columns_route_api_v1_kg_ontologies_assets_columns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kg/ontologies/suggest": {
         parameters: {
             query?: never;
@@ -3684,6 +3701,24 @@ export interface paths {
         put?: never;
         /** Publish Version Route */
         post: operations["publish_version_route_api_v1_kg_ontologies__ontology_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kg/ontologies/{ontology_id}/versions/{version_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Version Snapshots */
+        get: operations["list_version_snapshots_api_v1_kg_ontologies__ontology_id__versions__version_id__snapshots_get"];
+        put?: never;
+        /** Capture Version Snapshot */
+        post: operations["capture_version_snapshot_api_v1_kg_ontologies__ontology_id__versions__version_id__snapshots_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10851,6 +10886,18 @@ export interface components {
         ConversationUpdate: {
             /** Title */
             title?: string | null;
+        };
+        /** DataSnapshotCreate */
+        DataSnapshotCreate: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Label */
+            label: string;
+            /** Observed At */
+            observed_at?: string | null;
         };
         /**
          * DataSource
@@ -20908,6 +20955,21 @@ export interface components {
             /** Change Percent */
             change_percent?: string | null;
         };
+        /**
+         * MetricCondition
+         * @description Conjunctive predicates on declared filter fields, with alternatives within one field.
+         */
+        MetricCondition: {
+            /** Field */
+            field: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "not_in";
+            /** Values */
+            values: (string | number | boolean)[];
+        };
         /** MetricDefinition */
         MetricDefinition: {
             /** Object Type */
@@ -20986,6 +21048,8 @@ export interface components {
             filters?: {
                 [key: string]: string | number | boolean;
             };
+            /** Conditions */
+            conditions?: components["schemas"]["MetricCondition"][];
             /** Group By */
             group_by?: string[];
             /** Start */
@@ -21409,6 +21473,7 @@ export interface components {
              * Format: uuid
              */
             ontology_version_id: string;
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
             plan: components["schemas"]["QuestionPlan"];
             metric?: components["schemas"]["MetricResult"] | null;
             /** Metrics */
@@ -21751,6 +21816,8 @@ export interface components {
              * Format: date-time
              */
             observed_at?: string;
+            /** Snapshot Id */
+            snapshot_id?: string | null;
         };
         /** OntologyRuleCandidate */
         OntologyRuleCandidate: {
@@ -26243,6 +26310,33 @@ export interface components {
             count: number;
             /** Max Elapsed Sec */
             max_elapsed_sec: number;
+        };
+        /** SnapshotInfo */
+        SnapshotInfo: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Table Count */
+            table_count: number;
         };
         /**
          * StaleDocumentItem
@@ -41932,6 +42026,39 @@ export interface operations {
             };
         };
     };
+    asset_columns_route_api_v1_kg_ontologies_assets_columns_get: {
+        parameters: {
+            query: {
+                asset_id: string;
+            };
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     suggest_ontology_route_api_v1_kg_ontologies_suggest_post: {
         parameters: {
             query?: never;
@@ -42144,9 +42271,85 @@ export interface operations {
             };
         };
     };
-    query_metric_route_api_v1_kg_ontologies__ontology_id__versions__version_id__metrics__metric_id__post: {
+    list_version_snapshots_api_v1_kg_ontologies__ontology_id__versions__version_id__snapshots_get: {
+        parameters: {
+            query?: {
+                at?: string | null;
+            };
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_version_snapshot_api_v1_kg_ontologies__ontology_id__versions__version_id__snapshots_post: {
         parameters: {
             query?: never;
+            header?: {
+                "X-EDO-Authorization"?: string | null;
+            };
+            path: {
+                ontology_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSnapshotCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    query_metric_route_api_v1_kg_ontologies__ontology_id__versions__version_id__metrics__metric_id__post: {
+        parameters: {
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: {
                 "X-EDO-Authorization"?: string | null;
             };

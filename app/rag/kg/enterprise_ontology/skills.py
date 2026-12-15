@@ -139,11 +139,17 @@ def _question_instructions(
 ) -> str:
     guidance = []
     if definition.named_queries:
-        guidance.append("- `references/queries.md`：具名业务查询的口径、逻辑对象和参数。向 `/ask` 表达查询需求与筛选值，由平台执行保存的查询。")
+        guidance.append(
+            "- `references/queries.md`：具名业务查询的口径、逻辑对象和参数。向 `/ask` 表达查询需求与筛选值，由平台执行保存的查询。"
+        )
     if definition.concepts:
-        guidance.append("- `references/concepts.md`：知识概念的名称、别名和说明。使用 `/ask/knowledge` 时指定知识库范围，按返回引文取证。")
+        guidance.append(
+            "- `references/concepts.md`：知识概念的名称、别名和说明。使用 `/ask/knowledge` 时指定知识库范围，按返回引文取证。"
+        )
     if definition.document_metadata:
-        guidance.append("- `references/document-metadata.md`：文档属性的类型、必填要求和提取方式，用于核对文档证据口径。")
+        guidance.append(
+            "- `references/document-metadata.md`：文档属性的类型、必填要求和提取方式，用于核对文档证据口径。"
+        )
     references = "\n".join(guidance)
     return f"""---
 name: ontology-question
@@ -161,11 +167,13 @@ description: 按固定的 MimirQ 企业本体运行版本问数和查询业务�
 
 ## 运行接口
 
-- `POST {base}/ask`：提交 `question`，可带 `history`、`dataset_ids`、`document_ids` 和 `observed_at`。
+- 使用 `POST {base}/ask` 提交 `question`，可带 `history`、`dataset_ids`、`document_ids` 和 `observed_at`。保留用户明确给出的业务条件与单位，切换版本或快照后重新开始对话。
+- 用 `GET {base}/snapshots` 查看已保存的数据快照。可用带时区的 `at` 筛选截至该时刻的快照，结果按业务时间从新到旧排列。请核对实际业务时间和保存时间。
+- 历史问数在 `/ask` 请求体传入 `snapshot_id`，或在指标接口使用同名查询参数。只使用当前运行版本返回的快照标识，缺失或失效时说明原因，不自动切换为实时数据。历史快照仅支持读取。
 - `POST {base}/ask/knowledge`：提交 `question` 与至少一个 `dataset_ids`，可带 `document_ids` 和 `observed_at`。按返回的引用标注知识库证据。
 - `POST {base}/objects/{{object_type}}/lookup`：传入 `key` 对象，按业务主键查找实例。
 - `POST {base}/relations/{{relation_id}}/from/{{object_type}}`：传入起点对象的 `key`，查询已定义关系。
-- `POST {base}/metrics/{{metric_id}}`：按指标定义使用 `filters`、`group_by`、`start`、`end` 等参数计算。
+- 调用 `POST {base}/metrics/{{metric_id}}` 时只能使用指标允许的筛选字段。用 `filters` 表达等值筛选，用 `conditions` 传入包含 `field`、`operator`、`values` 的条件。所有条件同时生效，单字段多选用 `in`，排除用 `not_in`。区间可用 `ge` 和 `lt` 组合。按需传入 `group_by`、`start`、`end`。
 - `POST {base}/rules/{{rule_id}}`：传入目标对象的 `key`，可带 `observed_at`，读取规则判定和证据。
 - `POST {base}/functions/{{function_id}}`：使用与所引用指标相同的查询参数读取计算结果。
 

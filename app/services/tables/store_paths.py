@@ -8,6 +8,7 @@ Design goals:
 """
 
 import re
+from base64 import b32encode
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -61,7 +62,12 @@ def quote_sqlite_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def table_store_path(*, tenant_id: UUID, dataset_id: UUID, document_id: UUID) -> Path:
+def snapshot_file_prefix(identifier: UUID) -> str:
+    """Unpadded, case-insensitive names leave room for SQLite journal suffixes on Windows."""
+    return b32encode(identifier.bytes).decode("ascii").rstrip("=")
+
+
+def table_store_path(*, tenant_id: UUID, dataset_id: UUID, document_id: UUID, snapshot_id: UUID | None = None) -> Path:
     """
     Return the SQLite file path for a document-scoped table store.
 
@@ -70,7 +76,12 @@ def table_store_path(*, tenant_id: UUID, dataset_id: UUID, document_id: UUID) ->
     """
     root = Path(settings.TABLE_STORE_DIR)
     # Avoid accidental relative traversal by always joining deterministic UUID components.
-    return root / str(tenant_id) / str(dataset_id) / f"{document_id}.sqlite3"
+    filename = (
+        f"{snapshot_file_prefix(document_id)}.{snapshot_file_prefix(snapshot_id)}.hdb"
+        if snapshot_id
+        else f"{document_id}.sqlite3"
+    )
+    return root / str(tenant_id) / str(dataset_id) / filename
 
 
 def ensure_table_store_dir(*, tenant_id: UUID, dataset_id: UUID) -> Path:

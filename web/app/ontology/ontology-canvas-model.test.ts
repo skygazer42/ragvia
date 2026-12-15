@@ -6,9 +6,11 @@ import {
   canvasNodeKey,
   canvasWindow,
   deriveCanvasModel,
+  indexCanvas,
   layoutCanvas,
   nodeSize,
   routeDependency,
+  visibleCanvas,
 } from './ontology-canvas-model'
 import { canvasReducer, canvasStorageKey, defaultCanvasView, parseCanvasView } from './ontology-canvas-state'
 
@@ -76,6 +78,34 @@ export const canvasDefinition: Definition = {
 }
 
 describe('layered ontology canvas', () => {
+  it('keeps a remote relation discoverable when a hub exceeds the drawing budget', () => {
+    const ids = Array.from({ length: 10000 }, (_, index) => 'node_' + index)
+    const model = deriveCanvasModel({
+      ...emptyDefinition(),
+      object_types: Object.fromEntries(ids.map((id) => [id, { key: ['id'], properties: { id: 'string' } }])),
+      relations: Object.fromEntries(
+        ids.slice(1).map((id) => [id, { from: ids[0], to: id, cardinality: 'one_to_many' }]),
+      ),
+    })
+    const layout = layoutCanvas(model, [], {})
+    const index = indexCanvas(model, layout)
+    const frame = canvasWindow({ x: 0, y: 0, zoom: 1 }, { width: 1200, height: 600 }, layout.rowPitch)
+    const hub = visibleCanvas(index, layout, frame, { category: 'object_types', id: ids[0] })
+    expect(hub.limited).toBe(true)
+    expect(hub.edges).toHaveLength(240)
+    expect(hub.nodes.length).toBeLessThan(40)
+    const last = { category: 'relations', id: 'node_9999' } as const
+    const edge = index.relations.get(last.id)!
+    expect(hub.edges).not.toContain(edge)
+    const view = visibleCanvas(index, layout, frame, last)
+    expect(view.edges).toContain(edge)
+    const away = visibleCanvas(index, layout, { ...frame, top: 5000, bottom: 5400 }, last, edge.to)
+    expect(away.nodes.some((node) => node.key === edge.to)).toBe(true)
+    expect(away.edges).toContain(edge)
+    const closed = layoutCanvas(model, ['objects'], {})
+    expect(visibleCanvas(indexCanvas(model, closed), closed, frame, last).edges).toEqual([])
+  })
+
   it('derives real assets, friendly source titles, and labelled directed dependencies only', () => {
     const before = JSON.stringify(canvasDefinition)
     const model = deriveCanvasModel(canvasDefinition)

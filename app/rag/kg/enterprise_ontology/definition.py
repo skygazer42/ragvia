@@ -16,6 +16,7 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    PrivateAttr,
     StringConstraints,
     TypeAdapter,
     field_validator,
@@ -128,6 +129,9 @@ class EdoBinding(DefinitionModel):
 
 
 class ObjectBinding(DefinitionModel):
+    _snapshot_id: UUID | None = PrivateAttr(default=None)
+    _identity_checked_for: tuple[UUID, str] | None = PrivateAttr(default=None)
+
     object_type: SemanticId
     role: Literal["primary", "enrichment", "document_evidence"]
     asset_id: Name

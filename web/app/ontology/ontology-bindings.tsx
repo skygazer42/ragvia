@@ -1,6 +1,7 @@
 'use client'
 
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,7 +12,8 @@ import type {
   EnterpriseOntologyBindingView as Binding,
   EnterpriseOntologyBindingPreviewView as BindingPreview,
 } from '@/types/enterprise-ontology'
-import { bindingIssueText, bindingRoles, commaValues } from './ontology-model'
+import { bindingIssueText, bindingRoles } from './ontology-model'
+import { MappingFields } from './ontology-mapping-fields'
 import { OntologyAssetScope } from './ontology-import'
 import type { OntologyController } from './use-ontology-workspace'
 import styles from './ontology.module.css'
@@ -91,7 +93,12 @@ export function OntologyBindings({
             aria-label={'数据绑定 ' + (index + 1)}
           >
             <div className={styles.sectionHeading}>
-              <h3>{binding.asset_id || '待选择数据资产'}</h3>
+              <h3>
+                {assets.find((asset) => asset.id === binding.asset_id)?.label ||
+                  c.definition.object_types[binding.object_type]?.label ||
+                  binding.object_type ||
+                  '待选择数据资产'}
+              </h3>
               <span className={styles.semanticBadge} data-role={binding.role}>
                 {bindingRoles[binding.role]}
               </span>
@@ -99,24 +106,20 @@ export function OntologyBindings({
             <div className={styles.threeFields}>
               <label className={styles.field}>
                 对象类型
-                <Select
+                <SearchableSelect
+                  aria-label="对象类型"
+                  searchPlaceholder="搜索对象名称或标识"
+                  pageSize={60}
+                  options={c.objectIds.map((value) => {
+                    const name = c.definition.object_types[value].label
+                    return { value, label: name && name !== value ? name + ' · ' + value : value }
+                  })}
                   value={binding.object_type}
                   onValueChange={(value) =>
                     update(index, { ...binding, object_type: value, columns: {}, identity_columns: [] })
                   }
                   disabled={Boolean(c.busy) || c.unappliedDefinition}
-                >
-                  <SelectTrigger controlSize="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {c.objectIds.map((id) => (
-                      <SelectItem key={id} value={id}>
-                        {id}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </label>
               <label className={styles.field}>
                 来源角色
@@ -173,40 +176,14 @@ export function OntologyBindings({
             {binding.role === 'primary' && !binding.edo_binding && (
               <AdditionalTables binding={binding} assets={assets} onChange={(next) => update(index, next)} />
             )}
-            {binding.role !== 'document_evidence' && (
-              <>
-                <label className={styles.field}>
-                  物理身份列
-                  <Input
-                    key={binding.identity_columns.join(', ')}
-                    defaultValue={binding.identity_columns.join(', ')}
-                    onBlur={(event) => update(index, { ...binding, identity_columns: commaValues(event.target.value) })}
-                  />
-                </label>
-                <div className={styles.twoFields}>
-                  {Object.keys(c.definition.object_types[binding.object_type]?.properties ?? {}).map((property) => {
-                    const current = binding.columns[property]
-                    return (
-                      <label className={styles.field} key={property}>
-                        {property} 对应源列
-                        <Input
-                          value={typeof current === 'string' ? current : (current?.column ?? '')}
-                          onChange={(event) => {
-                            const columns = { ...binding.columns }
-                            if (event.target.value)
-                              columns[property] =
-                                typeof current === 'object'
-                                  ? { ...current, column: event.target.value }
-                                  : event.target.value
-                            else delete columns[property]
-                            update(index, { ...binding, columns })
-                          }}
-                        />
-                      </label>
-                    )
-                  })}
-                </div>
-              </>
+            {binding.role !== 'document_evidence' && c.definition.object_types[binding.object_type] && (
+              <MappingFields
+                object={c.definition.object_types[binding.object_type]}
+                session={c.sessionKey}
+                binding={binding}
+                known={assets.find((asset) => asset.id === binding.asset_id)?.columns}
+                onChange={(next) => update(index, next)}
+              />
             )}
             {binding.edo_binding && (
               <p className={styles.help}>

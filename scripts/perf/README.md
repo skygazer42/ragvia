@@ -51,6 +51,18 @@ python scripts/perf/diff_perf_suite_reports.py \
 
 Nightly CI is defined in `.github/workflows/perf-nightly.yml` and uploads the current run + diff artifacts.
 
+## Ontology snapshot scale test
+
+Run the following command from the repository root with the backend dependencies installed.
+
+```sh
+python -m scripts.perf.ontology_snapshot_scale --rows 1000000 --clients 1 4 8 16 --requests 32 --output snapshot-scale.json
+```
+
+The script uses the existing local PostgreSQL container `ragvia-local-preview-postgres-recovery` on port 55590 to create and drop an isolated database. It creates the source workbook and archive in temporary storage. Each client count runs the specified number of requests per mode through FastAPI TestClient. The test checks the authorized sum against an independent calculation and appends a row to verify that the live total changes while the archived one stays fixed.
+
+Compare latencies for the same row count and query distribution. Record capture time, storage and the raw timing samples alongside throughput. The live path rechecks business keys on each read. A verified archive can reuse its creator's identity check. These paths have different freshness guarantees.
+
 ## Sample inputs
 
 - `corpora/sample_manifest.json`: placeholder corpus manifest for later ingest work.

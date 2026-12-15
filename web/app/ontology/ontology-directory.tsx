@@ -1,7 +1,7 @@
 'use client'
 
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Box,
   Link2,
@@ -61,6 +61,35 @@ export function OntologyDirectory({
   const [creating, setCreating] = useState(false)
   const createDisabled = Boolean(c.busy) || c.unappliedDefinition
   const needle = query.trim().toLocaleLowerCase()
+  const groups = useMemo(() => {
+    const labels = new Map(c.assets?.data?.map((asset) => [asset.id, asset.label]))
+    return assetCategories.map((category) => {
+      const all = getAssets(c.definition, category.id).map((asset) => {
+        if (category.id !== 'bindings') return asset
+        const label = bindingTitle(c.definition, Number(asset.id), labels)
+        return { ...asset, label, detail: asset.detail === label ? undefined : asset.detail }
+      })
+      return { category, all }
+    })
+  }, [c.definition, c.assets?.data])
+  const matches = useMemo(
+    () =>
+      groups.map(({ category, all }) => ({
+        category,
+        all,
+        filtered: !needle
+          ? all
+          : all.filter((item) =>
+              [
+                item.id,
+                item.label,
+                item.detail ?? '',
+                category.id === 'bindings' ? c.definition.bindings[Number(item.id)].asset_id : '',
+              ].some((value) => value.toLocaleLowerCase().includes(needle)),
+            ),
+      })),
+    [groups, needle, c.definition],
+  )
   return (
     <aside className={[styles.directory, className].filter(Boolean).join(' ')} aria-label="资产目录" hidden={hidden}>
       <div className={styles.mobileDirectory} data-directory-mobile>
@@ -74,15 +103,15 @@ export function OntologyDirectory({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {assetCategories.map((item) => (
+              {groups.map(({ category: item, all }) => (
                 <SelectItem key={item.id} value={item.id}>
-                  {item.label} · {getAssets(c.definition, item.id).length}
+                  {item.label} · {all.length}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </label>
-        {c.category === 'object_types' && (
+        {c.category === 'object_types' && c.objectIds.length <= directoryPageSize && (
           <label className={styles.field}>
             当前对象
             <Select
@@ -121,9 +150,7 @@ export function OntologyDirectory({
       </div>
       <div className={styles.directoryHeading} data-directory-heading>
         <h2>资产目录</h2>
-        <span>
-          {assetCategories.reduce((sum, category) => sum + getAssets(c.definition, category.id).length, 0)} 项
-        </span>
+        <span>{groups.reduce((sum, { all }) => sum + all.length, 0)} 项</span>
         {onCollapse && (
           <Button data-directory-close variant="ghost" size="iconSm" aria-label="收起资产目录" onClick={onCollapse}>
             <PanelLeftClose aria-hidden="true" />
@@ -144,20 +171,11 @@ export function OntologyDirectory({
         />
       </div>
       <nav className={styles.categoryList} aria-label="本体资产类型">
-        {assetCategories.map((category) => {
-          const all = getAssets(c.definition, category.id).map((asset) => {
-            if (category.id !== 'bindings') return asset
-            const label = bindingTitle(c.definition, Number(asset.id), c.assets?.data)
-            return { ...asset, label, detail: asset.detail === label ? undefined : asset.detail }
-          })
-          const filtered = all.filter((item) =>
-            [
-              item.id,
-              item.label,
-              item.detail ?? '',
-              category.id === 'bindings' ? c.definition.bindings[Number(item.id)].asset_id : '',
-            ].some((value) => value.toLocaleLowerCase().includes(needle)),
-          )
+        {needle && matches.every(({ filtered }) => !filtered.length) && (
+          <p className={styles.directoryEmpty}>无匹配资产</p>
+        )}
+        {matches.map(({ category, all, filtered }) => {
+          if (needle && !filtered.length) return null
           const expanded = c.category === category.id || Boolean(needle)
           const limit = limits[category.id] ?? directoryPageSize
           const Icon = icons[category.id]
@@ -238,7 +256,6 @@ export function OntologyDirectory({
                       </button>
                     </li>
                   )}
-                  {!filtered.length && needle && <li className={styles.directoryEmpty}>无匹配资产</li>}
                 </ul>
               )}
             </div>

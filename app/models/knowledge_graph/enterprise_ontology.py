@@ -40,6 +40,29 @@ class EnterpriseOntologyVersion(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
 
 
+class EnterpriseOntologyDataSnapshot(Base):
+    """Immutable table files attached to one published semantic version."""
+
+    __tablename__ = "enterprise_ontology_data_snapshots"
+    __table_args__ = (
+        UniqueConstraint("version_id", "request_id", name="uq_ontology_snapshot_request"),
+        UniqueConstraint("version_id", "observed_at", name="uq_ontology_snapshot_observation"),
+    )
+
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id = Column(Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    version_id = Column(
+        Uuid(as_uuid=True), ForeignKey("enterprise_ontology_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    request_id = Column(Uuid(as_uuid=True), nullable=False)
+    observed_at = Column(DateTime(timezone=True), nullable=False)
+    captured_at = Column(DateTime(timezone=True), nullable=False)
+    created_by = Column(String(255), nullable=False)
+    label = Column(String(120), nullable=False)
+    table_count = Column(Integer, nullable=False)
+    manifest = Column(_definition_json, nullable=False)
+
+
 class EnterpriseOntologyFunctionCandidate(Base):
     __tablename__ = "enterprise_ontology_function_candidates"
     __table_args__ = (Index("ix_ontology_function_candidates_workspace", "tenant_id", "ontology_id"),)

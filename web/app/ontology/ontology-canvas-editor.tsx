@@ -49,6 +49,7 @@ export function OntologyCanvasEditor({
   )
   const [objectTab, setObjectTab] = useState('properties')
   const [advanced, setAdvanced] = useState(target.kind === 'advanced')
+  const [showDefinitions, setShowDefinitions] = useState(false)
   const [busy, setBusy] = useState('')
   const [issue, setIssue] = useState('')
   const [bindingResults, setBindingResults] = useState<BindingPreview[]>([])
@@ -147,6 +148,14 @@ export function OntologyCanvasEditor({
   }
   async function apply() {
     if (blocked) return
+    if (selection.category === 'rules' && definitionText === null && target.kind === 'asset') {
+      const rule = definition.rules?.[selection.id]
+      if (!rule) return setIssue('请先填写规则名称并设置条件。')
+      const incomplete = rule.conditions.findIndex(
+        (item) => (item.operand ?? 'literal') === 'literal' && !String(item.value ?? '').trim(),
+      )
+      if (incomplete >= 0) return setIssue('请填写条件 ' + (incomplete + 1) + ' 的比较值。')
+    }
     await run('校验并应用到草稿', async () => {
       const content = definitionText ?? JSON.stringify(definition)
       const next = await enterpriseOntologyApi.validateDefinition(
@@ -290,14 +299,14 @@ export function OntologyCanvasEditor({
                 <fieldset className={styles.fieldGroup} disabled={local.unappliedDefinition}>
                   <OntologyAssetFields controller={local} />
                 </fieldset>
-                {!asset && (
+                {!asset && selection.category !== 'rules' && (
                   <p className={styles.notice}>
                     尚未定义{categoryLabel}。在「高级定义」中添加配置，应用后即可在画布与目录中定位。
                   </p>
                 )}
-                <details className={styles.identity}>
+                <details className={styles.identity} onToggle={(event) => setShowDefinitions(event.currentTarget.open)}>
                   <summary>查看{categoryLabel}定义清单</summary>
-                  <OntologyAssets controller={local} />
+                  {showDefinitions && <OntologyAssets controller={local} />}
                 </details>
               </>
             )}
@@ -318,7 +327,10 @@ export function OntologyCanvasEditor({
           <Button variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button disabled={blocked} onClick={() => void apply()}>
+          <Button
+            disabled={blocked || (!advanced && selection.category === 'rules' && !asset && target.kind === 'asset')}
+            onClick={() => void apply()}
+          >
             校验并应用到草稿
           </Button>
         </footer>

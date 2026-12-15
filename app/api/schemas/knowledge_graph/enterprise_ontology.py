@@ -12,6 +12,14 @@ from app.rag.kg.enterprise_ontology.definition import ObjectDefinition, Ontology
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation
 
 
+class DataSnapshotCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    observed_at: AwareDatetime | None = None
+
+
 class OntologyKnowledgeQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

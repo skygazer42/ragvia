@@ -145,13 +145,13 @@ def maintenance_model(assets):
 
     model = definition(assets)
     del model["actions"]
-    model["object_types"]["work_order"]["properties"]["amount"] = "number"
+    model["object_types"]["work_order"]["properties"]["amount"] = {"type": "number", "label": "金额"}
     model["bindings"][1]["columns"]["amount"] = "amount"
     model["metrics"]["open_amount"] = {
         "object_type": "work_order",
         "property": "amount",
         "aggregate": "sum",
-        "allowed_filters": ["equipment_id"],
+        "allowed_filters": ["equipment_id", "amount"],
         "dimensions": ["equipment_id"],
         "required_filters": {"status": "OPEN"},
         "label": "未完成工单金额",
@@ -221,9 +221,38 @@ def verify(engine, config, cursor):
             data = request(prefix + "/ask", {"question": question, "observed_at": OBSERVED})
             assert data["metric"]["value"] == expected and not data["unavailable"], data["answer"]
             print(data["answer"], flush=True)
+        check_conditional_questions(request, prefix)
         check_mapped_amount(request, model)
         check_calendar_dates(cursor, config, model)
         check_changes(request, prefix, model, cursor)
+
+
+def check_conditional_questions(request, prefix):
+    first = "查询 equipment_id 为 E-102 的未完成工单金额，金额至少 10 元。"
+    second = "再加上金额低于 20 元呢？"
+    history = []
+    for question, expected in [(first, 30), (second, 10), ("不限金额，其他条件不变。", 30)]:
+        data = request(prefix + "/ask", {"question": question, "history": history, "observed_at": OBSERVED})
+        assert not data["unavailable"] and data["metric"]["complete"]
+        assert data["metric"]["value"] == expected
+        assert data["metric"]["query"]["filters"] == {"equipment_id": "E-102"}
+        history.append({"role": "user", "content": question})
+    grouped = request(
+        prefix + "/metrics/open_amount",
+        {
+            "group_by": ["equipment_id"],
+            "conditions": [
+                {"field": "equipment_id", "operator": "in", "values": ["E-102", "E-103"]},
+                {"field": "amount", "operator": "ge", "values": [7]},
+                {"field": "amount", "operator": "lt", "values": [20]},
+            ],
+        },
+    )
+    assert {group["dimensions"]["equipment_id"]: group["value"] for group in grouped["groups"]} == {
+        "E-102": 10,
+        "E-103": 7,
+    }
+    print("Grouped totals and multi-turn MySQL questions passed: 30, 10, 30", flush=True)
 
 
 def check_mapped_amount(request, model):

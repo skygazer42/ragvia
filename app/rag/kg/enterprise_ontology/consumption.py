@@ -21,6 +21,7 @@ from app.models.documents.records import DocumentChunk
 from app.rag.ingestion.parsing.utils.markdown_table import build_markdown_table
 from app.rag.kg.enterprise_ontology.activation import readable_dataset_versions
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
+from app.rag.kg.enterprise_ontology.data_history import SnapshotInfo, resolve_data_snapshot, snapshot_observation_time
 from app.rag.kg.enterprise_ontology.definition import (
     Fact,
     MetricDefinition,
@@ -31,6 +32,7 @@ from app.rag.kg.enterprise_ontology.definition import (
 from app.rag.kg.enterprise_ontology.documents import DocumentEvidence, iter_readable_evidence, span_matches
 from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
 from app.rag.kg.enterprise_ontology.metadata import DocumentValidity, PolicyObservation, read_document_metadata
+from app.rag.kg.enterprise_ontology.metric_language import exact_filtered_metric, explicit_conditions, question_turns
 from app.rag.kg.enterprise_ontology.metrics import (
     MetricQuery,
     MetricResult,
@@ -158,6 +160,10 @@ class OntologyQuestion(BaseModel):
     dataset_ids: list[UUID] = Field(default_factory=list, max_length=20)
     document_ids: list[UUID] | None = Field(default=None, max_length=500)
     observed_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))
+    snapshot_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    def user_turns(self) -> list[str]:
+        return question_turns([msg.content for msg in self.history if msg.role == LLMRole.USER], self.question)
 
 
 class QuestionPlan(BaseModel):
@@ -282,6 +288,7 @@ class OntologyCitation(BaseModel):
 
 class OntologyAnswer(BaseModel):
     ontology_version_id: UUID
+    snapshot: SnapshotInfo | None = Field(default=None, exclude_if=lambda value: value is None)
     plan: QuestionPlan
     metric: MetricResult | None = None
     metrics: list[MetricResult] = Field(default_factory=list)
@@ -384,25 +391,26 @@ def _exact_metric_lookup(definition: OntologyDefinition, request: OntologyQuesti
 
 
 def _metric_window_context(request: OntologyQuestion) -> str:
-    if _ALL_TIME_REQUEST.search(request.question):
-        return ""
-    context = "\n".join(
-        [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
-    )
-    if _CONFIRMED_POLICY_REQUEST.search(context):
-        context = _POLICY_OBSERVATION_DAY.sub("", context)
-    return _AS_OF_NOW.sub("", _AS_OF.sub("", context))
+    for turn in reversed(request.user_turns()):
+        if _ALL_TIME_REQUEST.search(turn):
+            return ""
+        if _CONFIRMED_POLICY_REQUEST.search(turn):
+            turn = _POLICY_OBSERVATION_DAY.sub("", turn)
+        context = _AS_OF_NOW.sub("", _AS_OF.sub("", turn))
+        if _METRIC_WINDOW_REQUEST.search(context) or _HISTORICAL_STATE_REQUEST.search(context):
+            return context
+    return ""
 
 
 def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
     context = _metric_window_context(request)
-    day_ranges = _DAY_RANGE.findall(QuestionValues(request.question).normalized.replace("/", "-"))
+    day_ranges = _DAY_RANGE.findall(QuestionValues(context).normalized.replace("/", "-"))
     comparison = _PERIOD_COMPARISON.search(context)
     if not comparison and plan.metric_query is not None:
         plan.metric_query.comparison = None
     if day_ranges or not _CURRENT_MONTH_REQUEST.search(context):
         plan.metric_period = None
-    elif _CURRENT_MONTH_REQUEST.search(request.question) and not comparison:
+    elif not comparison and (plan.metric_id or plan.metric_ids or plan.function_id):
         plan.metric_period = "current_month"
         if plan.metric_query is not None:
             plan.metric_query.start = plan.metric_query.end = None
@@ -831,6 +839,17 @@ async def plan_question(
     exact_metric = _exact_metric_lookup(definition, request)
     if exact_metric is not None:
         return exact_metric
+    try:
+        direct = exact_filtered_metric(definition, request.user_turns())
+        if direct is not None:
+            key, user = direct
+            plan = QuestionPlan(
+                metric_id=key, metric_query=MetricQuery(filters=user.filters, conditions=user.comparisons)
+            )
+            _ground_metric_time(definition, request, plan)
+            return plan
+    except ValueError as exc:
+        raise InvalidOntologyPlanError() from exc
     concept_ids = [
         concept_id
         for concept_id, concept in definition.concepts.items()
@@ -944,6 +963,9 @@ async def plan_question(
                 "questions without a business object. A concept selects evidence, not a calculation or an action. "
                 "Do not invent a business key or query merely to retrieve a concept's policy. "
                 "Select only configured metric IDs. Use only the metric's allowed_filters, with values from the user. "
+                "Write equality filters in metric_query.filters. For explicitly stated numeric comparisons use "
+                "metric_query.conditions with field, operator (lt/le/gt/ge/ne) and values (one literal). "
+                "All conditions must hold. Never guess an omitted filter or change the comparison direction. "
                 "For grouping or breakdown requests, use metric_query.group_by with the declared dimension IDs. "
                 "A grouped dimension is not a request to look up one object. "
                 "Omit filters without a user-specified value, including dimensions that are only used for grouping. "
@@ -994,6 +1016,25 @@ async def plan_question(
         plan.metric_query.historical_state = False
     explicit_subject = _explicit_subject(definition, request.question)
     if explicit_subject:
+        subject_id, new_key = explicit_subject
+        keys = definition.object_types[subject_id].key
+        if len(keys) == 1 and plan.metric_query and request.history:
+            old_key = plan.metric_query.filters.get(keys[0])
+            if (
+                isinstance(old_key, str)
+                and new_key != old_key
+                and not _key_pattern(old_key).search(request.question)
+                and any(
+                    _explicit_subject(definition, previous) == (subject_id, old_key)
+                    for previous in request.user_turns()[:-1]
+                )
+                and any(
+                    definition.metrics[name].object_type == subject_id
+                    for name in [plan.metric_id, *plan.metric_ids]
+                    if name is not None
+                )
+            ):
+                del plan.metric_query.filters[keys[0]]
         plan.object_type, plan.business_key = explicit_subject
         plan.object_name = None
     for field, catalog in (
@@ -1025,9 +1066,7 @@ async def plan_question(
         ):
             plan.metric_id = function.metric
             plan.function_id = None
-    user_context = "\n".join(
-        [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
-    )
+    user_context = "\n".join(request.user_turns())
     if plan.business_key and not _key_pattern(plan.business_key).search(user_context):
         plan.business_key = None
     if plan.object_type in definition.object_types and not (plan.business_key or plan.object_name):
@@ -1078,23 +1117,61 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
     referenced = set(plan.query_ids) | plan.query_parameters.keys()
     if referenced - definition.named_queries.keys():
         raise InvalidOntologyPlanError()
-    user_context = "\n".join(
-        [message.content for message in request.history if message.role == LLMRole.USER] + [request.question]
-    )
+    turns = request.user_turns()
+    user_context = "\n".join(turns)
     supplied = QuestionValues(user_context)
+    metric_ids = set(plan.metric_ids)
+    if plan.metric_id:
+        metric_ids.add(plan.metric_id)
+    if plan.function_id:
+        metric_ids.add(definition.functions[plan.function_id].metric)
+    explicit = {}
+    if metric_ids:
+        metrics = [definition.metrics[name] for name in sorted(metric_ids)]
+        # A single plan shares one predicate set. Never silently drop a filter for a second metric.
+        by_type: dict[str, set[str]] = {}
+        for metric in metrics:
+            by_type.setdefault(metric.object_type, set()).update(metric.allowed_filters)
+        conditions = []
+        cleared = set()
+        for type_id, fields in by_type.items():
+            obj = definition.object_types[type_id]
+            # Recognize cutoffs even on non-filterable amounts so they cannot silently become a total.
+            numeric = {
+                key for key, prop in obj.properties.items() if prop.type in {"number", "integer"} and not prop.multiple
+            }
+            chosen = explicit_conditions(obj, fields | numeric, turns)
+            explicit.update(chosen.filters)
+            cleared.update(chosen.cleared)
+            for predicate in chosen.comparisons:
+                if predicate not in conditions:
+                    conditions.append(predicate)
+        common = set.intersection(*(set(metric.allowed_filters) for metric in metrics))
+        if (explicit.keys() | {item.field for item in conditions}) - common:
+            raise InvalidOntologyPlanError()
+        model = plan.metric_query or MetricQuery()
+        grounded_fields = {item.field for item in conditions} | explicit.keys() | cleared
+        if any(item.field not in grounded_fields for item in model.conditions):
+            raise InvalidOntologyPlanError()
+        if grounded_fields:
+            filters = {name: value for name, value in model.filters.items() if name not in grounded_fields}
+            plan.metric_query = MetricQuery.model_validate(
+                {
+                    **model.model_dump(),
+                    "filters": {**filters, **explicit},
+                    "conditions": conditions,
+                }
+            )
     if plan.metric_query and plan.metric_query.filters:
-        metric_ids = set(plan.metric_ids)
-        if plan.metric_id:
-            metric_ids.add(plan.metric_id)
-        if plan.function_id:
-            metric_ids.add(definition.functions[plan.function_id].metric)
         for metric_id in metric_ids:
             metric = definition.metrics[metric_id]
             properties = definition.object_types[metric.object_type].properties
             for name, value in plan.metric_query.filters.items():
                 if metric.required_filters.get(name) == value:
                     continue
-                if name not in metric.allowed_filters or not supplied.supports(name, value, properties[name]):
+                if name not in metric.allowed_filters or (
+                    name not in explicit and not supplied.supports(name, value, properties[name])
+                ):
                     raise InvalidOntologyPlanError()
     for query_id in plan.query_parameters:
         configured = definition.named_queries[query_id]
@@ -1235,6 +1312,7 @@ def _planned_metric_query(
         end = start.replace(year=start.year + int(next_month == 1), month=next_month)
     return MetricQuery(
         filters=filters,
+        conditions=query.conditions,
         group_by=query.group_by,
         start=start,
         end=end,
@@ -1310,6 +1388,8 @@ def _scope_metric_to_object(
             relation_field=field,
             source_key=raw.isoformat() if isinstance(raw, date) else raw,
         )
+    # A direct, unmapped key may identify the authorized subject of an archived metric
+    # even if the subject directory has no history. Never read its attributes here.
     resolved = read_business_object(
         db,
         definition=definition,
@@ -1318,6 +1398,7 @@ def _scope_metric_to_object(
         object_type=plan.object_type,
         key=key,
         properties=set(),
+        historical_at=query.observed_at if query.historical_state and target.snapshot_observed_at else None,
     )
     value = resolved.key[key_field]
     if isinstance(value, date):
@@ -1417,6 +1498,11 @@ async def answer_ontology_question(
     require_active: bool = True,
     documents_only: bool = False,
 ) -> OntologyAnswer:
+    if request.snapshot_id is not None:
+        instant = snapshot_observation_time(db, tenant_id, version_id, request.snapshot_id)
+        if "observed_at" in request.model_fields_set and request.observed_at != instant:
+            raise HTTPException(409, "查询时间与所选快照不一致。")
+        request = request.model_copy(update={"observed_at": instant})
     plan = await plan_question(definition, request, llm_client)
     return execute_question_plan(
         db,
@@ -1476,7 +1562,27 @@ def execute_question_plan(
             action_id=plan.action_id,
             action_parameters=plan.action_parameters,
         )
-    result = OntologyAnswer(ontology_version_id=version_id, plan=plan, answer="")
+    snapshot = None
+    if request.snapshot_id is not None:
+        definition, snapshot = resolve_data_snapshot(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            version_id=version_id,
+            definition=definition,
+            snapshot_id=request.snapshot_id,
+        )
+        if plan.action_id is not None:
+            raise HTTPException(409, "历史快照只支持查询，执行动作前请切回实时数据。")
+        if plan.as_of is not None:
+            try:
+                requested = _question_observation_time(definition, plan, request.observed_at)
+            except ValueError as exc:
+                raise HTTPException(409, "请核对问题时间与所选快照。") from exc
+            if requested != snapshot.observed_at:
+                raise HTTPException(409, "问题中的观察时间与所选快照不一致。")
+        plan = plan.model_copy(update={"as_of": snapshot.observed_at.isoformat()})
+    result = OntologyAnswer(ontology_version_id=version_id, plan=plan, answer="", snapshot=snapshot)
     try:
         observed_at = _question_observation_time(definition, plan, request.observed_at)
     except ValueError:

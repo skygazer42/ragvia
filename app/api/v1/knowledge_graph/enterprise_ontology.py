@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Path, Response
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import AwareDatetime, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.api.schemas.knowledge_graph import (
     OntologyKnowledgeQuestion,
 )
 from app.api.schemas.knowledge_graph.enterprise_ontology import (
+    DataSnapshotCreate,
     DocumentPreviewSource,
     OntologyDocumentGraph,
     OntologyDocumentRequest,
@@ -84,6 +85,12 @@ from app.rag.kg.enterprise_ontology.binding_jobs import (
     require_editor as _require_editor,
 )
 from app.rag.kg.enterprise_ontology.consumption import OntologyAnswer, OntologyQuestion, answer_ontology_question
+from app.rag.kg.enterprise_ontology.data_history import (
+    SnapshotInfo,
+    capture_data_snapshot,
+    list_data_snapshots,
+    resolve_data_snapshot,
+)
 from app.rag.kg.enterprise_ontology.definition import OntologyDefinition, load_ontology_definition
 from app.rag.kg.enterprise_ontology.documents import (
     load_document_chunks,
@@ -137,6 +144,7 @@ from app.rag.kg.enterprise_ontology.suggestions import (
     AssetDescription,
     OntologySuggestion,
     SuggestionRequest,
+    available_asset_columns,
     list_ontology_assets,
     suggest_ontology,
 )
@@ -564,6 +572,17 @@ def list_ontology_assets_route(
     return list_ontology_assets(db, tenant_id=tenant_id, account_id=account_id, dataset_id=dataset_id)
 
 
+@router.get("/assets/columns", response_model=list[str])
+def asset_columns_route(
+    asset_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> list[str]:
+    _require_editor(db, tenant_id, account_id)
+    return available_asset_columns(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id)
+
+
 @router.post("/suggest", response_model=OntologySuggestion)
 async def suggest_ontology_route(
     request: SuggestionRequest,
@@ -696,6 +715,45 @@ def publish_version_route(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/{ontology_id}/versions/{version_id}/snapshots", response_model=list[SnapshotInfo])
+def list_version_snapshots(
+    ontology_id: UUID,
+    version_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+    at: AwareDatetime | None = None,
+) -> list[SnapshotInfo]:
+    ensure_member(db, tenant_id, account_id)
+    require_published_release(db, tenant_id, ontology_id, version_id)
+    return list_data_snapshots(db, tenant_id, version_id, at=at)
+
+
+@router.post("/{ontology_id}/versions/{version_id}/snapshots", response_model=SnapshotInfo, status_code=201)
+def capture_version_snapshot(
+    ontology_id: UUID,
+    version_id: UUID,
+    request: DataSnapshotCreate,
+    db: Annotated[Session, Depends(get_db)],
+    tenant_id: Annotated[UUID, Depends(get_tenant_id)],
+    account_id: Annotated[str, Depends(get_current_account_id)],
+) -> SnapshotInfo:
+    _require_editor(db, tenant_id, account_id, publish=True)
+    version = require_published_release(db, tenant_id, ontology_id, version_id)
+    try:
+        return capture_data_snapshot(
+            db,
+            tenant_id=tenant_id,
+            account_id=account_id,
+            version=version,
+            label=request.label,
+            observed_at=request.observed_at,
+            request_id=request.request_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(403, "无法读取此版本的全部快照来源。") from exc
+
+
 @router.post("/{ontology_id}/versions/{version_id}/metrics/{metric_id}", response_model=MetricResult)
 def query_metric_route(
     ontology_id: UUID,
@@ -705,13 +763,27 @@ def query_metric_route(
     db: Annotated[Session, Depends(get_db)],
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
+    snapshot_id: UUID | None = None,
 ) -> MetricResult:
     ensure_member(db, tenant_id, account_id)
     version = require_published_release(db, tenant_id, ontology_id, version_id)
     try:
+        definition = OntologyDefinition.model_validate(version.definition)
+        if snapshot_id is not None:
+            definition, snapshot = resolve_data_snapshot(
+                db,
+                tenant_id=tenant_id,
+                account_id=account_id,
+                version_id=version_id,
+                definition=definition,
+                snapshot_id=snapshot_id,
+            )
+            if request.observed_at is not None and request.observed_at != snapshot.observed_at:
+                raise HTTPException(409, "查询时间与所选快照不一致。")
+            request = request.model_copy(update={"observed_at": snapshot.observed_at, "historical_state": True})
         return evaluate_snapshot_metric(
             db,
-            definition=OntologyDefinition.model_validate(version.definition),
+            definition=definition,
             metric_id=metric_id,
             query=request,
             tenant_id=tenant_id,

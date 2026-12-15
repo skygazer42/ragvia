@@ -34,6 +34,7 @@ type SearchableSelectProps = Readonly<{
   searchPlaceholder?: string
   emptyMessage?: ReactNode
   searchThreshold?: number
+  pageSize?: number
 }>
 
 export function SearchableSelect({
@@ -50,15 +51,14 @@ export function SearchableSelect({
   searchPlaceholder = '搜索选项',
   emptyMessage,
   searchThreshold = 20,
+  pageSize,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false)
   const contentId = useId()
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const selected = options.find((option) => option.value === value)
   const query = search.trim().toLocaleLowerCase()
-  const filteredOptions = options.flatMap((option, index) =>
-    option.label.toLocaleLowerCase().includes(query) ? [{ option, internalValue: `${index}:${option.value}` }] : [],
-  )
 
   if (options.length < searchThreshold) {
     return (
@@ -77,11 +77,15 @@ export function SearchableSelect({
     )
   }
 
+  const filtered =
+    open && query ? options.filter((option) => option.label.toLocaleLowerCase().includes(query)) : options
+  const visible = open ? filtered.slice(0, pageSize ? page * pageSize : filtered.length) : []
   return (
     <Popover
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen)
+        setPage(1)
         if (!nextOpen) setSearch('')
       }}
     >
@@ -117,17 +121,20 @@ export function SearchableSelect({
             aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
           />
           <CommandList>
             <CommandEmpty>
               {emptyMessage ?? (search.trim() === '' ? '暂无选项' : `未找到与“${search.trim()}”匹配的选项`)}
             </CommandEmpty>
             <CommandGroup>
-              {filteredOptions.map(({ option, internalValue }) => (
+              {visible.map((option, index) => (
                 <CommandItem
-                  key={internalValue}
-                  value={internalValue}
+                  key={`${index}:${option.value}`}
+                  value={`${index}:${option.value}`}
                   keywords={[option.label]}
                   aria-selected={value === option.value}
                   className="min-h-8 rounded-[var(--radius-chip)] data-[selected=true]:bg-foreground/[0.05] aria-selected:font-medium"
@@ -146,6 +153,11 @@ export function SearchableSelect({
                   />
                 </CommandItem>
               ))}
+              {visible.length < filtered.length && (
+                <CommandItem value="more" onSelect={() => setPage((current) => current + 1)}>
+                  加载更多（已显示 {visible.length} / {filtered.length}）
+                </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>

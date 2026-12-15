@@ -47,11 +47,14 @@ class QuestionValues:
         return _CALENDAR_DATE.sub(_date, self.text)
 
     @cached_property
+    def quantities(self) -> str:
+        return _CN_QUANTITY.sub(_quantity, self.normalized)
+
+    @cached_property
     def numbers(self) -> set[tuple[Decimal, bool]]:
-        text = _CN_QUANTITY.sub(_quantity, self.normalized)
         return {
             (Decimal(item["value"].replace(",", "")), bool(item["percent"] or item["suffix"]))
-            for item in _NUMBER.finditer(text)
+            for item in _NUMBER.finditer(self.quantities)
         }
 
     def supports(self, name: str, value: Scalar, field: PropertyDefinition) -> bool:

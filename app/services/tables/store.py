@@ -1238,6 +1238,7 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
     additional_table_ids: list[str] | None = None,
     source_columns: list[str] | None = None,
     identity_check: tuple[str, tuple] | None = None,
+    snapshot_id: UUID | None = None,
 ) -> TableQueryResult:
     """
     Execute a SELECT-only query against a single table within a document store.
@@ -1253,7 +1254,9 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
     _validate_table_query_sql(raw_sql)
 
     sql_table = sql_table_name_for_sheet(parsed.sheet_index)
-    db_path = table_store_path(tenant_id=tenant_id, dataset_id=dataset_id, document_id=parsed.document_id)
+    db_path = table_store_path(
+        tenant_id=tenant_id, dataset_id=dataset_id, document_id=parsed.document_id, snapshot_id=snapshot_id
+    )
     if not db_path.exists():
         raise FileNotFoundError("table store not found")
 
@@ -1286,13 +1289,19 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
                 table_id=table_id,
                 additional_table_ids=additional_table_ids,
                 columns=source_columns,
+                snapshot_id=snapshot_id,
             )
         if scoped_views is not None:
             view_sources = {}
             databases = {parsed.document_id: "main"}
             for name, view in scoped_views.items():
                 sources = _bound_tables(
-                    conn, tenant_id=tenant_id, dataset_id=dataset_id, databases=databases, table_ids=view.table_ids
+                    conn,
+                    tenant_id=tenant_id,
+                    dataset_id=dataset_id,
+                    databases=databases,
+                    table_ids=view.table_ids,
+                    snapshot_id=snapshot_id,
                 )
                 projections = [
                     f"SELECT {view.fields} FROM {quote_sqlite_ident(schema)}.{quote_sqlite_ident(table)}{view.predicate}"
@@ -1357,6 +1366,7 @@ def _bound_tables(
     dataset_id: UUID,
     databases: dict[UUID, str],
     table_ids: tuple[str, ...],
+    snapshot_id: UUID | None,
 ) -> list[tuple[str, str]]:
     sources = [parse_table_id(value) for value in table_ids]
     if (
@@ -1371,7 +1381,9 @@ def _bound_tables(
             if len(databases) >= 9:
                 raise ValueError("A query supports up to nine registered workbooks")
             alias = f"bound_{len(databases)}"
-            path = table_store_path(tenant_id=tenant_id, dataset_id=dataset_id, document_id=source.document_id)
+            path = table_store_path(
+                tenant_id=tenant_id, dataset_id=dataset_id, document_id=source.document_id, snapshot_id=snapshot_id
+            )
             if not path.exists():
                 raise FileNotFoundError("table store not found")
             conn.execute(f"ATTACH DATABASE ? AS {quote_sqlite_ident(alias)}", (f"{path.resolve().as_uri()}?mode=ro",))
@@ -1390,6 +1402,7 @@ def _install_union_source(
     table_id: str,
     additional_table_ids: list[str],
     columns: list[str],
+    snapshot_id: UUID | None,
 ) -> set[tuple[str, str]]:
     primary = parse_table_id(table_id)
     physical_sources = _bound_tables(
@@ -1398,6 +1411,7 @@ def _install_union_source(
         dataset_id=dataset_id,
         databases={primary.document_id: "main"},
         table_ids=(table_id, *additional_table_ids),
+        snapshot_id=snapshot_id,
     )
     quoted_columns = ", ".join(quote_sqlite_ident(column) for column in columns)
     projections = [

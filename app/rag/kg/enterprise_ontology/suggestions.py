@@ -70,6 +70,14 @@ def list_ontology_assets(db: Session, *, tenant_id: UUID, account_id: str, datas
     return assets
 
 
+def available_asset_columns(db: Session, *, tenant_id: UUID, account_id: str, asset_id: str) -> list[str]:
+    """Return column names only after applying the same source policies as query execution."""
+    if asset_id.startswith("catalog:"):
+        return sorted(authorized_mysql_asset(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id).columns)
+    _, table, allowed = authorized_snapshot(db, tenant_id=tenant_id, account_id=account_id, asset_id=asset_id)
+    return [column["name"] for column in table.columns if column["name"] in allowed]
+
+
 async def suggest_ontology(
     db: Session,
     *,

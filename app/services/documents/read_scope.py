@@ -184,7 +184,12 @@ def _resolve_allowed_dataset_ids(
     if not dataset_ids:
         return {}, set()
 
-    datasets = db.query(Dataset).filter(Dataset.tenant_id == tenant_id, Dataset.id.in_(list(dataset_ids))).all()
+    datasets = (
+        db.query(Dataset)
+        .filter(Dataset.tenant_id == tenant_id, Dataset.id.in_(list(dataset_ids)))
+        .populate_existing()
+        .all()
+    )
     return {ds.id: ds for ds in datasets}, readable_dataset_ids(db, tenant_id, account_id, datasets)
 
 

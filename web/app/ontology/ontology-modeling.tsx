@@ -146,6 +146,12 @@ function ModelingCanvas({ controller: c, storageKey }: { controller: OntologyCon
                 >
                   新建对象
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={Boolean(c.busy) || c.unappliedDefinition || !c.objectIds.length}
+                  onSelect={() => setEditor({ kind: 'asset', asset: { category: 'rules', id: '' } })}
+                >
+                  新建规则
+                </DropdownMenuItem>
                 {assetCategories
                   .filter((item) => item.id !== 'object_types')
                   .map((category) => (

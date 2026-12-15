@@ -451,6 +451,9 @@ def read_related_objects(
             asset_id=mapping.bridge_asset_id,
             row_access_column=mapping.bridge_row_access_column,
         )
+        bridge._snapshot_id = source._snapshot_id
+        if source._snapshot_id is not None:
+            bridge.snapshot_observed_at = source.snapshot_observed_at
         bridge_own = mapping.bridge_source_columns if forward else mapping.bridge_target_columns
         bridge_other = mapping.bridge_target_columns if forward else mapping.bridge_source_columns
         join_rows = select_bound_rows(

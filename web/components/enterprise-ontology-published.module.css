@@ -122,6 +122,16 @@
   gap: 20px;
   padding: 28px 24px 36px;
 }
+.queryControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 10px 14px 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
 .composerCard {
   display: grid;
   min-width: 0;

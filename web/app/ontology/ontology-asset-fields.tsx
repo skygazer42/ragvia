@@ -4,8 +4,9 @@ import { z } from 'zod'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { commaValues, propertyTypes } from './ontology-model'
+import { RuleFields } from './ontology-rule-fields'
 import type { OntologyController } from './use-ontology-workspace'
 import styles from './ontology-canvas.module.css'
 
@@ -30,21 +31,17 @@ function Choice({
   return (
     <label>
       {label}
-      <Select value={value || '__empty__'} onValueChange={onChange}>
-        <SelectTrigger aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {!choices.some((item) => item.id === value) && (
-            <SelectItem value={value || '__empty__'}>{value || '选择' + label}</SelectItem>
-          )}
-          {choices.map((item) => (
-            <SelectItem value={item.id} key={item.id}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <SearchableSelect
+        aria-label={label}
+        value={value}
+        placeholder={value || '选择' + label}
+        pageSize={60}
+        options={choices.map(({ id, label }) => ({
+          value: id,
+          label: choices.length >= 20 && id !== label ? label + ' · ' + id : label,
+        }))}
+        onValueChange={onChange}
+      />
     </label>
   )
 }
@@ -133,25 +130,8 @@ export function OntologyAssetFields({ controller: c }: { controller: OntologyCon
         </div>
       )
     }
-    case 'rules': {
-      const item = d.rules?.[id]
-      if (!item) return null
-      const update = (next: typeof item) => c.mutate({ ...d, rules: { ...d.rules, [id]: next } })
-      return (
-        <div className={styles.fieldGroup}>
-          {field('规则显示名', item.label ?? '', (label) => update({ ...item, label }))}
-          <Choice
-            label="目标对象"
-            value={item.object_type}
-            choices={objects}
-            onChange={(object_type) => update({ ...item, object_type })}
-          />
-          <p className={styles.notice}>
-            {item.conditions.length} 个条件。条件、函数参数与操作符可在「高级定义」中完整编辑。
-          </p>
-        </div>
-      )
-    }
+    case 'rules':
+      return <RuleFields controller={c} />
     case 'actions': {
       const item = d.actions?.[id]
       if (!item) return null

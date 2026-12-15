@@ -34,11 +34,10 @@ export const nodeSize = { width: 180, height: 88 }
 export const laneGutter = 160
 export const canvasNodeKey = (category: AssetCategory, id: string) => `${category}:${id}`
 
-export function bindingTitle(definition: Definition, index: number, assets: EnterpriseOntologyAssetView[] = []) {
+export function bindingTitle(definition: Definition, index: number, labels: ReadonlyMap<string, string>) {
   const binding = definition.bindings[index]
-  const registered = assets.find((item) => item.id === binding.asset_id)
   return (
-    registered?.label ||
+    labels.get(binding.asset_id) ||
     `${definition.object_types[binding.object_type]?.label || binding.object_type} · ${bindingRoles[binding.role]}`
   )
 }
@@ -65,6 +64,8 @@ export function deriveCanvasModel(definition: Definition, assets: EnterpriseOnto
     })
   }
   const bindingKeys = new Map<number, string>()
+  const assetLabels = new Map(assets.map((asset) => [asset.id, asset.label]))
+  const documentBindings = new Map<string, string[]>()
   const occurrences = new Map<string, number>()
   definition.bindings.forEach((binding, index) => {
     if (!binding.asset_id.trim()) return
@@ -74,11 +75,17 @@ export function deriveCanvasModel(definition: Definition, assets: EnterpriseOnto
     occurrences.set(identity, occurrence + 1)
     const key = `binding:${identity}:${occurrence}`
     bindingKeys.set(index, key)
+    if (binding.role === 'document_evidence') {
+      const source = binding.asset_id.replace(/^(?:document|doc):/, '')
+      const keys = documentBindings.get(source) ?? []
+      keys.push(key)
+      documentBindings.set(source, keys)
+    }
     addNode(
       'bindings',
       String(index),
       binding.role === 'document_evidence' ? 'evidence' : 'sources',
-      bindingTitle(definition, index, assets),
+      bindingTitle(definition, index, assetLabels),
       `${bindingRoles[binding.role]} · ${Object.keys(binding.columns).length} 项映射`,
       key,
     )
@@ -209,16 +216,11 @@ export function deriveCanvasModel(definition: Definition, assets: EnterpriseOnto
   )
   Object.entries(definition.concepts ?? {}).forEach(([id, value]) => {
     if (!value || typeof value !== 'object' || !('sources' in value) || !Array.isArray(value.sources)) return
-    const sources = value.sources.filter((source): source is string => typeof source === 'string')
-    definition.bindings.forEach((binding, index) => {
-      const from = bindingKeys.get(index)
-      if (
-        from &&
-        binding.role === 'document_evidence' &&
-        sources.some((source) => source === binding.asset_id || `doc:${source}` === binding.asset_id)
-      )
+    for (const source of value.sources) {
+      if (typeof source !== 'string') continue
+      for (const from of documentBindings.get(source.replace(/^(?:document|doc):/, '')) ?? [])
         addEdge(from, key('concepts', id), '概念来源', { category: 'concepts', id })
-    })
+    }
   })
   Object.entries(definition.document_templates ?? {}).forEach(([id, item]) =>
     Object.values(item.fields).forEach((field) => {
@@ -292,6 +294,79 @@ export function canvasWindow(view: CanvasPoint & { zoom: number }, size: CanvasS
     right: (size.width - view.x) / view.zoom + overscan,
     bottom: (size.height - view.y) / view.zoom + overscan,
   }
+}
+
+type Layout = ReturnType<typeof layoutCanvas>
+type Frame = ReturnType<typeof canvasWindow>
+
+export function indexCanvas(model: CanvasModel, layout: Layout) {
+  const bands = new Map<number, CanvasNode[]>()
+  const byKey = new Map<string, CanvasNode>()
+  const byAsset = new Map<string, CanvasNode>()
+  const relations = new Map<string, CanvasEdge>()
+  const incident = new Map<string, CanvasEdge[]>()
+  for (const node of model.nodes) {
+    byKey.set(node.key, node)
+    byAsset.set(canvasNodeKey(node.asset.category, node.asset.id), node)
+    const point = layout.points[node.key]
+    if (!point) continue
+    const index = Math.floor(point.y / layout.rowPitch)
+    const band = bands.get(index) ?? []
+    band.push(node)
+    bands.set(index, band)
+  }
+  for (const edge of model.edges) {
+    if (edge.asset.category === 'relations') relations.set(edge.asset.id, edge)
+    for (const key of [edge.from, edge.to]) {
+      const edges = incident.get(key) ?? []
+      edges.push(edge)
+      incident.set(key, edges)
+    }
+  }
+  return { bands, byKey, byAsset, relations, incident }
+}
+
+// An edge crossing a viewport with neither endpoint in it can span thousands of rows.
+// Locating a relation explicitly always keeps that edge available, even across distant lanes.
+export function visibleCanvas(
+  index: ReturnType<typeof indexCanvas>,
+  layout: Layout,
+  frame: Frame,
+  selection: AssetSelection,
+  movingKey?: string,
+) {
+  const selected = index.byAsset.get(canvasNodeKey(selection.category, selection.id))
+  const nodes = new Set<CanvasNode>()
+  const edges = new Set<CanvasEdge>()
+  const first = Math.max(0, Math.floor((frame.top - nodeSize.height) / layout.rowPitch))
+  const last = Math.floor(frame.bottom / layout.rowPitch)
+  for (let row = first; row <= last; row++) {
+    for (const node of index.bands.get(row) ?? []) {
+      const point = layout.points[node.key]
+      if (
+        point.x <= frame.right &&
+        point.x + nodeSize.width >= frame.left &&
+        point.y <= frame.bottom &&
+        point.y + nodeSize.height >= frame.top
+      )
+        nodes.add(node)
+    }
+  }
+  const moving = movingKey ? index.byKey.get(movingKey) : undefined
+  if (moving) nodes.add(moving)
+  const chosen = selection.category === 'relations' ? index.relations.get(selection.id) : undefined
+  if (chosen && layout.points[chosen.from] && layout.points[chosen.to]) edges.add(chosen)
+  const edgeLimit = 240
+  for (const node of nodes) {
+    for (const edge of index.incident.get(node.key) ?? []) {
+      if (edges.size >= edgeLimit) break
+      const other = edge.from === node.key ? edge.to : edge.from
+      if (!layout.points[other]) continue
+      if (node === selected || node === moving || nodes.has(index.byKey.get(other)!)) edges.add(edge)
+    }
+  }
+  if (selected && layout.points[selected.key]) nodes.add(selected)
+  return { nodes: Array.from(nodes), edges: Array.from(edges), selected, limited: edges.size >= edgeLimit }
 }
 
 export function routeDependency(from: CanvasPoint, to: CanvasPoint, columnPitch: number, rowPitch: number) {

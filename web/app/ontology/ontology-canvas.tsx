@@ -30,11 +30,14 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   boundViewport,
+  canvasNodeKey,
   canvasWindow,
+  indexCanvas,
   layoutCanvas,
   laneGutter,
   routeDependency,
   nodeSize,
+  visibleCanvas,
   type AssetSelection,
   type CanvasModel,
   type CanvasNode,
@@ -94,32 +97,26 @@ export function OntologyCanvas({
     observer.observe(surface.current!)
     return () => observer.disconnect()
   }, [])
-  const layout = useMemo(() => {
-    const positions = moving ? { ...view.positions, [moving.key]: moving.point } : view.positions
-    return layoutCanvas(model, view.collapsed, positions, size)
-  }, [model, view.collapsed, view.positions, moving, size])
-  const labels = useMemo(() => new Map(model.nodes.map((node) => [node.key, node.label])), [model.nodes])
+  const layout = useMemo(
+    () => layoutCanvas(model, view.collapsed, view.positions, size),
+    [model, view.collapsed, view.positions, size],
+  )
+  const index = useMemo(() => indexCanvas(model, layout), [model, layout])
   const viewport = boundViewport({ ...view.viewport, ...panning }, size, layout)
   const frame = canvasWindow(viewport, size, layout.rowPitch)
-  const inFrame = (point: CanvasPoint) =>
-    point.x <= frame.right &&
-    point.x + nodeSize.width >= frame.left &&
-    point.y <= frame.bottom &&
-    point.y + nodeSize.height >= frame.top
-  const selectedNode = model.nodes.find(
-    (node) => node.asset.category === selection.category && node.asset.id === selection.id,
-  )
+  const { nodes, edges, selected: selectedNode, limited } = visibleCanvas(index, layout, frame, selection, moving?.key)
+  const pointFor = (key: string) => {
+    if (!moving || key !== moving.key) return layout.points[key]
+    const lane = layout.lanes.find((item) => item.id === index.byKey.get(key)?.lane)
+    return lane && { x: moving.point.x, y: lane.top + moving.point.y }
+  }
   const lastLocated = useRef<AssetSelection | null>(null)
   const locatedButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!locate || !state.restored || lastLocated.current === locate) return
-    const node = model.nodes.find((node) => node.asset.category === locate.category && node.asset.id === locate.id)
-    const edge = model.edges.find((edge) => edge.asset.category === locate.category && edge.asset.id === locate.id)
-    const targets = node
-      ? [node]
-      : edge
-        ? model.nodes.filter((node) => node.key === edge.from || node.key === edge.to)
-        : []
+    const node = index.byAsset.get(canvasNodeKey(locate.category, locate.id))
+    const edge = locate.category === 'relations' ? index.relations.get(locate.id) : undefined
+    const targets = node ? [node] : edge ? [index.byKey.get(edge.from)!, index.byKey.get(edge.to)!] : []
     if (!targets.length) return
     const hidden = view.collapsed.filter((lane) => targets.some((target) => target.lane === lane))
     if (hidden.length) {
@@ -127,18 +124,17 @@ export function OntologyCanvas({
       return
     }
     lastLocated.current = locate
-    const points = targets.map((node) => layout.points[node.key])
-    const point = {
-      x: points.reduce((total, point) => total + point.x, 0) / points.length + nodeSize.width / 2,
-      y: points.reduce((total, point) => total + point.y, 0) / points.length + nodeSize.height / 2,
-    }
+    const start = layout.points[targets[0].key]
+    const { labelX, labelY } = edge
+      ? routeDependency(start, layout.points[edge.to], layout.columnPitch, layout.rowPitch)
+      : { labelX: start.x + nodeSize.width / 2, labelY: start.y + nodeSize.height / 2 }
     const rect = surface.current!.getBoundingClientRect()
     dispatch({
       type: 'viewport',
       viewport: boundViewport(
         {
-          x: rect.width / 2 - point.x * view.viewport.zoom,
-          y: rect.height / 2 - point.y * view.viewport.zoom,
+          x: rect.width / 2 - labelX * view.viewport.zoom,
+          y: rect.height / 2 - labelY * view.viewport.zoom,
           zoom: view.viewport.zoom,
         },
         rect,
@@ -146,7 +142,7 @@ export function OntologyCanvas({
       ),
     })
     locatedButton.current?.focus({ preventScroll: true })
-  }, [locate, model, state.restored, view.collapsed, layout, view.viewport.zoom, dispatch])
+  }, [locate, index, state.restored, view.collapsed, layout, view.viewport.zoom, dispatch])
 
   function bounded(node: CanvasNode, point: CanvasPoint) {
     const lane = layout.lanes.find((lane) => lane.id === node.lane)!
@@ -322,9 +318,9 @@ export function OntologyCanvas({
                 <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="currentColor" strokeWidth="1.3" />
               </marker>
             </defs>
-            {model.edges.map((edge) => {
-              const from = layout.points[edge.from]
-              const to = layout.points[edge.to]
+            {edges.map((edge) => {
+              const from = pointFor(edge.from)
+              const to = pointFor(edge.to)
               if (!from || !to) return null
               if (Math.max(from.y, to.y) + nodeSize.height < frame.top || Math.min(from.y, to.y) > frame.bottom)
                 return null
@@ -340,13 +336,20 @@ export function OntologyCanvas({
               const related = selected || selectedNode?.key === edge.from || selectedNode?.key === edge.to
               return (
                 <g key={edge.key} data-selected={related} className={styles.edge}>
-                  <title>{`${labels.get(edge.from)} → ${labels.get(edge.to)} · ${edge.label}`}</title>
+                  <title>{`${index.byKey.get(edge.from)?.label} → ${index.byKey.get(edge.to)?.label} · ${edge.label}`}</title>
                   <path d={path} markerEnd={`url(#${markerId})`} />
                   <foreignObject x={labelX - labelWidth / 2} y={labelY - height / 2} width={labelWidth} height={height}>
                     <button
+                      ref={
+                        locate?.category === 'relations' &&
+                        edge.asset.category === 'relations' &&
+                        locate.id === edge.asset.id
+                          ? locatedButton
+                          : undefined
+                      }
                       className={styles.edgeLabel}
                       data-wrap={wrap}
-                      title={`${labels.get(edge.from)} → ${labels.get(edge.to)} · ${edge.label}`}
+                      title={`${index.byKey.get(edge.from)?.label} → ${index.byKey.get(edge.to)?.label} · ${edge.label}`}
                       aria-label={`编辑依赖：${edge.label}`}
                       onClick={() => onEdit(edge.asset)}
                     >
@@ -357,16 +360,9 @@ export function OntologyCanvas({
               )
             })}
           </svg>
-          {model.nodes.map((node) => {
-            const point = layout.points[node.key]
+          {nodes.map((node) => {
+            const point = pointFor(node.key)
             if (!point) return null
-            if (
-              !inFrame(point) &&
-              node.key !== selectedNode?.key &&
-              node.key !== moving?.key &&
-              !(locate?.category === node.asset.category && locate.id === node.asset.id)
-            )
-              return null
             const Icon = icons[node.asset.category]
             return (
               <button
@@ -431,7 +427,10 @@ export function OntologyCanvas({
         )}
       </div>
       <div className={styles.canvasBottom}>
-        <span className={styles.status}>{status}</span>
+        <span className={styles.status}>
+          {status}
+          {limited && ' · 连线较多，可从目录定位具体关系'}
+        </span>
         <span className="sr-only" id={`${markerId}-help`}>
           拖动节点调整位置 · 空白处平移 · 方向键微调
         </span>

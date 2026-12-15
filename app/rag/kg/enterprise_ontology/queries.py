@@ -167,6 +167,7 @@ def run_named_query(
         max_cols=40,
         max_bytes=64000,
         scoped_views=views,
+        snapshot_id=binding._snapshot_id,
     )
     return NamedQueryResult(
         query=query_id,

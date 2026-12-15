@@ -57,10 +57,26 @@ class MetricWindow(BaseModel):
         return self
 
 
+class MetricCondition(BaseModel):
+    """Conjunctive predicates on declared filter fields, with alternatives within one field."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    field: SemanticId
+    operator: Literal["eq", "ne", "lt", "le", "gt", "ge", "in", "not_in"]
+    values: list[Scalar] = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def check_arity(self):
+        if self.operator not in {"in", "not_in"} and len(self.values) != 1:
+            raise ValueError("A comparison takes a single operand")
+        return self
+
+
 class MetricQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     filters: dict[str, Scalar] = Field(default_factory=dict)
+    conditions: list[MetricCondition] = Field(default_factory=list, max_length=16, exclude_if=lambda items: not items)
     group_by: list[SemanticId] = Field(default_factory=list, max_length=8, exclude_if=lambda value: not value)
     start: AwareDatetime | None = None
     end: AwareDatetime | None = None
@@ -125,10 +141,13 @@ class MetricResult(BaseModel):
 
 
 def _check_metric_scope(metric: MetricDefinition, query: MetricQuery) -> None:
-    if query.filters.keys() - set(metric.allowed_filters):
+    if (query.filters.keys() | {item.field for item in query.conditions}) - set(metric.allowed_filters):
         raise ValueError("Metric filter is outside its declared scope")
     if set(query.group_by) - set(metric.dimensions):
         raise ValueError("Metric grouping is outside its declared dimensions")
+
+
+_OPERATORS = {"eq": "=", "ne": "<>", "lt": "<", "le": "<=", "gt": ">", "ge": ">=", "in": "IN", "not_in": "NOT IN"}
 
 
 def compile_snapshot_metric(
@@ -215,6 +234,29 @@ def compile_snapshot_metric(
                     equality = f"julianday({operand}) = julianday({placeholder})"
                 conditions.append(equality)
                 parameters.append(value)
+    for item in query.conditions:
+        prop = properties[item.field]
+        if prop.multiple or (
+            item.operator in {"lt", "le", "gt", "ge"} and prop.type not in {"integer", "number", "date", "datetime"}
+        ):
+            raise ValueError("Range comparisons require a numeric or temporal scalar")
+        operand = column(item.field)
+        slots = []
+        for value in item.values:
+            if isinstance(value, bool) and prop.type != "boolean":
+                raise ValueError("Boolean condition requires a boolean field")
+            parsed = prop.parse(value)
+            if isinstance(parsed, datetime) and dialect == "mysql" and parsed.tzinfo is not None:
+                parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+            raw = parsed.isoformat() if isinstance(parsed, date) else parsed
+            if edo_columns and edo_columns[binding.columns[item.field].column] == "DECIMAL":
+                raw = str(value)
+            slots.append(bind(raw))
+        if prop.type == "datetime" and dialect == "sqlite":
+            operand = f"julianday({operand})"
+            slots = [f"julianday({slot})" for slot in slots]
+        right = "(" + ", ".join(slots) + ")" if item.operator in {"in", "not_in"} else slots[0]
+        conditions.append(f"{operand} {_OPERATORS[item.operator]} {right}")
     time_limits = (
         (query.start, ">="),
         (query.end, "<"),
@@ -437,6 +479,7 @@ def _evaluate_base_metric(
     elif reason == "source_window_incomplete" and metric.time_property is not None:
         source_query = _covered_query(binding, query)
     properties = {metric.property, *metric.required_filters, *query.filters, *query.group_by}
+    properties.update(item.field for item in query.conditions)
     logical_fields = definition.object_types[metric.object_type].properties
     if metric.time_property is not None and (
         metric.before_observation or (source_query and (source_query.start or source_query.end))
@@ -634,7 +677,9 @@ def _evaluate_base_metric(
             max_rows=limit,
             max_cols=len(query.group_by) + 1,
             max_bytes=65536 if query.group_by else 4096,
-            identity_check=identity_check_sql(
+            identity_check=None
+            if binding._identity_checked_for == (tenant_id, account_id)
+            else identity_check_sql(
                 binding,
                 table.sql_table,
                 account_id,

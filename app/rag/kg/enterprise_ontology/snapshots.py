@@ -173,10 +173,13 @@ def authorized_snapshot_set(
     return document, table, available, revision
 
 
-def snapshot_query_sources(binding: ObjectBinding, columns: set[str]) -> dict[str, list[str]]:
-    if not binding.additional_asset_ids:
-        return {}
-    return {"additional_table_ids": binding.additional_asset_ids, "source_columns": sorted(columns)}
+def snapshot_query_sources(binding: ObjectBinding, columns: set[str]) -> dict[str, list[str] | UUID]:
+    options: dict[str, list[str] | UUID] = {}
+    if binding.additional_asset_ids:
+        options.update(additional_table_ids=binding.additional_asset_ids, source_columns=sorted(columns))
+    if binding._snapshot_id is not None:
+        options["snapshot_id"] = binding._snapshot_id
+    return options
 
 
 def mapped_column_sql(
