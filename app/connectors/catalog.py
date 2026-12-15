@@ -125,8 +125,7 @@ def _engine_name(connector_id: str) -> str:
     raise ValueError("unsupported_connector_id")
 
 
-@contextmanager
-def _connect_catalog(*, engine_name: str, config: Mapping[str, Any]) -> Iterator[Connection]:
+def catalog_url(*, engine_name: str, config: Mapping[str, Any]) -> URL:
     is_mysql = engine_name == "mysql"
     host = config["host"].strip()
     database = config["database"].strip()
@@ -144,7 +143,7 @@ def _connect_catalog(*, engine_name: str, config: Mapping[str, Any]) -> Iterator
             "Encrypt": "yes",
             "TrustServerCertificate": "yes",
         }
-    url = URL.create(
+    return URL.create(
         "mysql+pymysql" if is_mysql else "mssql+pyodbc",
         username=username,
         password=password,
@@ -153,6 +152,11 @@ def _connect_catalog(*, engine_name: str, config: Mapping[str, Any]) -> Iterator
         database=database,
         query=query,
     )
+
+
+@contextmanager
+def _connect_catalog(*, engine_name: str, config: Mapping[str, Any]) -> Iterator[Connection]:
+    url = catalog_url(engine_name=engine_name, config=config)
     engine = create_engine(url, poolclass=NullPool)
     try:
         with engine.connect() as connection:

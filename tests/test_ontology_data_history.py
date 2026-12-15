@@ -254,6 +254,13 @@ def test_ask_uses_snapshot_clock_in_planning_and_execution(ledger, monkeypatch):
         assert data["metric"]["value"] == 37
         assert data["metric"]["query"]["filters"] == {"customer": "G"}
         assert data["metric"]["query"]["start"].startswith("2026-11-01")
+        assert not observations
+        # A semantic question still needs the model. It must see the same clock as the direct path.
+        payload["question"] = "那只看 customer 为 G 的销售收入呢？"
+        planned = client.post(path, json=payload)
+        assert planned.status_code == 200, planned.text
+        assert planned.json()["metric"]["query"] == data["metric"]["query"]
+        assert planned.json()["metric"]["value"] == 37
         assert WHEN.isoformat() in observations[0]
         assert client.post(path, json={**payload, "snapshot_id": str(uuid4())}).status_code == 404
         mismatch = {**payload, "observed_at": (WHEN + timedelta(days=2)).isoformat()}

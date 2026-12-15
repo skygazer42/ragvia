@@ -22,6 +22,9 @@ class Query:
     def filter(self, *_args):
         return self
 
+    def populate_existing(self):
+        return self
+
     def first(self):
         return self.document
 

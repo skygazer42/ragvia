@@ -32,7 +32,16 @@ from app.rag.kg.enterprise_ontology.definition import (
 from app.rag.kg.enterprise_ontology.documents import DocumentEvidence, iter_readable_evidence, span_matches
 from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
 from app.rag.kg.enterprise_ontology.metadata import DocumentValidity, PolicyObservation, read_document_metadata
-from app.rag.kg.enterprise_ontology.metric_language import exact_filtered_metric, explicit_conditions, question_turns
+from app.rag.kg.enterprise_ontology.metric_language import (
+    MetricSelection,
+    exact_filtered_metric,
+    explicit_conditions,
+    group_fields,
+    question_turns,
+    requested_aggregate,
+    requested_group,
+    sum_selection,
+)
 from app.rag.kg.enterprise_ontology.metrics import (
     MetricQuery,
     MetricResult,
@@ -60,7 +69,8 @@ from app.services.tables.store import TableIdentityError
 _CHINESE_DATE = r"([0-9]{4})\s{0,3}年\s{0,3}([0-9]{1,2})\s{0,3}月\s{0,3}([0-9]{1,2})\s{0,3}日"
 _ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _DAY_RANGE = re.compile(
-    rf"(?<![0-9A-Za-z_-])({_ISO_DATE})\s*(?:至|到|~|～|through|to)\s*({_ISO_DATE})(?![0-9A-Za-z_:/-]|\s+\d{{1,2}}:)",
+    rf"(?<![0-9A-Za-z_-])({_ISO_DATE})\s*(?:至|到|~|～|through|to)\s*"
+    rf"({_ISO_DATE}|(?:[0-9]{{1,2}}\s*月\s*)?[0-9]{{1,2}}\s*日)(?![0-9A-Za-z_:/-]|\s+\d{{1,2}}:)",
     re.IGNORECASE,
 )
 _ALL_TIME_REQUEST = re.compile(
@@ -92,6 +102,11 @@ _POLICY_OBSERVATION_DAY = re.compile(
 )
 _GROUP_REQUEST = re.compile(r"分组|拆[开分]|分别|分维度|分布|\b(?:group(?:ed)? by|breakdown|per)\b", re.IGNORECASE)
 _CURRENT_MONTH_REQUEST = re.compile(r"本月|当月|这个月|\bthis\s+month\b|\bcurrent_month\b", re.IGNORECASE)
+_CALENDAR_PERIOD = re.compile(
+    r"(?<![A-Za-z0-9_-])\d{4}-\d{2}(?:-\d{2})?(?![A-Za-z0-9_:/-]|\s+\d{1,2}:)"
+    r"|(?:上个?月|下个?月|本周|上周|下周|本年|今年|去年|明年|今天|今日|昨天|昨日|明天)"
+    r"(?![一二三四五六日天末]|\s*\d)"
+)
 _METRIC_WINDOW_REQUEST = re.compile(
     r"[0-9]{4}\s*年|[0-9]{1,2}\s*月|"
     r"(?<![A-Za-z0-9_-])[0-9]{4}[-/.][0-9]{1,2}(?:[-/.][0-9]{1,2})?(?![A-Za-z0-9_-])|"
@@ -402,6 +417,32 @@ def _metric_window_context(request: OntologyQuestion) -> str:
     return ""
 
 
+def _calendar_interval(period: str, instant: datetime, zone: ZoneInfo) -> tuple[datetime, datetime]:
+    midnight = instant.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    if period[0].isdigit():
+        if len(period) == 10:
+            start = datetime.fromisoformat(period).replace(tzinfo=zone)
+            return start, start + timedelta(days=1)
+        midnight = datetime.fromisoformat(period + "-01").replace(tzinfo=zone)
+    if period.endswith("周"):
+        offset = {"本周": 0, "上周": -1, "下周": 1}[period]
+        start = midnight + timedelta(days=7 * offset - midnight.weekday())
+        return start, start + timedelta(days=7)
+    if period.endswith("年"):
+        year = midnight.year + {"本年": 0, "今年": 0, "去年": -1, "明年": 1}[period]
+        return midnight.replace(year=year, month=1, day=1), midnight.replace(year=year + 1, month=1, day=1)
+    if period in {"昨天", "昨日", "今天", "今日", "明天"}:
+        offset = {"昨天": -1, "昨日": -1, "今天": 0, "今日": 0, "明天": 1}[period]
+        start = midnight + timedelta(days=offset)
+        return start, start + timedelta(days=1)
+    offset = -1 if period.startswith("上") else 1 if period.startswith("下") else 0
+    month = midnight.year * 12 + midnight.month - 1 + offset
+    return (
+        midnight.replace(year=month // 12, month=month % 12 + 1, day=1),
+        midnight.replace(year=(month + 1) // 12, month=(month + 1) % 12 + 1, day=1),
+    )
+
+
 def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
     context = _metric_window_context(request)
     day_ranges = _DAY_RANGE.findall(QuestionValues(context).normalized.replace("/", "-"))
@@ -417,6 +458,31 @@ def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestio
     metric_id = plan.metric_id
     if plan.function_id in definition.functions:
         metric_id = definition.functions[plan.function_id].metric
+    if metric_id in definition.metrics and not plan.metric_ids and not comparison and not day_ranges:
+        metric = definition.metrics[metric_id]
+        if plan.metric_query is not None:
+            for field, value in plan.metric_query.filters.items():
+                if field in metric.allowed_filters and definition.object_types[metric.object_type].properties[
+                    field
+                ].type in {"date", "datetime"}:
+                    context = context.replace(str(value), "")
+        normalized = QuestionValues(context).normalized.replace("/", "-")
+        periods = _CALENDAR_PERIOD.findall(normalized)
+        if (
+            len(periods) == 1
+            and not plan.metric_period
+            and not re.search(
+                r"以来|至今|之前|之后|以前|以后|截至|截止|从|起至|早于|晚于|[0-9]点|[0-9]:[0-9]", normalized
+            )
+        ):
+            try:
+                instant = _question_observation_time(definition, plan, request.observed_at)
+                start, end = _calendar_interval(periods[0], instant, ZoneInfo(metric.timezone))
+            except (ValueError, OverflowError) as exc:
+                raise InvalidOntologyPlanError() from exc
+            query = plan.metric_query or MetricQuery()
+            query.start, query.end = start, end
+            plan.metric_query = query
     if len(day_ranges) == 1 and metric_id in definition.metrics and not plan.metric_ids:
         query = plan.metric_query or MetricQuery()
         if query.comparison is None:
@@ -425,7 +491,13 @@ def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestio
             zone = ZoneInfo(definition.metrics[metric_id].timezone)
             try:
                 start = datetime.fromisoformat(first).replace(tzinfo=zone)
-                end = datetime.fromisoformat(last).replace(tzinfo=zone) + timedelta(days=1)
+                if last.endswith("日"):
+                    # Only omitted components inherit from the explicit start; never roll to another year.
+                    end_parts = [int(value) for value in re.findall(r"[0-9]+", last)]
+                    month, day = end_parts if len(end_parts) == 2 else (start.month, end_parts[0])
+                    end = start.replace(month=month, day=day) + timedelta(days=1)
+                else:
+                    end = datetime.fromisoformat(last).replace(tzinfo=zone) + timedelta(days=1)
             except (ValueError, OverflowError) as exc:
                 raise InvalidOntologyPlanError() from exc
             if start >= end:
@@ -441,7 +513,12 @@ def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestio
 
 
 def _check_metric_specificity(
-    definition: OntologyDefinition, metric_id: str, plan: QuestionPlan, request: OntologyQuestion
+    definition: OntologyDefinition,
+    metric_id: str,
+    plan: QuestionPlan,
+    request: OntologyQuestion,
+    *,
+    multiple_measures: bool = False,
 ) -> None:
     metric = definition.metrics[metric_id]
     query = plan.metric_query
@@ -460,6 +537,17 @@ def _check_metric_specificity(
                 context = context.replace(value, "")
     requested_window = _METRIC_WINDOW_REQUEST.search(context) is not None
     label = metric.label or metric_id
+    named = label in request.question or _key_pattern(metric_id).search(request.question)
+    aggregate = None if multiple_measures and named else requested_aggregate(request.question)
+    if (
+        aggregate
+        and aggregate != metric.aggregate
+        and not (aggregate == "count" and metric.aggregate == "count_distinct")
+    ):
+        raise _UnsupportedMetricSpecificityError(f"{label}的计算方式与问题不一致，请选择符合统计口径的已发布指标。")
+    group = requested_group(request.user_turns())
+    if group and (query is None or not query.group_by or query.group_by != group_fields(definition, metric, group)):
+        raise _UnsupportedMetricSpecificityError(f"{label}无法按「{group}」分组，请确认该指标的分组维度。")
     if metric.time_property is None and (requested_window or planned_window):
         raise _UnsupportedMetricSpecificityError(
             f"{label}未配置时间字段，无法按所请求的时间范围统计。请查询不限定时间的该指标，或先配置时间字段。"
@@ -832,6 +920,40 @@ async def _planning_client(source: PlanningClient) -> AsyncIterator[BaseLLMClien
         yield source
 
 
+async def _choose_sum_metric(selection: MetricSelection, source: PlanningClient) -> QuestionPlan:
+    choices = selection.choices
+    schema = {
+        "type": "object",
+        "properties": {"metric_id": {"type": "string", "enum": sorted(choices)}},
+        "additionalProperties": False,
+    }
+    messages = [
+        LLMMessage(
+            role=LLMRole.SYSTEM,
+            content='只选择一个匹配指标，返回 {"metric_id":"标识"}。没有匹配或无法消歧时返回 {}。候选指标'
+            + json.dumps(choices, ensure_ascii=False, separators=(",", ":")),
+        ),
+        LLMMessage(role=LLMRole.USER, content=selection.intent),
+    ]
+    try:
+        async with asyncio.timeout(_PLANNER_TIMEOUT_SECONDS), _planning_client(source) as client:
+            response = await client.chat_with_schema(messages, response_schema=schema, temperature=0)
+    except TimeoutError as exc:
+        raise OntologyPlannerTimeoutError() from exc
+    if response == {}:
+        return QuestionPlan()
+    if (
+        set(response) != {"metric_id"}
+        or not isinstance(response["metric_id"], str)
+        or response["metric_id"] not in choices
+    ):
+        raise InvalidOntologyPlanError()
+    user = selection.conditions
+    return QuestionPlan(
+        metric_id=response["metric_id"], metric_query=MetricQuery(filters=user.filters, conditions=user.comparisons)
+    )
+
+
 async def plan_question(
     definition: OntologyDefinition, request: OntologyQuestion, llm_client: PlanningClient
 ) -> QuestionPlan:
@@ -888,6 +1010,21 @@ async def plan_question(
         and not _ACTION_REQUEST.search(request.question)
     ):
         return QuestionPlan(concept_ids=concept_ids, include_documents=True, as_of=explicit_as_of)
+    if (
+        not request.history
+        and not explicit_as_of
+        and not (concept_ids or names_query or names_relation_or_rule)
+        and not _GROUP_REQUEST.search(request.question)
+        and not _METRIC_WINDOW_REQUEST.search(request.question)
+        and not _ACTION_REQUEST.search(request.question)
+        and not _explicit_subject(definition, request.question)
+    ):
+        try:
+            selection = sum_selection(definition, request.question)
+            if selection is not None:
+                return await _choose_sum_metric(selection, llm_client)
+        except ValueError as exc:
+            raise InvalidOntologyPlanError() from exc
     catalog = {
         "object_types": {
             name: {
@@ -1015,6 +1152,22 @@ async def plan_question(
     if plan.as_of is None and plan.metric_query is not None and _AS_OF_NOW.search(request.question):
         plan.metric_query.historical_state = False
     explicit_subject = _explicit_subject(definition, request.question)
+    if (
+        explicit_subject is None
+        and request.history
+        and (plan.metric_id or plan.metric_ids or plan.function_id)
+        and not (plan.object_name or plan.action_id or plan.rule_id or plan.query_ids)
+    ):
+        # A follow-up containing only a time change keeps the last explicit subject.
+        text = QuestionValues(request.question).normalized.replace("/", "-")
+        rest = _CURRENT_MONTH_REQUEST.sub("", _CALENDAR_PERIOD.sub("", text))
+        if rest != text and re.fullmatch(r"(?:\s|那|改为|换成|改成|呢|[？?。，,])*", rest):
+            for previous in reversed(request.user_turns()[:-1]):
+                if re.search(r"全部|所有|不限定|不限|取消|清除", previous):
+                    break
+                explicit_subject = _explicit_subject(definition, previous)
+                if explicit_subject or _BUSINESS_IDENTIFIER.search(previous):
+                    break
     if explicit_subject:
         subject_id, new_key = explicit_subject
         keys = definition.object_types[subject_id].key
@@ -1028,11 +1181,7 @@ async def plan_question(
                     _explicit_subject(definition, previous) == (subject_id, old_key)
                     for previous in request.user_turns()[:-1]
                 )
-                and any(
-                    definition.metrics[name].object_type == subject_id
-                    for name in [plan.metric_id, *plan.metric_ids]
-                    if name is not None
-                )
+                and (plan.metric_id or plan.metric_ids or plan.function_id)
             ):
                 del plan.metric_query.filters[keys[0]]
         plan.object_type, plan.business_key = explicit_subject
@@ -1091,10 +1240,10 @@ async def plan_question(
             prop.parse(value)
         except ValueError as exc:
             raise InvalidOntologyPlanError() from exc
-    if plan.business_key and plan.metric_query is not None and not _GROUP_REQUEST.search(user_context):
-        plan.metric_query.group_by = [
-            field for field in plan.metric_query.group_by if plan.metric_query.filters.get(field) != plan.business_key
-        ]
+    if plan.metric_query is not None and plan.metric_query.group_by and not _GROUP_REQUEST.search(user_context):
+        # A dimension fixed to a single value is a filter, unless the user requested a breakdown.
+        query = plan.metric_query
+        query.group_by = [field for field in query.group_by if field not in query.filters]
     if plan.rule_id and (
         plan.rule_id not in definition.rules or definition.rules[plan.rule_id].object_type != plan.object_type
     ):
@@ -1109,6 +1258,15 @@ async def plan_question(
     _ground_metric_time(definition, request, plan)
     _validate_plan_catalogue(definition, plan)
     return plan
+
+
+def _followup_metric(definition: OntologyDefinition, question: str) -> str | None:
+    """A bare measure switch replaces the previous selection, keeping its business scope."""
+    text = question.strip().rstrip("？?。！!").strip()
+    name = re.sub(r"^(?:那么?\s*)?(?:改为|改成|换成|只看|只要)?", "", text).removesuffix("呢").strip()
+    folded = name.casefold()
+    matches = [key for key, metric in definition.metrics.items() if name == metric.label or folded == key.casefold()]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _validate_query_parameters(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
@@ -1127,6 +1285,16 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
         metric_ids.add(definition.functions[plan.function_id].metric)
     explicit = {}
     if metric_ids:
+        scope_types = {"number", "integer"}
+        if len(turns) > 1 and not plan.function_id:
+            selected = _followup_metric(definition, turns[-1])
+            if selected is not None and selected in metric_ids:
+                # Retain inherited string filters even when the new metric must reject them.
+                scope_types.add("string")
+                if len(metric_ids) > 1:
+                    plan.metric_id = selected
+                    plan.metric_ids = []
+                    metric_ids = {selected}
         metrics = [definition.metrics[name] for name in sorted(metric_ids)]
         # A single plan shares one predicate set. Never silently drop a filter for a second metric.
         by_type: dict[str, set[str]] = {}
@@ -1136,11 +1304,9 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
         cleared = set()
         for type_id, fields in by_type.items():
             obj = definition.object_types[type_id]
-            # Recognize cutoffs even on non-filterable amounts so they cannot silently become a total.
-            numeric = {
-                key for key, prop in obj.properties.items() if prop.type in {"number", "integer"} and not prop.multiple
-            }
-            chosen = explicit_conditions(obj, fields | numeric, turns)
+            # Parse before checking allowed_filters so unsupported conditions cannot silently become a total.
+            fields.update(key for key, prop in obj.properties.items() if prop.type in scope_types and not prop.multiple)
+            chosen = explicit_conditions(obj, fields, turns)
             explicit.update(chosen.filters)
             cleared.update(chosen.cleared)
             for predicate in chosen.comparisons:
@@ -1162,6 +1328,11 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
                     "conditions": conditions,
                 }
             )
+        group = requested_group(turns)
+        if group is not None:
+            dimensions = [group_fields(definition, metric, group) for metric in metrics] if group else [[]]
+            if all(fields == dimensions[0] for fields in dimensions) and (dimensions[0] or not group):
+                plan.metric_query = (plan.metric_query or MetricQuery()).model_copy(update={"group_by": dimensions[0]})
     if plan.metric_query and plan.metric_query.filters:
         for metric_id in metric_ids:
             metric = definition.metrics[metric_id]
@@ -1305,11 +1476,7 @@ def _planned_metric_query(
     }
     start, end = query.start, query.end
     if plan.metric_period == "current_month":
-        start = observed_at.astimezone(ZoneInfo(metric.timezone)).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        next_month = start.month % 12 + 1
-        end = start.replace(year=start.year + int(next_month == 1), month=next_month)
+        start, end = _calendar_interval("本月", observed_at, ZoneInfo(metric.timezone))
     return MetricQuery(
         filters=filters,
         conditions=query.conditions,
@@ -1486,6 +1653,17 @@ def _read_planned_behaviors(
     return parts
 
 
+def resolve_question_time(
+    db: Session, tenant_id: UUID, version_id: UUID, request: OntologyQuestion
+) -> OntologyQuestion:
+    if request.snapshot_id is None:
+        return request
+    instant = snapshot_observation_time(db, tenant_id, version_id, request.snapshot_id)
+    if "observed_at" in request.model_fields_set and request.observed_at != instant:
+        raise HTTPException(409, "查询时间与所选快照不一致。")
+    return request.model_copy(update={"observed_at": instant})
+
+
 async def answer_ontology_question(
     db: Session,
     *,
@@ -1498,11 +1676,7 @@ async def answer_ontology_question(
     require_active: bool = True,
     documents_only: bool = False,
 ) -> OntologyAnswer:
-    if request.snapshot_id is not None:
-        instant = snapshot_observation_time(db, tenant_id, version_id, request.snapshot_id)
-        if "observed_at" in request.model_fields_set and request.observed_at != instant:
-            raise HTTPException(409, "查询时间与所选快照不一致。")
-        request = request.model_copy(update={"observed_at": instant})
+    request = resolve_question_time(db, tenant_id, version_id, request)
     plan = await plan_question(definition, request, llm_client)
     return execute_question_plan(
         db,
@@ -1704,7 +1878,9 @@ def execute_question_plan(
                 )
                 _ground_metric_time(definition, request, metric_plan)
                 metric_time = _question_observation_time(definition, metric_plan, request.observed_at)
-            _check_metric_specificity(definition, metric_id, metric_plan, request)
+            _check_metric_specificity(
+                definition, metric_id, metric_plan, request, multiple_measures=len(metric_ids) > 1
+            )
             metric_query = _planned_metric_query(definition, metric_id, metric_plan, metric_time)
             metric_query = _scope_metric_to_object(
                 db,

@@ -558,7 +558,9 @@ def _mapped_assertion(quote: str, subject: str, identifier: str, phrase: str, ta
         return False
     description = text.removesuffix(target).rstrip()
     return re.fullmatch(r"[\u4e00-\u9fff]{0,16}", description) is not None and not re.search(
-        r"不是|并非|不为|不属于|不能确认|并不|尚未|未确定|未确认|待核实|可能|是否|疑似|或许", description
+        r"不是|并非|不为|不属于|不能确认|并不|尚未|未确定|未确认|待核实|可能|是否|疑似|或许|"
+        r"不一定|未必|不确定|待确认|未核实",
+        description,
     )
 
 

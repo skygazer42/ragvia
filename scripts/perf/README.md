@@ -63,6 +63,18 @@ The script uses the existing local PostgreSQL container `ragvia-local-preview-po
 
 Compare latencies for the same row count and query distribution. Record capture time, storage and the raw timing samples alongside throughput. The live path rechecks business keys on each read. A verified archive can reuse its creator's identity check. These paths have different freshness guarantees.
 
+## Ontology question concurrency
+
+Run the published question endpoint with a lightweight probe on the same event loop.
+
+```sh
+python -m scripts.perf.ontology_ask_concurrency --rows 1000000 --clients 8 --requests 24 --output ask-concurrency.json
+```
+
+This uses the same disposable PostgreSQL and local table fixture as the snapshot test. Each request selects a plant and an amount range on open orders. The expected totals come from a separate calculation over the input sequence. The run fails on a provider call, an HTTP error, an incomplete result, a wrong sum or a leaked database connection. The 10 ms probe includes scheduling delay and the ASGI round trip. It excludes the intended sleep. The script records the largest observed delay, request latency samples and throughput.
+
+For comparisons, use the same script and labelled fixture on both application revisions. Alternate the order of the revisions and retain every round. Run the live MySQL smoke separately with `python -m scripts.smoke_enterprise_ontology_mysql`. It uses a temporary MySQL 8.0.36 container and the isolated PostgreSQL database.
+
 ## Sample inputs
 
 - `corpora/sample_manifest.json`: placeholder corpus manifest for later ingest work.

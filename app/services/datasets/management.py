@@ -68,7 +68,10 @@ def _allow_local_owner_bootstrap(*, tenant_id: UUID) -> bool:
 
 def ensure_member(db: Session, tenant_id: UUID, account_id: str) -> TenantMember:
     member = (
-        db.query(TenantMember).filter(TenantMember.tenant_id == tenant_id, TenantMember.user_id == account_id).first()
+        db.query(TenantMember)
+        .filter(TenantMember.tenant_id == tenant_id, TenantMember.user_id == account_id)
+        .populate_existing()
+        .first()
     )
     if member is None:
         if _allow_local_owner_bootstrap(tenant_id=tenant_id):

@@ -473,7 +473,7 @@ async def live_pipeline(engine, redis, milvus, namespace: str) -> dict[str, Any]
             [LLMMessage(role=LLMRole.SYSTEM, content="Answer using only the supplied evidence, in one short sentence."),
              LLMMessage(role=LLMRole.USER,
                         content=f"Evidence:\n{context}\nQuestion: What is the approved Ragvia audit retention period?")],
-            temperature=0, max_tokens=48,
+            temperature=0, max_tokens=768 if llm.model_name == "glm-5.3-flash" else 48,
         ):
             if not chunks:
                 stages["provider_first_content_ms"] = (time.perf_counter() - started) * 1000
@@ -495,7 +495,10 @@ def run_live(args) -> dict[str, Any]:
     from app.infrastructure.config import settings
     from app.infrastructure.http.environment import ensure_local_no_proxy
 
-    assert settings.LLM_MODEL == "glm-4-flash-250414" and not settings.LLM_MOCK_ENABLED
+    assert not settings.LLM_MOCK_ENABLED
+    assert settings.LLM_MODEL == "glm-4-flash-250414" or (
+        settings.LLM_MODEL == "glm-5.3-flash" and settings.LLM_API_BASE.rstrip("/") == "https://api.site/v1"
+    )
     assert settings.EMBEDDING_MODEL == "embedding-2" and settings.RERANKER_MODEL == "rerank"
     assert settings.VECTOR_BACKEND == "milvus"
     ensure_local_no_proxy()

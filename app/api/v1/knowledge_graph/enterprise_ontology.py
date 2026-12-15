@@ -66,11 +66,8 @@ from app.rag.kg.enterprise_ontology.actions import (
     validate_action_targets,
 )
 from app.rag.kg.enterprise_ontology.activation import (
-    active_dataset_version,
     clear_dataset_version,
     get_dataset_ontology_status,
-    published_version,
-    readable_dataset_versions,
     switch_dataset_version,
 )
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
@@ -132,6 +129,7 @@ from app.rag.kg.enterprise_ontology.objects import (
     read_related_objects,
 )
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, preview_ontology_extraction
+from app.rag.kg.enterprise_ontology.published_questions import answer_published_question
 from app.rag.kg.enterprise_ontology.rule_extraction import OntologyRuleCandidate, extract_rule_candidates
 from app.rag.kg.enterprise_ontology.skills import (
     OntologySkillPackage,
@@ -1343,27 +1341,8 @@ async def ask_ontology_route(
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
-    ensure_member(db, tenant_id, account_id)
-    version = require_published_release(db, tenant_id, ontology_id, version_id)
-    return await _answer_release(db, tenant_id, account_id, version, request)
-
-
-async def _answer_release(
-    db: Session, tenant_id: UUID, account_id: str, version: EnterpriseOntologyVersion, request: OntologyQuestion
-) -> OntologyAnswer:
-    async def planner_client():
-        # Only the model path waits on a remote service. Release the read connection first.
-        db.rollback()
-        return await create_llm_client()
-
-    return await answer_ontology_question(
-        db,
-        definition=OntologyDefinition.model_validate(version.definition),
-        version_id=version.id,
-        tenant_id=tenant_id,
-        account_id=account_id,
-        request=request,
-        llm_client=planner_client,
+    return await answer_published_question(
+        db.get_bind().engine, tenant_id, account_id, request, create_llm_client, release=(ontology_id, version_id)
     )
 
 
@@ -1375,12 +1354,9 @@ async def ask_dataset_ontology_route(
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
-    assert_dataset_readable(db, get_dataset(db, tenant_id, dataset_id), account_id)
-    version = active_dataset_version(db, tenant_id, dataset_id)
-    if version is None:
-        raise HTTPException(status_code=404, detail="知识库没有启用企业本体")
-    scoped = request.model_copy(update={"dataset_ids": list(dict.fromkeys([dataset_id, *request.dataset_ids]))})
-    return await _answer_release(db, tenant_id, account_id, version, scoped)
+    return await answer_published_question(
+        db.get_bind().engine, tenant_id, account_id, request, create_llm_client, dataset_id=dataset_id
+    )
 
 
 @router.post("/ask", response_model=OntologyAnswer)
@@ -1390,24 +1366,4 @@ async def ask_from_datasets_route(
     tenant_id: Annotated[UUID, Depends(get_tenant_id)],
     account_id: Annotated[str, Depends(get_current_account_id)],
 ) -> OntologyAnswer:
-    bindings = readable_dataset_versions(db, tenant_id, account_id, request.dataset_ids)
-    candidates = {version: dataset for dataset, version in bindings.items() if version is not None}
-    if not candidates:
-        raise HTTPException(status_code=404, detail="请选择启用了企业本体的知识库")
-    if len(candidates) != 1:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": "请选择入口知识库或指定本体版本",
-                "versions": [
-                    {"version_id": str(version_id), "dataset_id": str(dataset_id)}
-                    for version_id, dataset_id in candidates.items()
-                ],
-            },
-        )
-    [(version_id, dataset_id)] = candidates.items()
-    version = published_version(db, tenant_id, version_id)
-    if version is None:
-        raise HTTPException(status_code=404, detail="知识库没有启用企业本体")
-    scoped = request.model_copy(update={"dataset_ids": list(dict.fromkeys([dataset_id, *request.dataset_ids]))})
-    return await _answer_release(db, tenant_id, account_id, version, scoped)
+    return await answer_published_question(db.get_bind().engine, tenant_id, account_id, request, create_llm_client)

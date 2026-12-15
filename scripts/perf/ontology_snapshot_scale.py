@@ -87,6 +87,7 @@ def seed(engine, count):
             ],
             "metrics": {
                 "total": {
+                    "label": "订单总额",
                     "object_type": "order",
                     "property": "amount",
                     "aggregate": "sum",
