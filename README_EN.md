@@ -13,11 +13,11 @@
   <a href="#quick-start"><b>Quick Start</b></a> ·
   <a href="#dify-integration"><b>Dify Integration</b></a> ·
   <a href="#real-world-validation"><b>800-question benchmark</b></a> ·
-  <a href="./docs/releases/v2.0.0.md"><b>v2.0.0 Release Notes</b></a>
+  <a href="./docs/releases/v2.1.0.md"><b>v2.1.0 Release Notes</b></a>
 </p>
 
 <p>
-  <a href="./docs/releases/v2.0.0.md"><img src="https://img.shields.io/badge/release-v2.0.0-D95829.svg" alt="Release v2.0.0"/></a>
+  <a href="./docs/releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-D95829.svg" alt="Release v2.1.0"/></a>
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"/></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+"/></a>
   <img src="https://img.shields.io/badge/Dify-External_Knowledge_%2B_HTTP-1C64F2" alt="Dify External Knowledge and HTTP integration"/>
@@ -33,7 +33,7 @@
 
 </div>
 
-**Ragvia v2.0.0** is now the stable release on [`main`](https://github.com/skygazer42/ragvia/tree/main). See [v2.0.0 Release Notes](./docs/releases/v2.0.0.md) and the [Release Index](./docs/releases/README.md).
+**Ragvia v2.1.0** adds business aliases and units, incremental knowledge base binding, and historical snapshot queries. See the [v2.1.0 release notes and upgrade guide](./docs/releases/v2.1.0.md).
 
 ---
 
@@ -59,7 +59,7 @@ Ragvia does not try to replace every platform:
 
 The repository currently covers 30 parsing backends, 86 chunking strategies, 13 reranker families, and a fixed 800-question evaluation trail. Those counts show breadth; the product goal is to inspect every stage, trace citations and versions, and protect releases with Golden sets. See the [enterprise knowledge-pipeline design principles](./docs/guides/rag_platform_design_principles.md).
 
-> Latest stable release: **v2.0.0** on `main`. See the [v2.0.0 release notes](./docs/releases/v2.0.0.md) and [release index](./docs/releases/README.md).
+> The latest stable release is **v2.1.0**. See the [release notes](./docs/releases/v2.1.0.md) and [release index](./docs/releases/README.md).
 
 ---
 

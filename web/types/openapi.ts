@@ -15053,6 +15053,12 @@ export interface components {
             type: "string" | "integer" | "number" | "boolean" | "date" | "datetime";
             /** Label */
             label?: string | null;
+            /** Aliases */
+            aliases?: string[];
+            /** Unit */
+            unit?: string | null;
+            /** Unit Aliases */
+            unit_aliases?: string[];
             /**
              * Required
              * @default false
@@ -15076,8 +15082,6 @@ export interface components {
              * @enum {string}
              */
             method: "extract" | "manual";
-            /** Aliases */
-            aliases?: string[];
         };
         /** DocumentMetadataReview */
         DocumentMetadataReview: {
@@ -20976,6 +20980,8 @@ export interface components {
             object_type: string;
             /** Property */
             property: string;
+            /** Aliases */
+            aliases?: string[];
             /**
              * Aggregate
              * @enum {string}
@@ -23548,6 +23554,12 @@ export interface components {
             type: "string" | "integer" | "number" | "boolean" | "date" | "datetime";
             /** Label */
             label?: string | null;
+            /** Aliases */
+            aliases?: string[];
+            /** Unit */
+            unit?: string | null;
+            /** Unit Aliases */
+            unit_aliases?: string[];
             /**
              * Required
              * @default false

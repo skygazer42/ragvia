@@ -36,6 +36,10 @@ def currency_orders(registered_sources):
         )
     source = orders(source)
     source.definition.object_types["order"].label = "订单"
+    source.definition.object_types["order"].aliases = ["单子"]
+    amount = source.definition.object_types["order"].properties["amount"]
+    amount.unit = "元"
+    amount.unit_aliases = ["块", "块钱"]
     source.definition.metrics["revenue"].unit = "元"
     return source
 
@@ -112,7 +116,7 @@ async def test_exclusion_is_applied_once_and_plain_comparisons_keep_their_direct
 
 
 @pytest.mark.parametrize("label", [None, "金额"])
-async def test_money_is_grounded_by_the_declared_name_or_label(currency_orders, label):
+async def test_declared_unit_survives_renaming_the_property_or_label(currency_orders, label):
     obj = currency_orders.definition.object_types["order"]
     obj.properties["amount"].label = label
     if label is not None:
@@ -136,6 +140,8 @@ async def test_implicit_currency_never_selects_between_monetary_fields(
     currency_orders, second_filter_allowed, payload, label
 ):
     currency_orders.definition.object_types["order"].properties["threshold"].label = label
+    currency_orders.definition.object_types["order"].properties["threshold"].unit = "元"
+    currency_orders.definition.object_types["order"].properties["threshold"].unit_aliases = ["块"]
     if not second_filter_allowed:
         currency_orders.definition.metrics["revenue"].allowed_filters.remove("threshold")
     with pytest.raises(consumption.InvalidOntologyPlanError):
@@ -144,6 +150,8 @@ async def test_implicit_currency_never_selects_between_monetary_fields(
 
 async def test_explicit_amount_is_still_usable_when_another_monetary_field_exists(currency_orders):
     currency_orders.definition.object_types["order"].properties["threshold"].label = "退款金额"
+    currency_orders.definition.object_types["order"].properties["threshold"].unit = "元"
+    currency_orders.definition.object_types["order"].properties["threshold"].unit_aliases = ["块"]
     result = await ask(currency_orders, "把金额不到30块的单子去掉，这个月总共卖了多少钱？", {"metric_id": "revenue"})
     assert_total(result, 70, [("ge", 30)])
 
@@ -157,7 +165,10 @@ async def test_currency_exclusion_respects_the_metric_filter_permission(currency
 
 @pytest.mark.parametrize("payload", [revenue_plan(), {"metric_id": "revenue"}])
 async def test_declared_nonmonetary_meaning_prevents_inference_from_the_field_name(currency_orders, payload):
-    currency_orders.definition.object_types["order"].properties["amount"].label = "数量"
+    prop = currency_orders.definition.object_types["order"].properties["amount"]
+    prop.label = "数量"
+    prop.unit = "件"
+    prop.unit_aliases = []
     currency_orders.definition.metrics["revenue"].unit = None
     with pytest.raises(consumption.InvalidOntologyPlanError):
         await ask(currency_orders, _QUESTION, payload)

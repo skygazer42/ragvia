@@ -715,7 +715,7 @@ async def test_bound_chat_falls_through_for_undeclared_named_queries(bound_chat,
     ("question", "output", "reason"),
     [
         ("设备 E-102 的工单有几张？", "[]", "ontology_planner_invalid"),
-        ("查询逾期工单数", '{"metric_period":"month"}', "ontology_planner_invalid"),
+        ("比较上季度的逾期工单数", '{"metric_period":"month"}', "ontology_planner_invalid"),
         ("请执行 count_overdue", "invalid JSON", "ontology_planner_invalid"),
         ("How many work orders exist?", RuntimeError("provider quota exceeded"), "model_provider_unavailable"),
     ],

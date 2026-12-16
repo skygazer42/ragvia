@@ -208,13 +208,14 @@ async def test_mismatched_model_group_does_not_substitute_a_different_dimension(
     assert result.metric is None and "分组" in result.answer
 
 
-@pytest.mark.parametrize("label", [None, "采购单位"])
-async def test_customer_alias_only_applies_to_unlabelled_customer_dimension(registered_sources, label):
+@pytest.mark.parametrize("label, aliases", [(None, []), ("采购单位", []), (None, ["客户"]), ("采购单位", ["客户"])])
+async def test_dimension_vocabulary_requires_the_declared_name_or_alias(registered_sources, label, aliases):
     source = orders(registered_sources)
     source.definition.object_types["order"].properties["customer"].label = label
+    source.definition.object_types["order"].properties["customer"].aliases = aliases
     payload = {"metric_id": "revenue", "metric_query": {"group_by": ["customer"]}}
     result = await ask(source, "按客户分组统计订单总额。", payload)
-    if label is None:
+    if aliases:
         assert [(g.dimensions, g.value) for g in result.metric.groups] == [({"customer": "G"}, 37)]
     else:
         assert result.metric is None and result.unavailable

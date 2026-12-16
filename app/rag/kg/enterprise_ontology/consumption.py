@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -21,6 +21,12 @@ from app.models.documents.records import DocumentChunk
 from app.rag.ingestion.parsing.utils.markdown_table import build_markdown_table
 from app.rag.kg.enterprise_ontology.activation import readable_dataset_versions
 from app.rag.kg.enterprise_ontology.behaviors import FunctionResult, RuleRequest, RuleResult, read_rule, run_function
+from app.rag.kg.enterprise_ontology.calendar_semantics import (
+    CALENDAR_PERIOD,
+    PERIOD_COMPARISON,
+    calendar_intervals,
+    calendar_window,
+)
 from app.rag.kg.enterprise_ontology.data_history import SnapshotInfo, resolve_data_snapshot, snapshot_observation_time
 from app.rag.kg.enterprise_ontology.definition import (
     Fact,
@@ -34,7 +40,6 @@ from app.rag.kg.enterprise_ontology.edo_source import EdoSourceError
 from app.rag.kg.enterprise_ontology.metadata import DocumentValidity, PolicyObservation, read_document_metadata
 from app.rag.kg.enterprise_ontology.metric_language import (
     MetricSelection,
-    exact_filtered_metric,
     explicit_conditions,
     group_fields,
     question_turns,
@@ -42,9 +47,20 @@ from app.rag.kg.enterprise_ontology.metric_language import (
     requested_group,
     sum_selection,
 )
+from app.rag.kg.enterprise_ontology.metric_planning import (
+    METRIC_INSTRUCTIONS,
+    OBJECT_INSTRUCTIONS,
+    SELECTION_INSTRUCTIONS,
+    MetricChoices,
+    declared_measures,
+    metric_choices,
+    metric_only_catalogue,
+    restrict_to_metrics,
+)
 from app.rag.kg.enterprise_ontology.metrics import (
     MetricQuery,
     MetricResult,
+    MetricWindow,
     RelatedMetricQuery,
     evaluate_snapshot_metric,
 )
@@ -58,11 +74,13 @@ from app.rag.kg.enterprise_ontology.objects import (
     read_related_objects,
     read_relation_anchor,
 )
+from app.rag.kg.enterprise_ontology.planning_catalogue import select_planning_catalogue
 from app.rag.kg.enterprise_ontology.preview import ChunkPreview, PreviewEntity, PreviewRelation
 from app.rag.kg.enterprise_ontology.queries import NamedQueryResult, run_named_query
 from app.rag.kg.enterprise_ontology.question_values import QuestionValues
 from app.rag.kg.extraction.evidence import EvidenceSpan
 from app.rag.llm.base import BaseLLMClient
+from app.rag.llm.client import OpenAIChatClient
 from app.rag.llm.models import LLMMessage, LLMRole
 from app.services.tables.store import TableIdentityError
 
@@ -76,9 +94,8 @@ _DAY_RANGE = re.compile(
 _ALL_TIME_REQUEST = re.compile(
     r"不限时间|不限制时间|不限定时间|全部时间|所有时间|全时段|\ball[- ]time\b", re.IGNORECASE
 )
-_PERIOD_COMPARISON = re.compile(
-    r"比较|对比|相比|环比|同比|较上|相较|\b(?:compare|versus|vs|comparison)\b", re.IGNORECASE
-)
+_PERIOD_COMPARISON = PERIOD_COMPARISON
+_RELATIVE_PERIOD_COMPARISON = re.compile(r"环比|同比|较上|\b(?:month|year)[ -]over[ -](?:month|year)\b", re.IGNORECASE)
 _ISO_TIME = r"[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
 _AS_OF_PREFIX = r"(?:\bas\s+(?:of|at)\b|截至|截止(?:到|至)?)\s*[:：]?\s*"
 _AS_OF_BOUNDARY = r"(?![0-9A-Za-z_+:/-])"
@@ -101,13 +118,12 @@ _POLICY_OBSERVATION_DAY = re.compile(
     rf"(?P<date>{_ISO_DATE}|{_CHINESE_DATE})\s*(?:当天|当日|那天)(?!\s*(?:到期|发生|新增))"
 )
 _GROUP_REQUEST = re.compile(r"分组|拆[开分]|分别|分维度|分布|\b(?:group(?:ed)? by|breakdown|per)\b", re.IGNORECASE)
-_CURRENT_MONTH_REQUEST = re.compile(r"本月|当月|这个月|\bthis\s+month\b|\bcurrent_month\b", re.IGNORECASE)
-_CALENDAR_PERIOD = re.compile(
-    r"(?<![A-Za-z0-9_-])\d{4}-\d{2}(?:-\d{2})?(?![A-Za-z0-9_:/-]|\s+\d{1,2}:)"
-    r"|(?:上个?月|下个?月|本周|上周|下周|本年|今年|去年|明年|今天|今日|昨天|昨日|明天)"
-    r"(?![一二三四五六日天末]|\s*\d)"
-)
+_CURRENT_MONTH_REQUEST = re.compile(r"本月|当月|这个月|\b(?:this|current)\s+month\b|\bcurrent_month\b", re.IGNORECASE)
+_CALENDAR_PERIOD = CALENDAR_PERIOD
 _METRIC_WINDOW_REQUEST = re.compile(
+    _CALENDAR_PERIOD.pattern + r"|"
+    rf"{_ISO_DATE}{_ISO_TIME}|"
+    r"(?:在|日期为?|\b(?:in|on|from|during)\s+)\s*[0-9]{1,2}[/-][0-9]{1,2}(?![A-Za-z0-9_./-])|"
     r"[0-9]{4}\s*年|[0-9]{1,2}\s*月|"
     r"(?<![A-Za-z0-9_-])[0-9]{4}[-/.][0-9]{1,2}(?:[-/.][0-9]{1,2})?(?![A-Za-z0-9_-])|"
     r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|"
@@ -118,6 +134,11 @@ _METRIC_WINDOW_REQUEST = re.compile(
     r"\b(?:today|yesterday|tomorrow|recent|current_month|(?:month|year)[ -]over[ -](?:month|year)|"
     r"(?:this|last|next|past|previous|within)\s+(?:[0-9]+\s+)?(?:days?|weeks?|months?|quarters?|years?|periods?)|"
     r"(?:in|during|since|from)\s+[0-9]{4})\b",
+    re.IGNORECASE,
+)
+_TIMESTAMP_RANGE = re.compile(
+    rf"(?<![0-9A-Za-z_-])({_ISO_DATE}{_ISO_TIME})\s*(?:至|到|~|～|through|to)\s*"
+    rf"({_ISO_DATE}{_ISO_TIME})(?![0-9A-Za-z_+:/-])",
     re.IGNORECASE,
 )
 _HISTORICAL_STATE_REQUEST = re.compile(
@@ -133,13 +154,8 @@ _ACTION_REQUEST = re.compile(r"写入|新增|创建|修改|更新|删除|移除|
 _CONCEPT_POLICY_REQUEST = re.compile(
     r"依据|政策|制度|规定|标准|流程|条件|资格|例外|限期|截止|条款|如何|怎么|怎样|能否|能不能|可不可以|是否允许|是否需要"
 )
-_CONCEPT_STRUCTURED_REQUEST = re.compile(
-    r"总价|总成本|报价|价格|金额|费用|成本|数量|多少|几(?:个|件|条|张|单|项|台|行|人|次|份|笔)|"
-    r"计算|统计|占比|比例|比率|总额|营收|回款|对比|比较|选择|挑选|选哪|选谁"
-)
-_BUSINESS_IDENTIFIER = re.compile(
-    r"\b[A-Z]{2,}[-_][A-Za-z0-9-]+\b|(?:工单|订单|采购单|维修单|服务单|变更)\s*[-#]?\s*[0-9]"
-)
+_CONCEPT_STRUCTURED_REQUEST = re.compile(r"计算|统计|汇总|占比|比例|比率|总额|对比|比较|选择|挑选|选哪|选谁")
+_BUSINESS_IDENTIFIER = re.compile(r"\b[A-Z]{2,}[-_][A-Za-z0-9-]+\b|#\s*[0-9]")
 _HISTORICAL_STATE_UNAVAILABLE = "缺少对应观察时点的历史状态"
 _PLANNER_TIMEOUT_SECONDS = 8
 MULTIPLE_OBSERVATION_TIMES_DETAIL = "一次查询仅支持一个历史观察时点"
@@ -343,7 +359,7 @@ def asks_for_ontology_metric(definition: OntologyDefinition, question: str) -> b
         _mentions_key(name, question, folded)
         for catalog in (definition.metrics, definition.functions)
         for key, item in catalog.items()
-        for name in (key, item.label)
+        for name in ((key, item.label, *item.aliases) if isinstance(item, MetricDefinition) else (key, item.label))
         if name
     )
 
@@ -389,9 +405,10 @@ def _exact_metric_lookup(definition: OntologyDefinition, request: OntologyQuesti
     labels = "|".join(re.escape(name) for name in (object_type, obj.label, *obj.aliases) if name)
     matches = []
     for metric_id, metric in definition.metrics.items():
-        if _search_text(metric_id) not in folded and (not metric.label or _search_text(metric.label) not in folded):
+        vocabulary = [name for name in (metric_id, metric.label, *metric.aliases) if name]
+        if not any(_search_text(name) in folded for name in vocabulary):
             continue
-        names = "|".join(re.escape(name) for name in (metric_id, metric.label) if name)
+        names = "|".join(map(re.escape, vocabulary))
         unit = re.escape(metric.unit) if metric.unit else ""
         pattern = (
             rf"\s*(?:请(?:问)?\s*)?(?:(?:查询|查看|查)\s*)?(?:(?:{labels})\s*)?"
@@ -405,105 +422,115 @@ def _exact_metric_lookup(definition: OntologyDefinition, request: OntologyQuesti
     return QuestionPlan(object_type=object_type, business_key=business_key, metric_id=matches[0])
 
 
-def _metric_window_context(request: OntologyQuestion) -> str:
+def _metric_window_contexts(request: OntologyQuestion) -> Iterator[str]:
     for turn in reversed(request.user_turns()):
         if _ALL_TIME_REQUEST.search(turn):
-            return ""
+            yield ""
+            return
         if _CONFIRMED_POLICY_REQUEST.search(turn):
             turn = _POLICY_OBSERVATION_DAY.sub("", turn)
-        context = _AS_OF_NOW.sub("", _AS_OF.sub("", turn))
+        yield _AS_OF_NOW.sub("", _AS_OF.sub("", turn))
+
+
+def _metric_window_context(request: OntologyQuestion) -> str:
+    for context in _metric_window_contexts(request):
         if _METRIC_WINDOW_REQUEST.search(context) or _HISTORICAL_STATE_REQUEST.search(context):
             return context
     return ""
 
 
 def _calendar_interval(period: str, instant: datetime, zone: ZoneInfo) -> tuple[datetime, datetime]:
-    midnight = instant.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
-    if period[0].isdigit():
-        if len(period) == 10:
-            start = datetime.fromisoformat(period).replace(tzinfo=zone)
-            return start, start + timedelta(days=1)
-        midnight = datetime.fromisoformat(period + "-01").replace(tzinfo=zone)
-    if period.endswith("周"):
-        offset = {"本周": 0, "上周": -1, "下周": 1}[period]
-        start = midnight + timedelta(days=7 * offset - midnight.weekday())
-        return start, start + timedelta(days=7)
-    if period.endswith("年"):
-        year = midnight.year + {"本年": 0, "今年": 0, "去年": -1, "明年": 1}[period]
-        return midnight.replace(year=year, month=1, day=1), midnight.replace(year=year + 1, month=1, day=1)
-    if period in {"昨天", "昨日", "今天", "今日", "明天"}:
-        offset = {"昨天": -1, "昨日": -1, "今天": 0, "今日": 0, "明天": 1}[period]
-        start = midnight + timedelta(days=offset)
-        return start, start + timedelta(days=1)
-    offset = -1 if period.startswith("上") else 1 if period.startswith("下") else 0
-    month = midnight.year * 12 + midnight.month - 1 + offset
-    return (
-        midnight.replace(year=month // 12, month=month % 12 + 1, day=1),
-        midnight.replace(year=(month + 1) // 12, month=(month + 1) % 12 + 1, day=1),
-    )
+    window = calendar_window(period, instant, zone.key)
+    if window is None:
+        raise ValueError("Calendar period must resolve to one interval")
+    return window
+
+
+def _metric_time_context(
+    definition: OntologyDefinition, metric: MetricDefinition, request: OntologyQuestion, query: MetricQuery | None
+) -> str:
+    properties = definition.object_types[metric.object_type].properties
+    values = []
+    if query is not None:
+        values = [*query.filters.items(), *((item.field, value) for item in query.conditions for value in item.values)]
+    for turn in _metric_window_contexts(request):
+        context = QuestionValues(turn).normalized.replace("/", "-")
+        for field, value in values:
+            if field not in metric.allowed_filters or properties[field].type not in {"date", "datetime"}:
+                continue
+            prop = properties[field]
+            names = "|".join(re.escape(name) for name in (field, prop.label, *prop.aliases) if name)
+            literal = re.escape(QuestionValues(str(value)).normalized.replace("/", "-"))
+            # Only the declared field's predicate consumes this date; an identical metric day remains a window.
+            predicate = (
+                rf"(?<![A-Za-z0-9_])(?:{names})(?![A-Za-z0-9_])\s*"
+                rf"(?:为|是|不?等于|早于|晚于|小于|大于|[<>=!≤≥]{{1,2}}|on|before|after|equals?)?\s*{literal}"
+            )
+            context = re.sub(predicate, "", context, count=1, flags=re.IGNORECASE)
+        if _METRIC_WINDOW_REQUEST.search(context) or _HISTORICAL_STATE_REQUEST.search(context):
+            return context
+    return ""
+
+
+def _grounded_timestamp_window(context: str, query: MetricQuery, zone: ZoneInfo) -> bool:
+    ranges = _TIMESTAMP_RANGE.findall(context)
+    if len(ranges) != 1 or query.start is None or query.end is None:
+        return False
+    start, end = (datetime.fromisoformat(value.upper()) for value in ranges[0])
+    start = start.replace(tzinfo=zone) if start.tzinfo is None else start
+    end = end.replace(tzinfo=zone) if end.tzinfo is None else end
+    return query.start == start and query.end == end
 
 
 def _ground_metric_time(definition: OntologyDefinition, request: OntologyQuestion, plan: QuestionPlan) -> None:
     context = _metric_window_context(request)
-    day_ranges = _DAY_RANGE.findall(QuestionValues(context).normalized.replace("/", "-"))
-    comparison = _PERIOD_COMPARISON.search(context)
-    if not comparison and plan.metric_query is not None:
-        plan.metric_query.comparison = None
-    if day_ranges or not _CURRENT_MONTH_REQUEST.search(context):
-        plan.metric_period = None
-    elif not comparison and (plan.metric_id or plan.metric_ids or plan.function_id):
-        plan.metric_period = "current_month"
-        if plan.metric_query is not None:
-            plan.metric_query.start = plan.metric_query.end = None
     metric_id = plan.metric_id
     if plan.function_id in definition.functions:
         metric_id = definition.functions[plan.function_id].metric
-    if metric_id in definition.metrics and not plan.metric_ids and not comparison and not day_ranges:
-        metric = definition.metrics[metric_id]
-        if plan.metric_query is not None:
-            for field, value in plan.metric_query.filters.items():
-                if field in metric.allowed_filters and definition.object_types[metric.object_type].properties[
-                    field
-                ].type in {"date", "datetime"}:
-                    context = context.replace(str(value), "")
-        normalized = QuestionValues(context).normalized.replace("/", "-")
-        periods = _CALENDAR_PERIOD.findall(normalized)
-        if (
-            len(periods) == 1
-            and not plan.metric_period
-            and not re.search(
-                r"以来|至今|之前|之后|以前|以后|截至|截止|从|起至|早于|晚于|[0-9]点|[0-9]:[0-9]", normalized
-            )
-        ):
-            try:
-                instant = _question_observation_time(definition, plan, request.observed_at)
-                start, end = _calendar_interval(periods[0], instant, ZoneInfo(metric.timezone))
-            except (ValueError, OverflowError) as exc:
-                raise InvalidOntologyPlanError() from exc
-            query = plan.metric_query or MetricQuery()
-            query.start, query.end = start, end
-            plan.metric_query = query
-    if len(day_ranges) == 1 and metric_id in definition.metrics and not plan.metric_ids:
+    metric = definition.metrics.get(metric_id) if not plan.metric_ids else None
+    if metric is not None:
+        context = _metric_time_context(definition, metric, request, plan.metric_query)
+    comparison = _PERIOD_COMPARISON.search(context)
+    if not comparison and plan.metric_query is not None:
+        plan.metric_query.comparison = None
+    plan.metric_period = None
+    if metric is not None:
         query = plan.metric_query or MetricQuery()
-        if query.comparison is None:
-            # Day ranges are inclusive in the question, exclusive at the SQL upper bound.
-            first, last = day_ranges[0]
-            zone = ZoneInfo(definition.metrics[metric_id].timezone)
-            try:
-                start = datetime.fromisoformat(first).replace(tzinfo=zone)
-                if last.endswith("日"):
-                    # Only omitted components inherit from the explicit start; never roll to another year.
-                    end_parts = [int(value) for value in re.findall(r"[0-9]+", last)]
-                    month, day = end_parts if len(end_parts) == 2 else (start.month, end_parts[0])
-                    end = start.replace(month=month, day=day) + timedelta(days=1)
-                else:
-                    end = datetime.fromisoformat(last).replace(tzinfo=zone) + timedelta(days=1)
-            except (ValueError, OverflowError) as exc:
-                raise InvalidOntologyPlanError() from exc
-            if start >= end:
-                raise InvalidOntologyPlanError()
-            query.start, query.end = start, end
+        try:
+            instant = _question_observation_time(definition, plan, request.observed_at)
+        except ValueError:
+            # Execution reports an unresolved historical observation before any evidence read.
+            return
+        try:
+            windows = calendar_intervals(context, instant, metric.timezone)
+            if len(windows) == 1 and (not comparison or not _RELATIVE_PERIOD_COMPARISON.search(context)):
+                query.start, query.end = windows[0]
+                query.comparison = None
+                if _CURRENT_MONTH_REQUEST.search(context) and windows[0] == calendar_window(
+                    "本月", instant, metric.timezone
+                ):
+                    plan.metric_period = "current_month"
+                    query.start = query.end = None
+            elif len(windows) == 2 and comparison:
+                current, previous = sorted(windows, key=lambda window: window[0], reverse=True)
+                query.start, query.end = current
+                query.comparison = MetricWindow(start=previous[0], end=previous[1])
+            elif not _grounded_timestamp_window(context, query, ZoneInfo(metric.timezone)):
+                query.start = query.end = None
+                query.comparison = None
+        except (ValueError, OverflowError) as exc:
+            raise InvalidOntologyPlanError() from exc
+        if plan.metric_query is not None or windows:
             plan.metric_query = query
+    elif (
+        not comparison
+        and _CURRENT_MONTH_REQUEST.search(context)
+        and len(list(_CALENDAR_PERIOD.finditer(context))) == 1
+        and (plan.metric_id or plan.metric_ids or plan.function_id)
+    ):
+        plan.metric_period = "current_month"
+        if plan.metric_query is not None:
+            plan.metric_query.start = plan.metric_query.end = None
     if not _METRIC_WINDOW_REQUEST.search(context) and plan.metric_query is not None:
         plan.metric_query.start = None
         plan.metric_query.end = None
@@ -525,20 +552,24 @@ def _check_metric_specificity(
     planned_window = plan.metric_period is not None or (
         query is not None and (query.start is not None or query.end is not None or query.comparison is not None)
     )
-    context = _metric_window_context(request)
-    properties = definition.object_types[metric.object_type].properties
-    if query is not None:
-        for field, value in query.filters.items():
-            if (
-                field in metric.allowed_filters
-                and properties[field].type in {"date", "datetime"}
-                and isinstance(value, str)
-            ):
-                context = context.replace(value, "")
+    context = _metric_time_context(definition, metric, request, query)
     requested_window = _METRIC_WINDOW_REQUEST.search(context) is not None
     label = metric.label or metric_id
-    named = label in request.question or _key_pattern(metric_id).search(request.question)
-    aggregate = None if multiple_measures and named else requested_aggregate(request.question)
+    named = any(
+        any(name in turn for name in (label, *metric.aliases)) or _key_pattern(metric_id).search(turn)
+        for turn in request.user_turns()
+    )
+    # One aggregate in another clause must not override this measure's contract.
+    aggregate_text = request.question
+    if multiple_measures and metric.unit:
+        clauses = [
+            part
+            for part in re.split(r"[，,、；;？?]|以及|并且", request.question)
+            if re.search(r"(?<!每)" + re.escape(metric.unit), part)
+        ]
+        if len(clauses) == 1:
+            aggregate_text = clauses[0]
+    aggregate = None if multiple_measures and named else requested_aggregate(aggregate_text)
     if (
         aggregate
         and aggregate != metric.aggregate
@@ -962,12 +993,12 @@ async def plan_question(
     if exact_metric is not None:
         return exact_metric
     try:
-        direct = exact_filtered_metric(definition, request.user_turns())
+        direct = declared_measures(definition, request.user_turns(), request.observed_at)
         if direct is not None:
-            key, user = direct
-            plan = QuestionPlan(
-                metric_id=key, metric_query=MetricQuery(filters=user.filters, conditions=user.comparisons)
-            )
+            if len(direct.keys) == 1:
+                plan = QuestionPlan(metric_id=direct.keys[0], metric_query=direct.query)
+            else:
+                plan = QuestionPlan(metric_ids=direct.keys, metric_query=direct.query)
             _ground_metric_time(definition, request, plan)
             return plan
     except ValueError as exc:
@@ -1025,127 +1056,161 @@ async def plan_question(
                 return await _choose_sum_metric(selection, llm_client)
         except ValueError as exc:
             raise InvalidOntologyPlanError() from exc
+    planning = select_planning_catalogue(definition, request.user_turns())
     catalog = {
         "object_types": {
             name: {
                 "label": value.label or name,
+                "aliases": value.aliases,
                 "business_key_fields": value.key,
                 "business_key_prefix": value.key_prefix,
                 "display_property": value.display_property or ("name" if "name" in value.properties else None),
                 "properties": {
-                    field: prop.model_dump(include={"type", "label", "enum"}, exclude_defaults=True)
+                    field: prop.model_dump(
+                        include={"type", "label", "enum", "unit", "unit_aliases", "aliases"}, exclude_defaults=True
+                    )
                     for field, prop in value.properties.items()
                 },
             }
-            for name, value in definition.object_types.items()
+            for name, value in planning.object_types.items()
         },
         "metrics": {
             name: {
                 **metric.model_dump(exclude={"required_filters"}, exclude_defaults=True),
                 "dimension_labels": {
-                    field: definition.object_types[metric.object_type].properties[field].label or field
+                    field: planning.object_types[metric.object_type].properties[field].label or field
                     for field in metric.dimensions
                 },
             }
-            for name, metric in definition.metrics.items()
+            for name, metric in planning.metrics.items()
         },
         "named_queries": {
             name: query.model_dump(exclude={"sql", "sources"}, exclude_defaults=True)
-            for name, query in definition.named_queries.items()
+            for name, query in planning.named_queries.items()
         },
         "concepts": {
             name: concept.model_dump(exclude={"sources"}, exclude_defaults=True)
-            for name, concept in definition.concepts.items()
+            for name, concept in planning.concepts.items()
         },
-        "rules": {key: item.model_dump(exclude_defaults=True) for key, item in definition.rules.items()},
+        "rules": {key: item.model_dump(exclude_defaults=True) for key, item in planning.rules.items()},
         "relations": {
-            key: item.model_dump(by_alias=True, exclude_defaults=True) for key, item in definition.relations.items()
+            key: item.model_dump(by_alias=True, exclude_defaults=True) for key, item in planning.relations.items()
         },
         "functions": {
             key: item.model_dump(mode="json", exclude={"generated_candidate_id"}, exclude_defaults=True)
-            for key, item in definition.functions.items()
+            for key, item in planning.functions.items()
         },
         "actions": {
             key: {"object_type": item.object_type, "label": item.label, "parameters": item.model_dump()["parameters"]}
-            for key, item in definition.actions.items()
+            for key, item in planning.actions.items()
         },
     }
+    metrics_only = (
+        metric_only_catalogue(planning)
+        and not request.dataset_ids
+        and not request.document_ids
+        and not _explicit_subject(definition, request.question)
+        and not _BUSINESS_IDENTIFIER.search(request.question)
+        and not _ACTION_REQUEST.search(request.question)
+        and not _CONCEPT_POLICY_REQUEST.search(request.question)
+    )
+    allow_object = any(obj.display_property or "name" in obj.properties for obj in planning.object_types.values())
+    choices = None
+    if metrics_only and not explicit_as_of:
+        try:
+            choices = metric_choices(planning, request.user_turns(), request.observed_at)
+        except ValueError as exc:
+            raise InvalidOntologyPlanError() from exc
+    if choices:
+        task = SELECTION_INSTRUCTIONS
+        catalog = {"metrics": choices.labels, "dimensions": choices.dimensions, "filters": choices.filters}
+    elif metrics_only:
+        task = METRIC_INSTRUCTIONS + (OBJECT_INSTRUCTIONS if allow_object else "")
+        catalog = {"object_types": catalog["object_types"], "metrics": catalog["metrics"]}
+    else:
+        task = (
+            "Map the question to this enterprise ontology. Return JSON only. "
+            "Use recent user messages to resolve follow-up identifiers, never invent an identifier. "
+            "For each explicitly requested metric, fill metric_ids; do not ask the user to choose when "
+            "they need several metrics together. metric_candidates is only for genuine ambiguity. "
+            "Prefer declared named_queries for their documented business calculations. Select relevant query_ids "
+            "and query_parameters keyed by query ID. Use only user-provided parameter values. "
+            "Preserve every user-specified filter using its declared property and vocabulary. "
+            "Never replace a requested subset with an unfiltered total. "
+            "Copy timestamp parameters with their original precision and timezone; do not add seconds or an offset. "
+            "For hypothetical inputs, select a declared parameterized calculation rather than aggregating "
+            "unrelated records. Do not select database totals merely because they have similar field names. "
+            "A parameter ending in percent takes the explicit percentage number, not a fraction. "
+            "Omit missing optional parameters. Copy complete identifiers, including their prefix. "
+            "A business identifier and a display name are different. Never invent an identifier by adding "
+            "a key prefix to a display name. If only a name is provided, copy that name to the object-bound "
+            "parameter and object_name so the authorized lookup can resolve its actual identifier. "
+            "Never substitute an object key for an unrelated query parameter. "
+            "For the same query with different requested groups, provide a list of parameter objects under "
+            "that query ID. Do not choose just one group or concatenate group values into a scalar. "
+            "Select only relevant queries, leave unrelated rules/metrics unset. "
+            "Select relevant concept_ids to retrieve their published source policies, including pure policy "
+            "questions without a business object. A concept selects evidence, not a calculation or an action. "
+            "Do not invent a business key or query merely to retrieve a concept's policy. "
+            "Select only configured metric IDs. Use only the metric's allowed_filters, with values from the user. "
+            "Write equality filters in metric_query.filters. For explicitly stated numeric comparisons use "
+            "metric_query.conditions with field, operator (lt/le/gt/ge/ne) and values (one literal). "
+            "All conditions must hold. Never guess an omitted filter or change the comparison direction. "
+            "For grouping or breakdown requests, use metric_query.group_by with the declared dimension IDs. "
+            "A grouped dimension is not a request to look up one object. "
+            "Omit filters without a user-specified value, including dimensions that are only used for grouping. "
+            "Set object_type to the type whose business key the user names (not the type being counted). "
+            "Copy the exact identifier to business_key. If the user names an object by its display name "
+            "without a business identifier, fill object_name and keep business_key null. "
+            "Preserve explicit location or other object qualifiers in object_filters using declared property IDs "
+            "and literal values from the user. A name plus its qualifiers must be resolved together. "
+            "Return metric_candidates when multiple configured metrics are plausible and the user did not specify one. "
+            "Set include_documents for requests asking for a document, source policy, quote or original text. "
+            "Set include_object only when the user explicitly asks for the named object's own attributes. "
+            "Leave it false when the user asks which other object is linked by a relation, even when quoting evidence. "
+            "Set relation_id to a declared relation for listing related objects from the named identifier. "
+            "Keep the named identifier's object type even when traversing the relation in reverse. "
+            "For a requested path of two to four hops, set relation_path to the declared relation IDs in order. "
+            "Both hops must go from the declared source type to the target type. Omit relation_id for a path. "
+            "Select rule_id for a request to evaluate one declared rule about a specific object. "
+            "Select function_id only when the user asks to call a declared function by name. "
+            "For a metric query, select metric_id even if a function wraps that metric. "
+            "For an explicit write request, propose a declared action_id, exact object identifier and "
+            "action_parameters the user supplied. Copy textual values verbatim and omit missing parameters. "
+            "Leave action_id unset for explanations, read-only checks, or requests to keep the object unchanged. "
+            "A user-requested preview counts as an action proposal. "
+            "Use metric_period=current_month only for explicit 本月/this month requests and omit start/end. "
+            "Without a user-requested time range, leave metric_period, start, end and comparison unset. "
+            "A metric's before_observation policy does not imply a month or another time range. "
+            "Use ISO datetimes in the metric timezone for explicit date ranges. Omit metric_query.observed_at. "
+            "For a requested period comparison, set metric_query.start and end for the newer interval and "
+            "metric_query.comparison with start and end for the earlier interval, without grouping. "
+            "For an explicit historical as-of time (截至 or as of), copy the user's date or timestamp "
+            "verbatim to as_of. An as-of time is separate from the metric window. "
+            "Use metric_query.historical_state only when the user asks what the status was at a past timestamp. "
+        )
     messages = [
         LLMMessage(
             role=LLMRole.SYSTEM,
-            content=(
-                "Map the question to this enterprise ontology. Return JSON only. "
-                "Use recent user messages to resolve follow-up identifiers, never invent an identifier. "
-                "For each explicitly requested metric, fill metric_ids; do not ask the user to choose when "
-                "they need several metrics together. metric_candidates is only for genuine ambiguity. "
-                "Prefer declared named_queries for their documented business calculations. Select relevant query_ids "
-                "and query_parameters keyed by query ID. Use only user-provided parameter values. "
-                "Preserve every user-specified filter using its declared property and vocabulary. "
-                "Never replace a requested subset with an unfiltered total. "
-                "Copy timestamp parameters with their original precision and timezone; do not add seconds or an offset. "
-                "For hypothetical inputs, select a declared parameterized calculation rather than aggregating "
-                "unrelated records. Do not select database totals merely because they have similar field names. "
-                "A parameter ending in percent takes the explicit percentage number, not a fraction. "
-                "Omit missing optional parameters. Copy complete identifiers, including their prefix. "
-                "A business identifier and a display name are different. Never invent an identifier by adding "
-                "a key prefix to a display name. If only a name is provided, copy that name to the object-bound "
-                "parameter and object_name so the authorized lookup can resolve its actual identifier. "
-                "Never substitute an object key for an unrelated query parameter. "
-                "For the same query with different requested groups, provide a list of parameter objects under "
-                "that query ID. Do not choose just one group or concatenate group values into a scalar. "
-                'Exact example: {"query_ids":["total"],"query_parameters":{"total":{"id":"PO-1"}}}. '
-                'Multiple groups: {"query_ids":["total"],"query_parameters":{"total":[{"id":"PO-1"},{"id":"PO-2"}]}}. '
-                "Select only relevant queries, leave unrelated rules/metrics unset. "
-                "Select relevant concept_ids to retrieve their published source policies, including pure policy "
-                "questions without a business object. A concept selects evidence, not a calculation or an action. "
-                "Do not invent a business key or query merely to retrieve a concept's policy. "
-                "Select only configured metric IDs. Use only the metric's allowed_filters, with values from the user. "
-                "Write equality filters in metric_query.filters. For explicitly stated numeric comparisons use "
-                "metric_query.conditions with field, operator (lt/le/gt/ge/ne) and values (one literal). "
-                "All conditions must hold. Never guess an omitted filter or change the comparison direction. "
-                "For grouping or breakdown requests, use metric_query.group_by with the declared dimension IDs. "
-                "A grouped dimension is not a request to look up one object. "
-                "Omit filters without a user-specified value, including dimensions that are only used for grouping. "
-                "Set object_type to the type whose business key the user names (not the type being counted). "
-                "For example, an equipment identifier stays equipment when counting its work orders. "
-                "Copy the exact identifier to business_key. If the user names an object by its display name "
-                "without a business identifier, fill object_name and keep business_key null. "
-                "Preserve explicit location or other object qualifiers in object_filters using declared property IDs "
-                "and literal values from the user. A name plus its qualifiers must be resolved together. "
-                "Return metric_candidates when multiple configured metrics are plausible and the user did not specify one. "
-                "Set include_documents for requests asking for a document, source policy, quote or original text. "
-                "Set include_object only when the user explicitly asks for the named object's own attributes. "
-                "Leave it false when the user asks which other object is linked by a relation, even when quoting evidence. "
-                "Set relation_id to a declared relation for listing related objects from the named identifier. "
-                "Keep the named identifier's object type even when traversing the relation in reverse. "
-                "For a requested path of two to four hops, set relation_path to the declared relation IDs in order. "
-                "Both hops must go from the declared source type to the target type. Omit relation_id for a path. "
-                "Select rule_id for a request to evaluate one declared rule about a specific object. "
-                "Select function_id only when the user asks to call a declared function by name. "
-                "For a metric query, select metric_id even if a function wraps that metric. "
-                "For an explicit write request, propose a declared action_id, exact object identifier and "
-                "action_parameters the user supplied. Copy textual values verbatim and omit missing parameters. "
-                "Leave action_id unset for explanations, read-only checks, or requests to keep the object unchanged. "
-                "A user-requested preview counts as an action proposal. "
-                "Use metric_period=current_month only for explicit 本月/this month requests and omit start/end. "
-                "Without a user-requested time range, leave metric_period, start, end and comparison unset. "
-                "A metric's before_observation policy does not imply a month or another time range. "
-                "Use ISO datetimes in the metric timezone for explicit date ranges. Omit metric_query.observed_at. "
-                "For a requested period comparison, set metric_query.start and end for the newer interval and "
-                "metric_query.comparison with start and end for the earlier interval, without grouping. "
-                "For an explicit historical as-of time (截至 or as of), copy the user's date or timestamp "
-                "verbatim to as_of. An as-of time is separate from the metric window. "
-                "Use metric_query.historical_state only when the user asks what the status was at a past timestamp. "
-                f"Observation time: {request.observed_at.isoformat()}\n"
-                + json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
-            ),
+            content=task
+            + f"Observation time: {request.observed_at.isoformat()}\n"
+            + json.dumps(catalog, ensure_ascii=False, separators=(",", ":")),
         ),
         *request.history,
         LLMMessage(role=LLMRole.USER, content=request.question),
     ]
     try:
         async with asyncio.timeout(_PLANNER_TIMEOUT_SECONDS), _planning_client(llm_client) as client:
-            plan = await _request_question_plan(client, messages, definition=definition, request=request)
+            plan = await _request_question_plan(
+                client,
+                messages,
+                definition=definition,
+                planning=planning,
+                request=request,
+                metrics_only=metrics_only,
+                allow_object=allow_object,
+                choices=choices,
+            )
     except TimeoutError as exc:
         raise OntologyPlannerTimeoutError() from exc
     plan.as_of = explicit_as_of or _grounded_as_of(request.question, plan.as_of)
@@ -1265,7 +1330,11 @@ def _followup_metric(definition: OntologyDefinition, question: str) -> str | Non
     text = question.strip().rstrip("？?。！!").strip()
     name = re.sub(r"^(?:那么?\s*)?(?:改为|改成|换成|只看|只要)?", "", text).removesuffix("呢").strip()
     folded = name.casefold()
-    matches = [key for key, metric in definition.metrics.items() if name == metric.label or folded == key.casefold()]
+    matches = [
+        key
+        for key, metric in definition.metrics.items()
+        if name in (metric.label, *metric.aliases) or folded == key.casefold()
+    ]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -1306,7 +1375,8 @@ def _validate_query_parameters(definition: OntologyDefinition, request: Ontology
             obj = definition.object_types[type_id]
             # Parse before checking allowed_filters so unsupported conditions cannot silently become a total.
             fields.update(key for key, prop in obj.properties.items() if prop.type in scope_types and not prop.multiple)
-            chosen = explicit_conditions(obj, fields, turns)
+            available = (m for m in definition.metrics.values() if m.object_type == type_id)
+            chosen = explicit_conditions(obj, fields, turns, measures=available)
             explicit.update(chosen.filters)
             cleared.update(chosen.cleared)
             for predicate in chosen.comparisons:
@@ -1419,23 +1489,57 @@ async def _request_question_plan(
     messages: list[LLMMessage],
     *,
     definition: OntologyDefinition,
+    planning: OntologyDefinition,
     request: OntologyQuestion,
+    metrics_only: bool = False,
+    allow_object: bool = False,
+    choices: MetricChoices | None = None,
 ) -> QuestionPlan:
-    schema = _question_plan_schema(definition)
+    if choices:
+        schema = choices.schema()
+    else:
+        schema = _question_plan_schema(planning)
+        if metrics_only:
+            schema = restrict_to_metrics(schema, allow_object=allow_object)
     folded = _search_text(request.question)
     explicit = {}
-    for field, catalog in (("function_id", definition.functions), ("metric_id", definition.metrics)):
+    for field, catalog in (("function_id", planning.functions), ("metric_id", planning.metrics)):
         names = [key for key in catalog if _mentions_key(key, request.question, folded)]
         if len(names) == 1:
             explicit[field] = names[0]
 
     async def validated(temperature: float) -> QuestionPlan:
-        plan = QuestionPlan.model_validate(
-            await llm_client.chat_with_schema(messages, response_schema=schema, temperature=temperature)
-        )
-        _validate_plan_catalogue(definition, plan)
+        options = {"selection_only": True} if choices and isinstance(llm_client, OpenAIChatClient) else {}
+        raw = await llm_client.chat_with_schema(messages, response_schema=schema, temperature=temperature, **options)
+        plan = QuestionPlan.model_validate(raw)
+        if metrics_only and plan.model_fields_set - schema["properties"].keys():
+            raise InvalidOntologyPlanError()
+        _validate_plan_catalogue(planning, plan)
         plan = plan.model_copy(update=explicit)
+        if choices:
+            choices.validate(plan.metric_query)
+            if len(request.user_turns()) > 1 and (plan.metric_id or plan.metric_ids):
+                # Carry unique quoted categories through a dimension-only follow-up.
+                # The ordinary permission and literal checks below still apply.
+                query = plan.metric_query or MetricQuery()
+                inherited = {
+                    field: value
+                    for field, value in choices.filters.items()
+                    if value not in request.question and field not in query.filters
+                }
+                if inherited:
+                    plan.metric_query = query.model_copy(update={"filters": {**query.filters, **inherited}})
         _validate_query_parameters(definition, request, plan)
+        if choices and (plan.metric_id or plan.metric_ids) and choices.filters:
+            applied = plan.metric_query.filters if plan.metric_query is not None else {}
+            keys = set(plan.metric_ids)
+            if plan.metric_id:
+                keys.add(plan.metric_id)
+            for name, value in choices.filters.items():
+                if applied.get(name) != value and not all(
+                    definition.metrics[key].required_filters.get(name) == value for key in keys
+                ):
+                    raise InvalidOntologyPlanError()
         return plan
 
     try:
@@ -1443,6 +1547,8 @@ async def _request_question_plan(
     except (ValueError, InvalidOntologyPlanError) as error:
         if isinstance(error, ValidationError):
             invalid = ", ".join(".".join(map(str, item["loc"])) for item in error.errors(include_input=False))
+        elif isinstance(error, InvalidOntologyPlanError) and metrics_only:
+            invalid = "Use declared metrics and fields only. Omit inferred filter values and unrelated plan fields."
         elif isinstance(error, InvalidOntologyPlanError):
             invalid = (
                 "Use only declared object, metric, query, concept, function, rule, action and relation IDs; "

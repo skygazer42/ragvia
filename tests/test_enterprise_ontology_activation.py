@@ -3,13 +3,13 @@ import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import JSON, MetaData, create_engine
+from sqlalchemy import JSON, MetaData, Uuid, create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -62,6 +62,11 @@ def activation(monkeypatch) -> Iterator[tuple[Session, TestClient, Dataset, Ente
         EnterpriseOntologyDocument,
     ):
         model.__table__.to_metadata(metadata)
+    # SQLite treats a UUID type name as numeric and may coerce hex containing "e" to a float.
+    for table in metadata.tables.values():
+        for column in table.columns:
+            if isinstance(column.type, Uuid):
+                column.type = Uuid(native_uuid=False)
     metadata.create_all(engine)
 
     app = FastAPI()
@@ -122,6 +127,16 @@ def _chunk(db: Session, document: Document, index: int, pipeline: str) -> Docume
     )
     db.add(chunk)
     return chunk
+
+
+def test_activation_stores_every_uuid_as_text_in_sqlite(activation):
+    db, _, dataset, _ = activation
+    chunk = _chunk(db, _document(db, dataset), 0, "approved")
+    identifier = UUID("11223344-5566-4788-8999-11111e033812")
+    chunk.id = identifier
+    db.flush()
+    db.expire(chunk)
+    assert chunk.id == identifier
 
 
 @pytest.mark.parametrize("hops", [2, 3, 4])

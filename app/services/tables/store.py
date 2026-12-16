@@ -14,7 +14,7 @@ import logging
 import re
 import sqlite3
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
@@ -25,6 +25,7 @@ import pandas as pd  # type: ignore
 
 from app.infrastructure.config import settings
 from app.rag.ingestion.governance.markup.tables import parse_markdown_table_row
+from app.services.tables.identity_checks import is_verified, verify_in_write_transaction
 from app.services.tables.sql_fingerprint import fingerprint_sql
 from app.services.tables.store_paths import (
     format_table_id,
@@ -57,6 +58,9 @@ _SQL_TABLE_REF_RE = re.compile(
 )
 _SQL_DISALLOWED_JOIN_RE = re.compile(r"(?i)\b(?:cross|natural)\s+join\b")
 _SQL_LIST_SHEET_TABLES = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'sheet_%'"
+_PREPARED_INDEX_PREFIX = "ragvia_lookup_v1_"
+_MAX_PREPARED_INDEXES = 8
+_MAX_INDEX_COLUMNS = 8
 
 
 class TablePlannerExecutionMismatch(TypedDict):
@@ -289,6 +293,66 @@ def _connect_ro(path: Path) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+def prepare_table_indexes(
+    *,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    table_id: str,
+    index_columns: Sequence[Sequence[str]],
+    identity_check: tuple[str, tuple] | None = None,
+) -> None:
+    """Prepare bounded non-unique indexes on an authorized live asset during preflight.
+
+    Queries never call this writer. SQLite maintains each index in the source's write
+    transaction; the indexes neither certify identities nor reject duplicate inserts.
+    """
+    parsed = parse_table_id(table_id)
+    if parsed is None:
+        raise ValueError("invalid table_id")
+    path = table_store_path(tenant_id=tenant_id, dataset_id=dataset_id, document_id=parsed.document_id)
+    if not path.is_file():
+        raise FileNotFoundError("table store not found")
+    table = sql_table_name_for_sheet(parsed.sheet_index)
+    quoted_table = quote_sqlite_ident(table)
+    # mode=rw also prevents a concurrently removed store from becoming an empty new file.
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True, timeout=_sqlite_timeout_sec())
+    try:
+        with conn:
+            # Serialize the budget check and schema writes with other preparers and writers.
+            conn.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({quoted_table})")}
+            if not columns:
+                raise ValueError("table store sheet not found")
+            indexes = {
+                row[0]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name=?", (table,))
+                if row[0].startswith(_PREPARED_INDEX_PREFIX)
+            }
+            for requested in index_columns:
+                key = tuple(dict.fromkeys(requested))
+                if not set(key) <= columns:
+                    raise ValueError("Index uses unavailable table columns")
+                # Oversized definitions retain the correct scan rather than grow unbounded indexes.
+                if not key or len(key) > _MAX_INDEX_COLUMNS:
+                    continue
+                digest = hashlib.sha256(json.dumps((table, key), ensure_ascii=True).encode("utf-8")).hexdigest()[:24]
+                name = _PREPARED_INDEX_PREFIX + digest
+                if name in indexes:
+                    continue
+                if len(indexes) >= _MAX_PREPARED_INDEXES:
+                    break
+                fields = ", ".join(quote_sqlite_ident(column) for column in key)
+                conn.execute(f"CREATE INDEX IF NOT EXISTS {quote_sqlite_ident(name)} ON {quoted_table} ({fields})")
+                indexes.add(name)
+            if identity_check is not None:
+                _validate_table_query_sql(identity_check[0])
+                _validate_query_table_refs(identity_check[0], allowed_tables={table})
+                if not verify_in_write_transaction(conn, parsed.sheet_index, identity_check):
+                    raise TableIdentityError("Source has missing or duplicate business identities")
+    finally:
+        conn.close()
 
 
 def _drop_sheet_tables(path: Path) -> None:
@@ -1315,6 +1379,14 @@ def run_table_query(  # noqa: PLR0913 - public query API keeps explicit guardrai
         # Both the identity probe and result use one read transaction, including attached stores.
         if identity_check is not None or scoped_views:
             conn.execute("BEGIN")
+        if (
+            identity_check is not None
+            and snapshot_id is None
+            and not additional_table_ids
+            and scoped_views is None
+            and is_verified(conn, parsed.sheet_index, identity_check)
+        ):
+            identity_check = None
         _apply_sqlite_readonly_authorizer(
             conn, allowed_tables=allowed_tables, view_sources=view_sources, union_sources=union_sources
         )

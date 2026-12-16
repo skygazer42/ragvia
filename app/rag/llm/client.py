@@ -59,6 +59,9 @@ class OpenAIChatClient(BaseLLMClient):
             raise ConfigError("LLM configuration missing api_key or model")
 
         self.model_name = str(model_name)
+        self._low_effort_selection = (
+            self.model_name == "glm-5.3-flash" and str(base_url).rstrip("/") == "https://open.bigmodel.cn/api/paas/v4"
+        )
         self._is_anthropic_compatible = detect_anthropic_compatible(
             model_name=str(model_name),
             base_url=str(base_url),
@@ -139,8 +142,12 @@ class OpenAIChatClient(BaseLLMClient):
         response_schema: dict[str, Any] | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        *,
+        selection_only: bool = False,
         **kwargs: Any,
     ) -> dict[str, Any]:
+        if selection_only and self._low_effort_selection:
+            kwargs.setdefault("reasoning_effort", "low")
         kwargs.setdefault("response_format", {"type": "json_object"})
         return await super().chat_with_schema(
             messages,

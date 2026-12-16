@@ -297,7 +297,7 @@ async def test_explicit_period_comparison_keeps_its_metric_contract(planning_def
     client = PlanClient({"metric_id": "overdue_count", "metric_query": window})
     plan = await plan_question(
         planning_definition,
-        OntologyQuestion(question=question),
+        OntologyQuestion(question=question, observed_at=_OBSERVED_AT),
         client,
     )
     assert plan.metric_query.start.isoformat() == "2026-11-01T00:00:00+00:00"

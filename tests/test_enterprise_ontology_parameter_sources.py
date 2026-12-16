@@ -134,6 +134,7 @@ async def test_action_preview_omits_unmentioned_nontext_values(question, expecte
 @pytest.mark.asyncio
 async def test_grouping_does_not_silently_become_a_single_customer_filter(registered_sources):
     source = registered_sources
+    source.definition.object_types["order"].properties["customer"].label = "客户"
     client = Planner(
         {"metric_id": "revenue", "metric_query": {"group_by": ["customer"], "filters": {"customer": "INVENTED"}}},
         {"metric_id": "revenue", "metric_query": {"group_by": ["customer"]}},

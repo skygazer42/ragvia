@@ -14,13 +14,13 @@
   <a href="#快速开始">快速开始</a> ·
   <a href="#与主流平台的功能对比">平台对比</a> ·
   <a href="#真实场景验证">800 题实测</a> ·
-  <a href="./docs/releases/v2.0.0.md">v2.0.0 发布说明</a>
+  <a href="./docs/releases/v2.1.0.md">v2.1.0 发布说明</a>
 </p>
 
 <p>
   <a href="https://github.com/skygazer42/ragvia/actions/workflows/ci.yml"><img src="https://github.com/skygazer42/ragvia/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"/></a>
   <a href="https://github.com/skygazer42/ragvia/actions/workflows/security.yml"><img src="https://github.com/skygazer42/ragvia/actions/workflows/security.yml/badge.svg?branch=main" alt="Security status"/></a>
-  <a href="./docs/releases/v2.0.0.md"><img src="https://img.shields.io/badge/release-v2.0.0-D95829.svg" alt="Release v2.0.0"/></a>
+  <a href="./docs/releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-D95829.svg" alt="Release v2.1.0"/></a>
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-475569.svg" alt="License: Apache 2.0"/></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11+-475569.svg" alt="Python 3.11+"/></a>
 </p>
@@ -31,7 +31,7 @@
 
 ---
 
-> **v2.0.0 已发布**。主分支 `main` 已更新 Ragvia 品牌和工作台，支持创建本体、按固定版本运行、下载问数与本体生成 Skill 包。知识库可以绑定已有本体，也可以从知识库生成本体。详见 [v2.0.0 发布说明](./docs/releases/v2.0.0.md) 与 [发布索引](./docs/releases/README.md)。
+> **Ragvia v2.1.0** 支持按业务别名和计量单位问数、增量绑定知识库以及按历史快照查询。升级前请阅读 [v2.1.0 发布说明](./docs/releases/v2.1.0.md) 与 [数据库迁移指引](./docs/releases/v2.1.0.md#upgrade)。
 
 ## 为什么做 Ragvia
 

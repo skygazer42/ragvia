@@ -31,7 +31,7 @@ from app.rag.kg.enterprise_ontology.mysql_source import authorized_mysql_asset, 
 from app.services.datasets.management import ensure_member, get_dataset
 from app.services.documents.read_scope import filter_allowed_document_ids, live_document_filter
 from app.services.tables.field_security import FlsUserContext, build_fls_column_mask_map, parse_fls_policy_from_metadata
-from app.services.tables.store import TableAsset, list_tables_from_metadata, run_table_query
+from app.services.tables.store import TableAsset, list_tables_from_metadata, prepare_table_indexes, run_table_query
 from app.services.tables.store_paths import parse_table_id, quote_sqlite_ident
 
 
@@ -317,10 +317,28 @@ def _preview_edo_binding(
             preview.issues.append(BindingIssue(code="missing_or_duplicate_identity"))
 
 
+def _binding_index_columns(binding: ObjectBinding, definition: OntologyDefinition) -> list[tuple[str, ...]]:
+    scope = [binding.row_access_column] if binding.row_access_column is not None else []
+    indexes = [tuple([*scope, *binding.identity_columns])]
+    if binding.role != "primary":
+        return indexes
+    for metric in definition.metrics.values():
+        if metric.object_type != binding.object_type:
+            continue
+        # Equality scope first; remaining fields cover the declared metric's filters and value.
+        fields = [*metric.required_filters, *metric.allowed_filters, *metric.dimensions]
+        if metric.time_property is not None:
+            fields.append(metric.time_property)
+        fields.append(metric.property)
+        indexes.append(tuple(dict.fromkeys([*scope, *(binding.columns[field].column for field in fields)])))
+    return indexes
+
+
 def preview_bindings(
     db: Session, *, tenant_id: UUID, account_id: str, definition: OntologyDefinition
 ) -> list[BindingPreview]:
     previews = []
+    live_index_sources: list[tuple[UUID, ObjectBinding, tuple[str, tuple] | None]] = []
     for binding in definition.bindings:
         preview = BindingPreview(
             asset_id=binding.asset_id,
@@ -438,7 +456,21 @@ def preview_bindings(
         )
         if duplicate["rows"]:
             preview.issues.append(BindingIssue(code="missing_or_duplicate_identity"))
+        if binding._snapshot_id is None:
+            check = (sql, parameters) if binding.role == "primary" and not binding.additional_asset_ids else None
+            live_index_sources.append((doc.dataset_id, binding, check))
     _check_relation_bindings(db, tenant_id, account_id, definition, previews)
+    if not any(preview.issues for preview in previews):
+        for dataset_id, binding, check in live_index_sources:
+            indexes = _binding_index_columns(binding, definition)
+            for asset_id in (binding.asset_id, *binding.additional_asset_ids):
+                prepare_table_indexes(
+                    tenant_id=tenant_id,
+                    dataset_id=dataset_id,
+                    table_id=asset_id,
+                    index_columns=indexes,
+                    identity_check=check,
+                )
     return previews
 
 

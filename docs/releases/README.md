@@ -1,14 +1,15 @@
 # Releases / 发布索引
 
-This folder contains the curated public release notes for MimirQ.
+This folder contains the public release notes for Ragvia and earlier MimirQ versions.
 Git tags remain the authoritative history; this folder is the human-readable layer for GitHub Releases, README links, and external announcements.
 
 ## Latest release / 当前最新版本
 
 | Version | Status | Focus |
 | --- | --- | --- |
-| [v2.0.0](./v2.0.0.md) | Latest stable | Ragvia brand & warm-paper enterprise UI, Enterprise Ontology studio/runtime/Skill packages, KB ↔ Ontology bidirectional loop, chunking & OpenAPI parity |
-| [v1.0.1](./v1.0.1.md) | Previous stable | Safe first-run bootstrap, isolated Docker cleanup, complete operation guide, current UI screenshots |
+| [v2.1.0](./v2.1.0.md) | Latest stable | Ontology queries, aliases and units, incremental binding, historical snapshots and indexed tables |
+| [v2.0.0](./v2.0.0.md) | Previous stable | Ragvia brand & warm-paper enterprise UI, Enterprise Ontology studio/runtime/Skill packages, KB ↔ Ontology bidirectional loop, chunking & OpenAPI parity |
+| [v1.0.1](./v1.0.1.md) | Historical stable | Safe first-run bootstrap, isolated Docker cleanup, complete operation guide, current UI screenshots |
 | [v1.0.0](./v1.0.0.md) | Historical stable | Docker + host quick start, Dify integration, real-model 800-question validation, strict provenance gates |
 
 ## Previous milestone / 里程碑

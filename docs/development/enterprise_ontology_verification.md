@@ -1,5 +1,54 @@
 # Ragvia 企业本体验收记录
 
+## 跨行业语义和实时表查询
+
+### 建模与迁移
+
+业务词汇由发布的本体定义提供。对象、属性和指标均可声明 `aliases`。数值属性的 `unit` 表示源列的计量单位，`unit_aliases` 只放等价写法。例如在一份已有的本体定义中，按下面的方式标注源列和指标。
+
+```yaml
+object_types:
+  reading:
+    key: [k]
+    label: 计量记录
+    aliases: [读表记录]
+    properties:
+      k: string
+      d: {type: string, label: 站点, aliases: [监测点]}
+      v: {type: number, label: 用量, aliases: [消耗量], unit: 千瓦时, unit_aliases: [度, kWh]}
+metrics:
+  usage:
+    label: 累计用量
+    aliases: [用量合计]
+    object_type: reading
+    property: v
+    aggregate: sum
+    allowed_filters: [d, v]
+    dimensions: [d]
+    unit: 千瓦时
+```
+
+这段定义需要配合指向实际数据的主绑定。填好绑定后，可以分别问「按监测点分组统计用量合计」和「查询用量至少 10 度的累计用量」。单位别名不执行换算，不要把需要乘除倍率的单位列为别名。多个字段使用同一单位时，请明确说出筛选字段。属性没有声明单位时，直接求和、平均、最小和最大值的指标可以提供单位，计数与公式指标不用于推断源列单位。
+
+旧定义能继续加载。若曾依赖英文列名得到中文分组名，或依赖隐含的业务名词和货币口语，在草稿里补上对应标签、对象别名及单位别名，再预检并发布。切换已绑定的知识库或 Skill 前，分别核对旧版和新版的指标、分组、时间和权限。平台不会就地修改已发布版本。
+
+### 查询路径
+
+- 明确且唯一的指标名、别名和可完整解析的条件允许平台直接查询。额外语义、歧义和未识别的要求仍交给规划器。大目录按问题中的词汇筛选，并保留相应依赖和关系路径。未命中时保留原目录。
+- 预检通过后，受管的实时 SQLite 表按实际绑定建立非唯一索引。每张表最多 8 个受管索引，每个最多 8 列。建索引持有写锁，有额外磁盘和导入成本。已存在的源表要重新成功预检才会准备索引。
+- 单表主绑定可复用在写事务中核验过的主键检查。每张表只保留一份投影及可见范围摘要，数据变更在同一事务内作废该记录。结构变化、映射变化、行范围变化或多表合并都需要重新校验。读取时保持原有事务、租户、列和行权限检查。查询结果不缓存。写入后正确性优先，未经新预检的后续读取可能重新扫描全表。
+- 预检对既有历史快照只做验证。索引和触发器仅用于应用管理的实时 Table Store，外部数据库不执行建索引操作。
+
+### 复核命令
+
+```bash
+python -m pytest -q tests/test_ontology_semantic_vocabulary.py tests/test_ontology_planning_catalogue_scale.py tests/test_ontology_live_identity.py tests/test_enterprise_ontology_table_indexes.py
+python -m scripts.perf.ontology_table_indexes --rows 1000000 --samples 5
+python -m scripts.perf.ontology_table_indexes --rows 1000000 --samples 5 --csv-import
+```
+
+基准分别输出完整对象和指标读取、单条 SQL、预检准备、逻辑文件大小与回滚写入时间。单独计时的主键 SQL 始终执行，完整指标读取会按实际条件决定是否需要扫描。外部模型耗时须另测。
+
 ## 2026-12-15 问数口径与并发复核
 
 基线为 `21be4b818`。本轮只修改后端和测试。公开 API 与已生成 TypeScript 契约逐字节一致。最终主套件通过 6,360 项，26 项按用例标识在独立环境补测通过，包括 PostgreSQL 11 项、Helm 9 项、Linux 进程 3 项、可选解析依赖 2 项、真实模型链路 1 项。合计 6,386 个不同用例。

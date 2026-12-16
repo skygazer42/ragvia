@@ -46,9 +46,20 @@ class DefinitionModel(BaseModel):
 class PropertyDefinition(DefinitionModel):
     type: PropertyType
     label: Name | None = None
+    aliases: list[Name] = Field(default_factory=list, max_length=32, exclude_if=lambda items: not items)
+    unit: Name | None = Field(default=None, exclude_if=lambda value: value is None)
+    unit_aliases: list[Name] = Field(default_factory=list, max_length=16, exclude_if=lambda items: not items)
     required: bool = False
     multiple: bool = False
     enum: list[Name] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_measurement(self) -> Self:
+        if self.unit_aliases and not self.unit:
+            raise ValueError("Unit aliases require a declared unit")
+        if self.unit and self.type not in {"number", "integer"}:
+            raise ValueError("Units require a numeric property")
+        return self
 
     def parse(self, raw: object) -> Fact:
         value = _PROPERTY_TYPES[self.type].validate_python(raw)
@@ -205,6 +216,7 @@ class MetricFormula(DefinitionModel):
 class MetricDefinition(DefinitionModel):
     object_type: SemanticId
     property: SemanticId
+    aliases: list[Name] = Field(default_factory=list, max_length=32, exclude_if=lambda items: not items)
     aggregate: Literal["count", "count_distinct", "sum", "avg", "min", "max"]
     time_property: SemanticId | None = None
     timezone: str = "UTC"

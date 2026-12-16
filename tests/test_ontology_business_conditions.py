@@ -99,7 +99,7 @@ async def test_reject_invented_condition_before_read(registered_sources):
     with pytest.raises(consumption.InvalidOntologyPlanError):
         await ask(
             source,
-            "统计订单总额",
+            "统计订单总额，和上月对比。",
             {
                 "metric_id": "revenue",
                 "metric_query": {"conditions": [{"field": "amount", "operator": "gt", "values": [900]}]},
@@ -276,7 +276,7 @@ async def test_direct_planning_requires_every_clause_and_a_unique_metric(registe
     source = orders(registered_sources)
     for question in [
         "查询客户 G 的订单总额和原始凭证。",
-        "查询客户 G 的订单总额，按客户分组。",
+        "查询客户 G 的订单总额，按未知维度分组。",
         "查询客户 G 的已发货订单总额。",
         "查询客户 G 的订单总额，不含退货。",
         "查询客户 G 的订单总额，和上月对比。",

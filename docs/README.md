@@ -2,7 +2,7 @@
 
 本页是 `docs/` 的**完整索引**：按主题分类，覆盖全部指南与运维文档。新增文档请放入合适的子目录，并同步在本页登记一行。
 
-本文档随 `main` 主分支维护，产品与仓库名为 **Ragvia**（`skygazer42/ragvia`，当前稳定版本 **`v2.0.0`**）；历史发布与评测记录保留原始名称和来源。
+本文档随 `main` 主分支维护，产品与仓库名为 **Ragvia**（`skygazer42/ragvia`，当前稳定版本 **`v2.1.0`**）。历史发布与评测记录保留原始名称和来源。
 
 ## 快速上手
 
@@ -114,7 +114,8 @@
 ## 发布与版本（Releases / Versions）
 
 - [releases/README.md](./releases/README.md)：最新发布与版本索引。
-- [releases/v2.0.0.md](./releases/v2.0.0.md)：当前最新稳定版（Ragvia v2.0.0）的对外发布说明。
+- [Ragvia v2.1.0 发布说明与升级指引](./releases/v2.1.0.md)
+- [Ragvia v2.0.0 发布说明](./releases/v2.0.0.md)
 - [releases/v1.0.1.md](./releases/v1.0.1.md)：v1.0.1 稳定补丁版的发布说明。
 - [releases/v1.0.0.md](./releases/v1.0.0.md)：首个公开稳定版的发布说明。
 
